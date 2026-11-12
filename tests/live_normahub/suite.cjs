@@ -47,6 +47,10 @@ exports.run=async function(){
   q04:{склад:{type:'string',value:'W1'}},
   q07:{склад:{type:'string',value:'W1'},товар:{type:'string',value:'B'},номенклатура:{type:'string',value:'B'}},
   q08:{склад:{type:'string',value:'W2'}},
+  q09:{число:{type:'number',value:'2'}},
+  q10:{точноечисло:{type:'number',value:'9007199254740993.125'}},
+  q11:{датаостатков:{type:'date',value:'2025-12-31T23:59:59'}},
+  q18:{текст:{type:'string',value:'A;"B"'}},
   q19:{порог:{type:'number',value:'10'}}
  };
  const profileFile=path.join(out,'operator-profile.json');save('operator-profile.json',profile);
