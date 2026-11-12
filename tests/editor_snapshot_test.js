@@ -152,6 +152,21 @@ test('Focus and model changes during awaits keep the original source, project, n
     assert.equal(result.isCurrent(), false);
 });
 
+test('DeepSeek 1017 task budget allows the measured live response without changing other model budgets', async () => {
+    makeEditor(); let request;
+    transport = async (...args) => { request = args; return 'Запрос = Новый Запрос;'; };
+    settings.reasoningModel = 'deepseek-v4.1-flash-1017';
+    await runAiTask(context, 'query', 'Тест', captureTaskContext());
+    assert.equal(request[1], 'deepseek-v4.1-flash-1017');
+    assert.equal(request[5], 6000);
+    assert.equal(request[6].timeoutMs, 60000);
+    assert.match(request[2], /Не добавляй таблицы и соединения/);
+    settings.reasoningModel = 'gpt-6-sol';
+    await runAiTask(context, 'query', 'Тест', captureTaskContext());
+    assert.equal(request[5], 3000);
+    assert.equal(request[6].timeoutMs, undefined);
+});
+
 test('Pasted snippets are detached from the active project, metadata and neighbors', async () => {
     makeEditor(); makeEditor('file:///a/CommonModules/Sensitive/Module.bsl', 'Процедура ЧужиеДанные() Экспорт\nКонецПроцедуры');
     let request; transport = async (...args) => { request = args; return 'Объяснение'; };

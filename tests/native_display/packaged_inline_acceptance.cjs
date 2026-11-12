@@ -15,18 +15,29 @@ exports.run = async () => {
     const corpus = JSON.parse(fs.readFileSync(path.join(root, 'tests/evidence/live-normahub-2026-10-31/run-d/corpus-before-run.json'))).cases;
     const saved = JSON.parse(fs.readFileSync(path.join(root, 'tests/evidence/live-normahub-2026-10-31/run-d/results.json')));
     const raw = new Map(saved.network.filter(item => item.caseId.startsWith('i')).map(item => [item.caseId, item.rawContent]));
+    // Exact model text observed for frozen i05 on 2026-11-13. Replay it in the
+    // installed package without another paid request or a private evidence path.
+    raw.set('i05_short_closer', 'Дата);');
     const normalized = new Map([
         ['i01', 'А + Б;'], ['i02', '"Привет!"'], ['i03', 'Стр.Вес;'],
-        ['i04', '"Не заполнено значение!";'], ['i05', 'КонецДня(Дата)']
+        ['i04', '"Не заполнено значение!";'], ['i05', 'КонецДня(Дата)'],
+        ['i05_short_closer', 'Дата']
     ]);
+    const inlineCases = corpus.filter(item => item.kind === 'inline');
+    inlineCases.push({ ...inlineCases.find(item => item.id === 'i05'), id: 'i05_short_closer' });
     const results = [];
-    const write = completed => fs.writeFileSync(path.join(out, 'results.json'), JSON.stringify({
+    const writeJson = (name, value) => {
+        const target = path.join(out, name), temporary = target + '.tmp';
+        fs.writeFileSync(temporary, JSON.stringify(value, null, 2), { mode: 0o600 });
+        fs.renameSync(temporary, target);
+    };
+    const write = completed => writeJson('results.json', {
         completed, app: vscode.env.appName, version: vscode.version, packageVersion: expectedVersion,
         bundleHash: expectedBundleHash, provider: 'installed VSIX; no source-module import',
         debounceMs: Number(process.env.NATIVE_INLINE_DEBOUNCE_MS),
         response: 'frozen actual 1017 raw content through controlled HTTPS boundary; no gateway request',
         physicalInput: 'private X11 Tab/Escape', results
-    }, null, 2));
+    });
     const originalRequest = https.request;
     let active, unscopedCalls = 0;
     https.request = (url, options, callback) => {
@@ -71,7 +82,7 @@ exports.run = async () => {
         assert.equal(process.env.NORMAHUB_API_KEY, undefined, 'No real key in isolated profile');
         await extension.activate();
         assert.ok(extension.isActive);
-        for (const test of corpus.filter(item => item.kind === 'inline')) {
+        for (const test of inlineCases) {
             const result = { id: test.id, status: 'pending', action: test.id === 'i05' ? 'Escape' : 'Tab',
                 transportCalls: 0 };
             try {
@@ -94,8 +105,8 @@ exports.run = async () => {
                 result.preActionTransportCalls = active.transportCalls;
                 result.before = before;
                 result.expected = before.slice(0, test.prefix.length) + normalized.get(test.id) + before.slice(test.prefix.length);
-                fs.writeFileSync(path.join(out, 'ready.json'), JSON.stringify({ id: test.id,
-                    action: result.action, expectedGhost: normalized.get(test.id) }));
+                writeJson('ready.json', { id: test.id,
+                    action: result.action, expectedGhost: normalized.get(test.id) });
                 const actionFile = path.join(out, 'action-' + test.id + '.json');
                 const actionDeadline = Date.now() + 15000;
                 while (!fs.existsSync(actionFile) && Date.now() < actionDeadline)

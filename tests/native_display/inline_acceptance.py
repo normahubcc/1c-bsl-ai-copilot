@@ -16,6 +16,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def main():
+    os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--flavor", choices=("vscode", "cursor"), required=True)
     parser.add_argument("--output", type=Path, required=True)
@@ -114,11 +115,15 @@ def main():
                                 if visible:
                                     page.keyboard.press(data["action"])
                                     sent = data["action"]
-                                action_file.write_text(json.dumps({"id": case, "sent": sent, "ghost": ghost,
+                                temporary_action = action_file.with_suffix(".json.tmp")
+                                temporary_action.write_text(json.dumps({"id": case, "sent": sent, "ghost": ghost,
                                     "renderedLines": rendered,
                                     "activeElement": active, "screenshot": screenshot.name}))
+                                temporary_action.replace(action_file)
                             except Exception as error:
-                                action_file.write_text(json.dumps({"id": case, "sent": None, "error": str(error)}))
+                                temporary_action = action_file.with_suffix(".json.tmp")
+                                temporary_action.write_text(json.dumps({"id": case, "sent": None, "error": str(error)}))
+                                temporary_action.replace(action_file)
                             handled.add(case)
                     result_file = out / "results.json"
                     if result_file.exists():

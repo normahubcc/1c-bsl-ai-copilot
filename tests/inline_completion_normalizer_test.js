@@ -88,6 +88,20 @@ function run() {
   }
   console.log('  ✓ suffix duplication removed');
 
+  // A real live 1017 response echoed a two-character closer already in the
+  // editor. The ghost text must leave that suffix to the existing document.
+  {
+    const context = input({
+      prefix: 'Процедура Настроить(Запрос, Дата)\n    Запрос.УстановитьПараметр("Дата", ',
+      suffix: ');\nКонецПроцедуры',
+      currentLineBeforeCursor: '    Запрос.УстановитьПараметр("Дата", ',
+    });
+    assert.equal(normalizeInlineCompletion('Дата);', context)?.text, 'Дата');
+    assert.equal(normalizeInlineCompletion(');', context), null);
+    assert.equal(normalizeInlineCompletion('Дата', context)?.text, 'Дата');
+  }
+  console.log('  ✓ existing short closers are not duplicated');
+
   // 8. multiline procedure passes intact
   {
     const proc = 'Процедура Обработать() Экспорт\n\tЗапрос = Новый Запрос;\n\tЗапрос.Выполнить();\nКонецПроцедуры';

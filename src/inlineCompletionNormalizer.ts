@@ -336,7 +336,10 @@ export function normalizeInlineCompletion(
         }
     }
     const suffixFirst = (input.suffix || '').split('\n')[0].trim();
-    if (suffixFirst.length >= 3 && text.trimEnd().endsWith(suffixFirst)) {
+    // A short existing closer is still part of the editor buffer. Keeping a
+    // model-echoed `);` before that suffix produces invalid `););` after Tab.
+    const shortStructuralSuffix = /^[);,\]]{1,2}$/.test(suffixFirst);
+    if ((suffixFirst.length >= 3 || shortStructuralSuffix) && text.trimEnd().endsWith(suffixFirst)) {
         text = text.trimEnd().slice(0, text.trimEnd().length - suffixFirst.length);
         removedWrapper = true;
     }
