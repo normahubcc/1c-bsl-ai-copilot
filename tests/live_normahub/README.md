@@ -46,4 +46,6 @@ Inline: реальный provider получает реальный ответ g
 
 Для отдельного canary установленного пакета передайте пятым аргументом `packaged-inline`, выбрав ровно один inline case: `node tests/live_normahub/run.cjs .private/new-packaged-live inline i01 packaged-inline < .private/normahub-live-key`. Этот режим вызывает зарегистрированный provider из установленного VSIX, настоящий HTTPS и native commit command. Он не проверяет физическую клавишу Tab или ввод ключа через Webview; эти границы отражены в `results.json`. Только изолированный extension host получает ключ в памяти на время запроса; сразу после он удаляется из `process.env`.
 
+Шестой аргумент `task-60s-6000` включает **только диагностический** source-mode контроль: `max_tokens=6000`, клиентский timeout 60 с для query/explain. Он не меняет установленный пакет, не является доказательством поведения 1.0.12 и записывается в `run-identity.json`. Используйте ограниченные case ID и отдельный каталог результата для сравнения с текущими product controls.
+
 `acceptance.py` — offline replay saved suggestions с отдельным profile, CDP и Tab/commit. Запускать только на выделенном display: tool меняет focus собственного IDE window. Unexpected edits/no-change не являются положительным acceptance evidence.

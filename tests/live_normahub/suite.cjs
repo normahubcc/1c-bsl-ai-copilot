@@ -13,7 +13,7 @@ exports.run=async function(){
  const safe=s=>(key?String(s).split(key).join('[REDACTED]'):String(s)).replace(/nr_hub_[A-Za-z0-9_-]+/g,'[REDACTED]');
  const save=(name,value)=>{fs.writeFileSync(path.join(out,name),safe(JSON.stringify(value,null,2)),{mode:0o600});};
  const results=[],network=[];let activeCase='setup';
- const write=completed=>save('results.json',{completed,app:vscode.env.appName,version:vscode.version,source:root,packagedVsix:packagedInline,plannedCases:cases.length,maxHttpRequests,entireCorpusCases:allCases.length,selectedFamilies,selectedCaseIds:cases.map(c=>c.id),unrunCaseIds:cases.filter(c=>!results.some(r=>r.id===c.id)).map(c=>c.id),transport:'real NormaHub HTTPS; requested 1017; no response replacement',credential:'in-memory secret port via single-use private Unix socket; packaged canary temporarily exposes it to the installed provider in the same isolated extension host',primaryModelAttestation:'gateway reports base model ID; provider version not independently attested',results,network});
+ const write=completed=>save('results.json',{completed,app:vscode.env.appName,version:vscode.version,source:root,packagedVsix:packagedInline,taskControls:process.env.LIVE_TASK_CONTROLS??'product',plannedCases:cases.length,maxHttpRequests,entireCorpusCases:allCases.length,selectedFamilies,selectedCaseIds:cases.map(c=>c.id),unrunCaseIds:cases.filter(c=>!results.some(r=>r.id===c.id)).map(c=>c.id),transport:'real NormaHub HTTPS; requested 1017; no response replacement',credential:'in-memory secret port via single-use private Unix socket; packaged canary temporarily exposes it to the installed provider in the same isolated extension host',primaryModelAttestation:'gateway reports base model ID; provider version not independently attested',results,network});
  const originalRequest=https.request;
  https.request=function(url,options,callback){
   let host;try{host=new URL(url).hostname;}catch{return originalRequest.call(this,url,options,callback);}
@@ -34,6 +34,7 @@ exports.run=async function(){
  const {createUserPlan}=require(path.join(root,'out/features/create-validation-plan/model/createPlan'));
  const {requestFromHostPlan,runnerRequestInput}=require(path.join(root,'out/entities/runner/model/preparedJob'));
  const {additionalParameterNames}=require(path.join(root,'out/entities/runner/model/parameters'));
+ const {NormaHubClient}=require(path.join(root,'out/normahubClient'));
  const {BSLInlineCompletionProvider}=require(path.join(root,'out/inlineCompletionProvider'));
  const {localScopeHash}=require(path.join(root,'out/entities/editor-snapshot/model/snapshot'));
  const context={subscriptions:[],secrets:{get:async()=>key}};
@@ -49,6 +50,10 @@ exports.run=async function(){
   q19:{порог:{type:'number',value:'10'}}
  };
  const profileFile=path.join(out,'operator-profile.json');save('operator-profile.json',profile);
+ const originalComplete=NormaHubClient.complete,experimentalTaskControls=process.env.LIVE_TASK_CONTROLS==='task-60s-6000';
+ if(experimentalTaskControls)NormaHubClient.complete=function(apiKey,model,systemPrompt,userPrompt,temperature,maxTokens,options){
+  return originalComplete.call(this,apiKey,model,systemPrompt,userPrompt,temperature,6000,{...options,timeoutMs:60000});
+ };
  const store=new PreviewStore();let consecutiveFailures=0,lastKind=null;const stoppedFamilies=new Set(),stopReasons=[];
  const setBuffer=async text=>{const doc=await vscode.workspace.openTextDocument(uri);const editor=await vscode.window.showTextDocument(doc,{preview:false});await editor.edit(e=>e.replace(new vscode.Range(doc.positionAt(0),doc.positionAt(doc.getText().length)),text));return editor;};
  try{
@@ -130,5 +135,5 @@ exports.run=async function(){
    console.log(JSON.stringify({id:record.id,status:record.status,elapsedMs:record.elapsedMs}));
    if(consecutiveFailures>=3){stoppedFamilies.add(tc.kind);stopReasons.push({reason:'three_consecutive_failed_or_absent_gateway_requests',family:tc.kind,after:tc.id});save('stop-reason.json',stopReasons);}
   }
- }finally{https.request=originalRequest;write(true);key='';}
+ }finally{https.request=originalRequest;NormaHubClient.complete=originalComplete;write(true);key='';}
 };

@@ -2,7 +2,7 @@
   "name": "1c-bsl-ai-copilot",
   "displayName": "1C BSL AI Copilot (NormaHub)",
   "description": "%extension.description%",
-  "version": "1.0.12",
+  "version": "1.0.14",
   "publisher": "normahub",
   "icon": "icon.png",
   "license": "MIT",
