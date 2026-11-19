@@ -1,17 +1,92 @@
 """Sidecar adapters. All local tools use the same bundled TypeScript core as MCP/IDE."""
 
 import json
+import http.client
 import os
+import random
 import shutil
+import ssl
 import subprocess
 import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 _slots = threading.BoundedSemaphore(4)
+_NON_RETRYABLE_GATEWAY_CODES = {
+    "streaming_not_enabled", "provider_not_configured", "budget_exceeded", "insufficient_balance",
+    "invalid_api_key", "model_not_allowed", "model_unavailable", "scope_not_allowed", "invalid_request",
+}
+
+
+class _NoGatewayRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        # Never forward the provider credential to a redirect destination.
+        return None
+
+
+def _open_gateway(req, timeout):
+    return urllib.request.build_opener(_NoGatewayRedirect()).open(req, timeout=timeout)
+
+
+def _read_gateway_body(response, deadline, limit=2 * 1024 * 1024):
+    chunks, size = [], 0
+    read = getattr(response, "read1", response.read)
+    while True:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError()
+        # read1 avoids an endless trickle resetting the socket timeout inside read().
+        raw = getattr(getattr(response, "fp", None), "raw", None)
+        sock = getattr(raw, "_sock", None)
+        if sock is not None:
+            sock.settimeout(remaining)
+        chunk = read(min(65536, limit + 1 - size))
+        if not chunk:
+            if getattr(response, "length", 0):
+                raise http.client.IncompleteRead(b"".join(chunks), response.length)
+            return b"".join(chunks)
+        chunks.append(chunk)
+        size += len(chunk)
+        if size > limit:
+            raise ValueError("Ответ шлюза превышает допустимый размер.")
+
+
+def _gateway_error_code(error: urllib.error.HTTPError, deadline: float) -> str:
+    try:
+        body = _read_gateway_body(error, deadline, 65536)
+        code = json.loads(body).get("error", {}).get("code", "")
+        return code if isinstance(code, str) and len(code) <= 64 else ""
+    except (OSError, http.client.HTTPException, UnicodeError, ValueError, AttributeError, TypeError):
+        return ""
+
+
+def _retry_after_seconds(error: urllib.error.HTTPError) -> float:
+    value = error.headers.get("Retry-After") if error.headers else None
+    if not value:
+        return 0.0
+    try:
+        if value.isdecimal():
+            return float(value)
+        date = parsedate_to_datetime(value)
+        if date.tzinfo is None:
+            date = date.replace(tzinfo=timezone.utc)
+        return max(0.0, (date - datetime.now(timezone.utc)).total_seconds())
+    except (ValueError, TypeError, OverflowError):
+        return 0.0
+
+
+def _retryable_gateway_response(status: int, code: str) -> bool:
+    if status in (501, 505):
+        return False
+    if status == 429:
+        return code == "rate_limit_exceeded"
+    return 500 <= status <= 599 and code not in _NON_RETRYABLE_GATEWAY_CODES
 
 
 class SidecarCore:
@@ -81,7 +156,8 @@ class SidecarCore:
         model: str,
         system_prompt: str,
         user_prompt: str,
-        max_tokens: int = 1500
+        max_tokens: int = 1500,
+        retry_uncertain: bool = False,
     ) -> str:
         """Calls NormaHub LLM gateway directly via HTTPS."""
         if not api_key:
@@ -94,6 +170,7 @@ class SidecarCore:
             )
 
         url = f"{base_url.rstrip('/')}/chat/completions"
+        model = "deepseek-v4.1-flash-1017" if model == "deepseek-v4.1-flash" else model
         payload = json.dumps({
             "model": model,
             "messages": [
@@ -101,7 +178,8 @@ class SidecarCore:
                 {"role": "user", "content": user_prompt}
             ],
             "temperature": 0.1,
-            "max_tokens": max_tokens
+            "max_tokens": max_tokens,
+            **({"reasoning_effort": "low"} if model == "deepseek-v4.1-flash-1017" else {}),
         }).encode("utf-8")
 
         req = urllib.request.Request(
@@ -114,18 +192,36 @@ class SidecarCore:
             method="POST"
         )
 
-        try:
-            with urllib.request.urlopen(req, timeout=25) as response:
-                body = response.read().decode("utf-8")
-                data = json.loads(body)
-                choice = data["choices"][0]
-                if choice.get("finish_reason") == "length":
-                    raise ValueError("Ответ модели обрезан. Сократите задачу.")
-                result = choice["message"]["content"]
-                if not isinstance(result, str) or not result.strip():
-                    raise ValueError("Модель вернула пустой ответ.")
-                return result
-        except urllib.error.HTTPError as e:
-            raise RuntimeError(f"NormaHub API Error (HTTP {e.code})") from None
-        except Exception:
-            raise RuntimeError("Ошибка запроса к NormaHub. Проверьте подключение и API-ключ.") from None
+        attempt_timeout = 60
+        deadline = time.monotonic() + attempt_timeout * 2 + 5
+        for attempt in range(2):
+            try:
+                attempt_deadline = min(deadline, time.monotonic() + attempt_timeout)
+                with _open_gateway(req, timeout=max(0.001, attempt_deadline - time.monotonic())) as response:
+                    body = _read_gateway_body(response, attempt_deadline)
+                    data = json.loads(body.decode("utf-8"))
+                    choice = data["choices"][0]
+                    if choice.get("finish_reason") == "length":
+                        raise ValueError("Ответ модели обрезан. Сократите задачу.")
+                    result = choice["message"]["content"]
+                    if not isinstance(result, str) or not result.strip():
+                        raise ValueError("Модель вернула пустой ответ.")
+                    return result
+            except urllib.error.HTTPError as error:
+                code = _gateway_error_code(error, attempt_deadline)
+                delay = max(0.5 + random.random() * 0.25, _retry_after_seconds(error))
+                allowed = _retryable_gateway_response(error.code, code) or retry_uncertain and error.code == 408
+                error.close()
+                if attempt or not allowed or delay + 1 >= deadline - time.monotonic():
+                    raise RuntimeError(f"NormaHub API Error (HTTP {error.code})") from None
+                time.sleep(delay)
+            except (urllib.error.URLError, TimeoutError, ConnectionError, http.client.IncompleteRead, http.client.RemoteDisconnected) as error:
+                delay = 0.5 + random.random() * 0.25
+                permanent = isinstance(getattr(error, "reason", error), ssl.SSLError)
+                if attempt or not retry_uncertain or permanent or delay + 1 >= deadline - time.monotonic():
+                    raise RuntimeError("Ответ NormaHub не получен. Исход и тарификация попытки могут быть неизвестны.") from None
+                time.sleep(delay)
+            except Exception:
+                # A lost connection or an incomplete/invalid 200 response may already have been billed.
+                raise RuntimeError("Ошибка запроса к NormaHub. Проверьте подключение и API-ключ.") from None
+        raise RuntimeError("Запрос к NormaHub не завершён.")

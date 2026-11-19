@@ -398,16 +398,22 @@ async function run() {
       pending = RealClient.checkBalance('k');
       reqs[reqs.length - 1]._status = 401; reqs[reqs.length - 1]._body = 'no';
       assert.equal((await pending).status, 'unauthorized');
+      pending = RealClient.checkBalance('k');
+      reqs[reqs.length - 1]._status = 429; reqs[reqs.length - 1]._body = '{"error":{"code":"budget_exceeded"}}';
+      assert.equal((await pending).status, 'limit_reached');
+      pending = RealClient.checkBalance('k');
+      reqs[reqs.length - 1]._status = 503; reqs[reqs.length - 1]._body = '{"error":{"code":"provider_unavailable"}}';
+      assert.equal((await pending).status, 'unavailable');
       pending = RealClient.checkBalance('');
       assert.equal((await pending).status, 'invalid_key', 'empty key short-circuits');
       pending = RealClient.checkBalance('k');
       reqs[reqs.length - 1]._handlers.error(new Error('boom'));
-      assert.equal((await pending).status, 'invalid_key');
+      assert.equal((await pending).status, 'unavailable');
       pending = RealClient.checkBalance('k');
       const tReq = reqs[reqs.length - 1];
       tReq._handlers.timeout();
       const tRes = await pending;
-      assert.equal(tRes.status, 'invalid_key');
+      assert.equal(tRes.status, 'unavailable');
       assert.equal(tReq.destroyed, 1, 'balance timeout destroys the socket');
 
       // complete: 200 valid / 200 malformed / 500 / socket error
@@ -433,7 +439,7 @@ async function run() {
       await assert.rejects(() => p, /HTTP 500/);
       p = RealClient.complete('k', 'm', 's', 'u');
       lastReq()._mode = 'error';
-      await assert.rejects(() => p, /boom/);
+      await assert.rejects(() => p, error => error.name === 'NormaHubTransportError' && !error.message.includes('boom'));
     } finally {
       https.request = realRequest;
       https.get = realGet;

@@ -62,7 +62,7 @@ def main():
             companion = folder / "extensions/copilot.test-boundary"
             companion.mkdir(parents=True)
             (companion / "package.json").write_text(json.dumps({"name": "test-boundary", "publisher": "copilot", "version": "0.0.1",
-                "engines": {"vscode": "^1.100.0"}, "main": "./main.cjs", "activationEvents": ["*"]}))
+                "engines": {"vscode": "^1.85.0"}, "main": "./main.cjs", "activationEvents": ["*"]}))
             (companion / "main.cjs").write_text("exports.activate = context => context;")
         if args.suite in ("signed-import", "extension-ux", "parameter-ux"):
             env.update({"SNAPSHOT_RUNNER_PROFILE": str(args.runner_profile.resolve()),

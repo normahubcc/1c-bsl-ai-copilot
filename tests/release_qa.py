@@ -28,7 +28,7 @@ def main() -> None:
     with zipfile.ZipFile(vsix_path) as archive:
         names = set(archive.namelist())
         credential_patterns = {
-            "NormaHub key": re.compile(rb"nr_hub_[A-Za-z0-9-]{24,}"),
+            "NormaHub key": re.compile(rb"nr_hub_[A-Za-z0-9_-]{24,}"),
             "Open VSX token": re.compile(rb"ovsxat_[A-Za-z0-9]{20,}"),
             "private PEM": re.compile(rb"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----"),
         }
@@ -44,8 +44,11 @@ def main() -> None:
             "extension/dist/extension.js",
             "extension/dist/mcp-server.js",
             "extension/dist/toolbox-cli.js",
+            "extension/dist/runner-cli.js",
+            "extension/dist/verification-cli.js",
             "extension/bin/mcp-server-1c.js",
             "extension/README.md",
+            "extension/CHANGELOG.md",
             "extension/LICENSE",
             "extension/icon.png",
             "extension/media/1c-icon.svg",
@@ -67,6 +70,18 @@ def main() -> None:
                 fail(f"Incomplete extension localization: {locale_file}")
         if packaged["version"] != version:
             fail("VSIX package version differs from repository version")
+        import xml.etree.ElementTree as ET
+        manifest = ET.fromstring(archive.read("extension.vsixmanifest"))
+        properties = {element.attrib.get("Id"): element.attrib.get("Value") for element in manifest.iter() if element.tag.endswith("}Property")}
+        if (properties.get("Microsoft.VisualStudio.Code.PreRelease") == "true") != bool(package.get("preview", False)):
+            fail("VSIX channel differs from package.preview")
+        if b'Microsoft.VisualStudio.Services.Content.Changelog' not in archive.read("extension.vsixmanifest"):
+            fail("VSIX changelog asset missing")
+        for member in names:
+            if member.startswith("extension/"):
+                source = ROOT / member.removeprefix("extension/")
+                if not source.is_file() or source.read_bytes() != archive.read(member):
+                    fail(f"Packaged payload differs from source: {member}")
         if packaged["main"] != "./dist/extension.js":
             fail("VSIX main entrypoint is invalid")
         lang_ids = {lang.get("id") for lang in packaged.get("contributes", {}).get("languages", [])}
@@ -133,6 +148,8 @@ def main() -> None:
     by_id = {response.get("id"):response for response in responses}
     if by_id.get(1,{}).get("result",{}).get("serverInfo",{}).get("name") != "1c-bsl-ai-copilot-mcp":
         fail("Packaged MCP initialize failed")
+    if by_id.get(1,{}).get("result",{}).get("serverInfo",{}).get("version") != version:
+        fail("Packaged MCP reports a stale product version")
     tools = by_id.get(2,{}).get("result",{}).get("tools",[])
     if {tool["name"] for tool in tools} != set(calls):
         fail("MCP inventory differs from the tested tools")

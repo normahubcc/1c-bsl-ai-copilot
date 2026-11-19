@@ -4,6 +4,8 @@
 
 ## Источники и текущие границы
 
+- Последний срез: [кандидат 1.1.0, 16–17 ноября](tests/RELEASE_1.1.0_REPORT_2026-11-16.md). Финальный C SHA256 `ba85344dd3266bd254c5e3963e09a7a53983e4f25d6486e42d8b76a0005f2d10`, dirty поверх HEAD `6c7a42f973fb4510aca18ef82e8e4ac71e54a919`. Build/lint/full tests, installed Linux VS Code/Cursor, минимум1.85.2, upgrade и физические клавиши прошли; 8 selected live SELECT совпали в своей 1С. Основная live-серия: 8 HTTP200/33 попытки, 25 без headers; поздние 6 workflow checks успешны, stable GA NO GO. Лимит 200/200 исчерпан консервативно, нового inference без отдельного бюджета не запускать. Старый `/tmp` потерян после reboot; свежие raw/baseline/evidence и delivery находятся в постоянном `.private/release-1.1-20261117/`. Новая настройка retry допускает возможную оплату обеих попыток. Коммит/тег/внешняя публикация не выполнены.
+
 - [План AI/B2B](docs/AI_B2B_PRODUCT_TECHNICAL_PLAN.md), [backlog](docs/AI_B2B_BACKLOG.csv), [приёмка](docs/AI_B2B_ACCEPTANCE_MATRIX.csv).
 - [Предметная спецификация проверки изменений](docs/AI_BUSINESS_VERIFICATION_SPEC.md).
 - [MCP: настройка, диагностика, ограничения](docs/CODEX_MCP.md).

@@ -1965,7 +1965,7 @@ var McpServer1C = class {
           },
           serverInfo: {
             name: "1c-bsl-ai-copilot-mcp",
-            version: "1.0.8"
+            version: "1.1.0"
           }
         });
         break;

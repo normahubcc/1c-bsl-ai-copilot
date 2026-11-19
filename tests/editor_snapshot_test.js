@@ -152,7 +152,7 @@ test('Focus and model changes during awaits keep the original source, project, n
     assert.equal(result.isCurrent(), false);
 });
 
-test('DeepSeek 1017 task budget allows the measured live response without changing other model budgets', async () => {
+test('Long task routes share a bounded 60-second attempt while preserving model token limits', async () => {
     makeEditor(); let request;
     transport = async (...args) => { request = args; return 'Запрос = Новый Запрос;'; };
     settings.reasoningModel = 'deepseek-v4.1-flash-1017';
@@ -160,11 +160,33 @@ test('DeepSeek 1017 task budget allows the measured live response without changi
     assert.equal(request[1], 'deepseek-v4.1-flash-1017');
     assert.equal(request[5], 6000);
     assert.equal(request[6].timeoutMs, 60000);
+    assert.equal(request[6].retry.operationTimeoutMs, 125000);
+    assert.equal(request[6].retry.retryUncertain, true);
+    assert.equal(typeof request[6].retry.beforeRetry, 'function');
     assert.match(request[2], /Не добавляй таблицы и соединения/);
     settings.reasoningModel = 'gpt-6-sol';
     await runAiTask(context, 'query', 'Тест', captureTaskContext());
     assert.equal(request[5], 3000);
-    assert.equal(request[6].timeoutMs, undefined);
+    assert.equal(request[6].timeoutMs, 60000);
+    assert.equal(request[6].retry.operationTimeoutMs, 125000);
+    settings.retryUncertainRequests = false;
+    await runAiTask(context, 'query', 'Тест', captureTaskContext());
+    assert.equal(request[6].retry.retryUncertain, false);
+    delete settings.retryUncertainRequests;
+});
+
+test('AI BDD keeps only supplied library steps executable and binds them before HTTP', async () => {
+    makeEditor(); let request;
+    transport = async (...args) => { request = args; return '# language: ru\nФункционал: Проверка\n Сценарий: Тест\n  Дано собственный заказ\n  Когда выдуманный шаг\n  Тогда итог равен "12"'; };
+    const steps = 'Дано собственный заказ\nТогда итог равен "12"';
+    const result = await runAiTask(context, 'bdd', 'Проверить сумму', captureTaskContext(), undefined, undefined, { suppliedBddSteps: steps });
+    assert.ok(result.code.includes('# TODO: Когда выдуманный шаг')); assert.ok(result.code.includes('  Тогда итог равен "12"'));
+    assert.ok(request[3].includes(steps)); assert.equal(result.contentHash, hash(result.code));
+    const noLibrary = await runAiTask(context, 'bdd', 'Проверить сумму', captureTaskContext());
+    assert.ok(noLibrary.code.includes('# TODO: Дано собственный заказ'));
+    const before = modelCalls;
+    await assert.rejects(runAiTask(context, 'bdd', 'Проверить сумму', captureTaskContext(), undefined, undefined, { suppliedBddSteps: 'Не шаг библиотеки' }));
+    assert.equal(modelCalls, before);
 });
 
 test('Pasted snippets are detached from the active project, metadata and neighbors', async () => {

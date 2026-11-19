@@ -113,6 +113,7 @@ async function run() {
     uiNoise.info = uiNoise.warn = uiNoise.error = 0;
     settings.enableInlineCompletion = true;
     settings.debounceMs = 25;
+    api.workspace.isTrusted = true;
     completeImpl = async () => 'Сообщить("ok");';
   };
   const provider = () => new BSLInlineCompletionProvider({ secrets: {}, subscriptions: [] });
@@ -372,7 +373,16 @@ async function run() {
   }
   console.log('  ✓ accepted completion waits for typing; explicit trigger remains available');
 
-  console.log('Inline completion lifecycle: 12/12 passed (fake transport, deterministic).');
+  for (const stage of ['before', 'secrets', 'response']) {
+    reset(); const p = provider(), doc = makeDoc(doc2lines);
+    if (stage === 'before') api.workspace.isTrusted = false;
+    if (stage === 'secrets') NormaHubClient.getApiKey = async () => { api.workspace.isTrusted = false; return 'test-key'; };
+    if (stage === 'response') completeImpl = async () => { api.workspace.isTrusted = false; return 'Сообщить("ok");'; };
+    assert.equal(await p.provideInlineCompletionItems(doc, new Position(1,13), {}, liveToken()), null);
+    assert.equal(completeCalls, stage === 'response' ? 1 : 0);
+    NormaHubClient.getApiKey = async () => 'nr_hub_test'; p.dispose();
+  }
+  console.log('Inline completion lifecycle: 13/13 passed (fake transport, deterministic), including trust loss before and after HTTP.');
 }
 
 run().catch((err) => { console.error(err); process.exitCode = 1; });

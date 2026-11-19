@@ -1,19 +1,12 @@
 # 1C BSL AI Copilot (NormaHub)
-> Free, AI-assisted development tools for 1C:Enterprise 8.3 (BSL) in VS Code, Cursor, and Windsurf via NormaHub API Gateway.
+> Version 1.1.0 release candidate: local BSL tools and optional paid cloud AI drafts for VS Code and Cursor.
 
-## Overview
-- Purpose: Context-aware code completion, 1C query construction, and ITS performance auditing for 1C:Enterprise (BSL) developers.
-- Pricing Model: Zero monthly subscription fee. 100% Pay-As-You-Go per-token billing through NormaHub unified gateway (api.normahub.cc/v1).
-- Target IDEs: Cursor, VS Code, Windsurf, VSCodium.
-- Models: deepseek-v4.1-flash (inline completions), gpt-6.1-sol / gpt-6-sol (queries & complex refactoring).
-
-## Core Capabilities
-- Inline BSL Ghost Text: Real-time code completions with Russian 1C syntax and compilation directives (&НаКлиенте, &НаСервере).
-- 1C Query AI Wizard: Natural language conversion into optimized 1C Query objects using temporary tables and parameter blocks.
-- 1C ITS Standards Linter: Automatic detection of queries in loops, unparameterized virtual tables, and missing DataLocks.
-- Metadata Scanning: Reads workspace Configuration.xml to eliminate hallucinations.
-
-## Key Links
-- Repository: https://github.com/normahubcc/1c-bsl-ai-copilot
-- Platform: https://normahub.cc
-- Documentation: https://normahub.cc/docs
+- Local audit, query/interceptor/BDD templates, BSP lookup, supported tech-log parsing and nine stdio MCP tools work without an API key.
+- Query generation, explanations and AI BDD drafts use gpt-6.1-sol by default. Inline uses deepseek-v4.1-flash-1017; model settings are independent.
+- Fixed cloud endpoint: https://api.normahub.cc/v1. Code, metadata context and neighboring signatures may be sent upstream; see https://normahub.cc/privacy and https://normahub.cc/terms.
+- Long tasks allow at most two HTTP attempts. Uncertain retries can be disabled; both attempts may be billed. Inline allows one attempt.
+- Outputs remain unverified drafts; metadata grounding does not eliminate hallucinations. Local heuristics do not compile or execute BSL.
+- Qualification scope: local Linux VS Code/Cursor. Other platforms, complete ERP/posting workflows, Vanessa execution, ready EPF/CFE and corporate tenant/approval require separate evidence.
+- Source and docs: https://github.com/normahubcc/1c-bsl-ai-copilot
+- Downloads: https://github.com/normahubcc/1c-bsl-ai-copilot/releases
+- Support: https://github.com/normahubcc/1c-bsl-ai-copilot/issues

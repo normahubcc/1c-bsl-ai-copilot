@@ -33,6 +33,8 @@ export function getCompletionRequestKey(identity: CompletionRequestIdentity): st
     return `${identity.documentUri}#v${identity.documentVersion}@${identity.line}:${identity.character}#${identity.requestId}`;
 }
 
+function workspaceTrusted(): boolean { return vscode.workspace.isTrusted !== false; }
+
 interface ActiveCompletion {
     identity: CompletionRequestIdentity;
     abort: AbortController;
@@ -112,7 +114,7 @@ export class BSLInlineCompletionProvider implements vscode.InlineCompletionItemP
         // Invocation order is established before SecretStorage or any other await.
         const requestId = ++this.lastRequestId;
         this.cancelActive();
-        if (this.disposed || document.isClosed || token.isCancellationRequested) return null;
+        if (this.disposed || document.isClosed || token.isCancellationRequested || !workspaceTrusted()) return null;
         const documentVersion = document.version;
         if (this.suppressAutomatic?.uri === document.uri.toString()) {
             if (this.suppressAutomatic.version !== documentVersion || _context.triggerKind === vscode.InlineCompletionTriggerKind.Invoke) {
@@ -196,7 +198,7 @@ export class BSLInlineCompletionProvider implements vscode.InlineCompletionItemP
             }
         };
 
-        if (this.disposed || slot.settled || this.active !== slot || document.isClosed || document.version !== identity.documentVersion || token.isCancellationRequested) {
+        if (this.disposed || slot.settled || this.active !== slot || document.isClosed || document.version !== identity.documentVersion || token.isCancellationRequested || !workspaceTrusted()) {
             this.release(slot);
             emit({ cancelled: true });
             return null;
@@ -277,7 +279,7 @@ export class BSLInlineCompletionProvider implements vscode.InlineCompletionItemP
         let networkMs = 0;
         const netStartedAt = Date.now();
         try {
-            if (token.isCancellationRequested || slot.abort.signal.aborted) {
+            if (token.isCancellationRequested || slot.abort.signal.aborted || !workspaceTrusted()) {
                 this.release(slot);
                 emit({ debounceWaitMs: waited.waitedMs, contextBuildMs, cancelled: true });
                 return null;
@@ -313,7 +315,7 @@ export class BSLInlineCompletionProvider implements vscode.InlineCompletionItemP
 
         // 4. Post-flight identity check: only the newest request may complete.
         const currentConfig = vscode.workspace.getConfiguration('normahub1c');
-        if (this.disposed || document.isClosed || document.version !== identity.documentVersion ||
+        if (this.disposed || document.isClosed || document.version !== identity.documentVersion || !workspaceTrusted() ||
             !currentConfig.get<boolean>('enableInlineCompletion', true) ||
             resolveModel(currentConfig.get<string>('autocompleteModel'), DEFAULT_AUTOCOMPLETE_MODEL) !== model) {
             this.release(slot);
