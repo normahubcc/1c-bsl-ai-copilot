@@ -26,5 +26,6 @@
   "setting.completionDebug": "Log inline completion timing and error categories to Output, without code, prompts or keys. Disabled by default.",
   "setting.auditDisabledRules": "Rules to disable in local BSL diagnostics and panel audit. Inline suppression: // normahub-disable-next-line ITS-PERF-001",
   "command.manageQueryRunner": "1C Copilot: Manage query validation profile",
-  "command.reviewLastPreview": "1C Copilot: Review latest draft changes"
+  "command.reviewLastPreview": "1C Copilot: Review latest draft changes",
+  "setting.retryUncertainRequests": "Retry long AI tasks once after a timeout, HTTP 408 or interrupted connection. Both attempts may be billed. Does not affect inline; disable to retry only explicit temporary HTTP failures."
 }

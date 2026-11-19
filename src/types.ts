@@ -40,6 +40,6 @@ export interface StandardIssue {
 export interface NormaHubBalanceInfo {
     balanceRub: number;
     currency: string;
-    status: 'active' | 'insufficient_funds' | 'invalid_key' | 'unauthorized';
+    status: 'active' | 'insufficient_funds' | 'limit_reached' | 'invalid_key' | 'unauthorized' | 'unavailable';
     error?: string;
 }

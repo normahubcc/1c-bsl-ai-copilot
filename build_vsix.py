@@ -9,6 +9,7 @@ import json
 import os
 import sys
 import zipfile
+from xml.sax.saxutils import escape
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
@@ -28,10 +29,11 @@ def build_vsix():
         if value.startswith("%") and value.endswith("%"):
             return default_messages[value[1:-1]]
         return value
-    display_name = manifest_text(pkg.get("displayName", "1C BSL AI Copilot (NormaHub)"))
-    description = manifest_text(pkg.get("description", ""))
+    display_name = escape(manifest_text(pkg.get("displayName", "1C BSL AI Copilot (NormaHub)")))
+    description = escape(manifest_text(pkg.get("description", "")))
     categories = ",".join(pkg.get("categories", ["AI"]))
     tags = ",".join(pkg.get("keywords", ["1c", "bsl", "normahub", "cursor"]))
+    prerelease_property = '<Property Id="Microsoft.VisualStudio.Code.PreRelease" Value="true"/>' if pkg.get("preview", False) else ""
 
     content_types_xml = """<?xml version="1.0" encoding="utf-8"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
@@ -64,6 +66,7 @@ def build_vsix():
       <Property Id="Microsoft.VisualStudio.Code.ExtensionDependencies" Value=""/>
       <Property Id="Microsoft.VisualStudio.Code.ExtensionPack" Value=""/>
       <Property Id="Microsoft.VisualStudio.Code.LocalizedLanguages" Value=""/>
+      {prerelease_property}
     </Properties>
   </Metadata>
   <Installation>
@@ -73,6 +76,7 @@ def build_vsix():
   <Assets>
     <Asset Type="Microsoft.VisualStudio.Code.Manifest" Path="extension/package.json" Addressable="true"/>
     <Asset Type="Microsoft.VisualStudio.Services.Content.Details" Path="extension/README.md" Addressable="true"/>
+    <Asset Type="Microsoft.VisualStudio.Services.Content.Changelog" Path="extension/CHANGELOG.md" Addressable="true"/>
     <Asset Type="Microsoft.VisualStudio.Services.Icons.Default" Path="extension/icon.png" Addressable="true"/>
   </Assets>
 </PackageManifest>
@@ -85,8 +89,11 @@ def build_vsix():
         ("dist/extension.js", "extension/dist/extension.js"),
         ("dist/mcp-server.js", "extension/dist/mcp-server.js"),
         ("dist/toolbox-cli.js", "extension/dist/toolbox-cli.js"),
+        ("dist/runner-cli.js", "extension/dist/runner-cli.js"),
+        ("dist/verification-cli.js", "extension/dist/verification-cli.js"),
         ("bin/mcp-server-1c.js", "extension/bin/mcp-server-1c.js"),
         ("README.md", "extension/README.md"),
+        ("CHANGELOG.md", "extension/CHANGELOG.md"),
         ("LICENSE", "extension/LICENSE"),
         ("icon.png", "extension/icon.png"),
         ("media/1c-icon.svg", "extension/media/1c-icon.svg"),
@@ -111,11 +118,17 @@ def build_vsix():
             print(f"Error: Required file missing: {p}", file=sys.stderr)
             sys.exit(1)
 
-    with zipfile.ZipFile(output_vsix, "x", zipfile.ZIP_DEFLATED) as zf:
-        zf.writestr("[Content_Types].xml", content_types_xml)
-        zf.writestr("extension.vsixmanifest", vsix_manifest_xml)
+    # Stable ordering, timestamps and permissions yield identical bytes across CI/local builds.
+    with zipfile.ZipFile(output_vsix, "x", zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
+        contents = {"[Content_Types].xml": content_types_xml.encode(), "extension.vsixmanifest": vsix_manifest_xml.encode()}
         for src, arcname in files_to_pack:
-            zf.write(os.path.join(BASE_DIR, src), arcname)
+            with open(os.path.join(BASE_DIR, src), "rb") as source:
+                contents[arcname] = source.read()
+        for arcname, data in sorted(contents.items()):
+            info = zipfile.ZipInfo(arcname, date_time=(2000, 1, 1, 0, 0, 0))
+            info.create_system = 3
+            info.external_attr = 0o100644 << 16
+            zf.writestr(info, data, compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
 
     size_kb = round(os.path.getsize(output_vsix) / 1024, 1)
     print(f"✓ VSIX package successfully built: {output_vsix} ({size_kb} KB)")

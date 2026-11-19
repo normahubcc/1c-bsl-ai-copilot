@@ -36,6 +36,13 @@ def run_regression():
         expect(page.locator("#welcomeModal")).to_be_hidden()
         expect(page.locator(".workspace-hero h1")).to_be_focused()
         assert page.evaluate("__messages.some(m => m.type === 'webviewReady')")
+        page.evaluate("selectSubTool('settings')")
+        for link in ['privacy', 'terms', 'pricing', 'support']:
+            page.locator(f"button[onclick*=\"link:'{link}'\"]").click()
+            assert page.evaluate("__messages.at(-1)") == {'type': 'openProductLink', 'link': link}
+        page.evaluate("m => window.dispatchEvent(new MessageEvent('message', {data:m}))", {'type': 'taskProgress', 'message': 'Последний повтор; обе попытки могут тарифицироваться.'})
+        expect(page.locator('#cockpitPromptStatus')).to_have_text('Последний повтор; обе попытки могут тарифицироваться.')
+        page.evaluate("selectSubTool('ai-overview')")
         assert page.locator("#tab-ai-overview").evaluate("el => [...el.children].map(x => x.className || x.id).indexOf('pilot-prompt-card') < [...el.children].map(x => x.className || x.id).indexOf('killer-actions-grid')"), "Prompt should precede secondary actions in reading order"
 
         def send(message):

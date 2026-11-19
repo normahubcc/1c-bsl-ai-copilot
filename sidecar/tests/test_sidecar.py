@@ -1,15 +1,19 @@
 """Unit tests for 1C Configurator Global Sidecar."""
 
 import json
+import io
 import socket
+import ssl
+import http.client
 import threading
 import time
+import urllib.error
 import urllib.request
 import unittest
 from unittest import mock
 
 from sidecar.config import SidecarConfig
-from sidecar.core import SidecarCore
+from sidecar.core import SidecarCore, _NoGatewayRedirect, _read_gateway_body
 from sidecar.server import ThreadingHTTPServer, SidecarHandler
 from sidecar.clipboard_watcher import ClipboardWatcher
 
@@ -73,6 +77,73 @@ class TestSidecarCore(unittest.TestCase):
                 system_prompt="test",
                 user_prompt="test",
             )
+
+    def test_call_normahub_llm_bounded_safe_retries(self):
+        args = ("test-key", "https://api.normahub.cc/v1", "deepseek-v4.1-flash-1017", "system", "user")
+        success = json.dumps({"choices": [{"finish_reason": "stop", "message": {"content": "Готово"}}]}).encode()
+
+        def failure(status, code="", headers=None):
+            body = json.dumps({"error": {"code": code}}).encode() if code else b"<html>gateway</html>"
+            return urllib.error.HTTPError("https://api.normahub.cc/v1/chat/completions", status, "failure", headers or {}, io.BytesIO(body))
+
+        for first in (failure(503, "provider_unavailable"), failure(502), failure(429, "rate_limit_exceeded", {"Retry-After": "2"})):
+            with mock.patch("sidecar.core._open_gateway", side_effect=[first, io.BytesIO(success)]) as open_url, \
+                 mock.patch("sidecar.core.time.sleep") as sleep, mock.patch("sidecar.core.random.random", return_value=0):
+                self.assertEqual(SidecarCore.call_normahub_llm(*args), "Готово")
+                self.assertEqual(open_url.call_count, 2)
+                sleep.assert_called_once()
+
+        for first in (failure(429, "budget_exceeded"), failure(401, "invalid_api_key"), failure(503, "streaming_not_enabled"), failure(501), failure(505)):
+            with mock.patch("sidecar.core._open_gateway", side_effect=[first, io.BytesIO(success)]) as open_url, \
+                 mock.patch("sidecar.core.time.sleep") as sleep:
+                with self.assertRaises(RuntimeError):
+                    SidecarCore.call_normahub_llm(*args)
+                self.assertEqual(open_url.call_count, 1)
+                sleep.assert_not_called()
+
+        truncated = json.dumps({"choices": [{"finish_reason": "length", "message": {"content": "partial"}}]}).encode()
+        for first in (io.BytesIO(truncated), urllib.error.URLError("disconnect")):
+            with mock.patch("sidecar.core._open_gateway", side_effect=[first, io.BytesIO(success)]) as open_url:
+                with self.assertRaises(RuntimeError):
+                    SidecarCore.call_normahub_llm(*args)
+                self.assertEqual(open_url.call_count, 1)
+
+    def test_uncertain_retry_is_explicit_bounded_and_preserves_request(self):
+        args = ("test-key", "https://api.normahub.cc/v1", "deepseek-v4.1-flash", "system", "user")
+        success = json.dumps({"choices": [{"finish_reason": "stop", "message": {"content": "Готово"}}]}).encode()
+        for failure in (TimeoutError(), ConnectionResetError(), http.client.IncompleteRead(b"partial"), urllib.error.URLError("connection")):
+            with mock.patch("sidecar.core._open_gateway", side_effect=[failure, io.BytesIO(success)]) as opened, mock.patch("sidecar.core.time.sleep"):
+                self.assertEqual(SidecarCore.call_normahub_llm(*args, retry_uncertain=True), "Готово")
+                self.assertEqual(opened.call_count, 2)
+                self.assertIs(opened.call_args_list[0].args[0], opened.call_args_list[1].args[0])
+                payload = json.loads(opened.call_args.args[0].data)
+                self.assertEqual(payload["model"], "deepseek-v4.1-flash-1017")
+                self.assertEqual(payload["reasoning_effort"], "low")
+        for failures in ([TimeoutError(), TimeoutError()], [urllib.error.URLError(ssl.SSLCertVerificationError())]):
+            with mock.patch("sidecar.core._open_gateway", side_effect=failures) as opened, mock.patch("sidecar.core.time.sleep"):
+                with self.assertRaises(RuntimeError):
+                    SidecarCore.call_normahub_llm(*args, retry_uncertain=True)
+                self.assertEqual(opened.call_count, len(failures))
+        with mock.patch("sidecar.core._open_gateway", return_value=io.BytesIO(b"private malformed response")) as opened:
+            with self.assertRaisesRegex(RuntimeError, "Ошибка запроса"):
+                SidecarCore.call_normahub_llm(*args, retry_uncertain=True)
+            self.assertEqual(opened.call_count, 1)
+
+    def test_response_limits_deadline_and_redirect_credential_boundary(self):
+        self.assertIsNone(_NoGatewayRedirect().redirect_request(None, None, 302, "", {}, "https://other.example"))
+        with mock.patch("sidecar.core.time.monotonic", return_value=10):
+            with self.assertRaises(TimeoutError):
+                _read_gateway_body(io.BytesIO(b"body"), 9)
+            with self.assertRaises(ValueError):
+                _read_gateway_body(io.BytesIO(b"oversized"), 11, limit=3)
+        # Trickle data does not extend the whole-attempt read deadline.
+        with mock.patch("sidecar.core.time.monotonic", side_effect=[1, 3]):
+            with self.assertRaises(TimeoutError):
+                _read_gateway_body(io.BytesIO(b"x"), 2)
+        truncated = io.BytesIO(b"body")
+        truncated.length = 100
+        with self.assertRaises(http.client.IncompleteRead):
+            _read_gateway_body(truncated, time.monotonic() + 1)
 
     def test_refactor_query(self):
         query = """

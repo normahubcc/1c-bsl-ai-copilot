@@ -2,7 +2,7 @@
   "name": "1c-bsl-ai-copilot",
   "displayName": "1C BSL AI Copilot (NormaHub)",
   "description": "%extension.description%",
-  "version": "1.0.14",
+  "version": "1.1.0",
   "publisher": "normahub",
   "icon": "icon.png",
   "license": "MIT",
@@ -363,7 +363,13 @@
             "type": "string"
           },
           "default": [],
-          "description": "%setting.auditDisabledRules%"
+          "description": "%setting.auditDisabledRules%",
+          "scope": "resource"
+        },
+        "normahub1c.retryUncertainRequests": {
+          "type": "boolean",
+          "default": true,
+          "description": "%setting.retryUncertainRequests%"
         }
       }
     }
@@ -373,5 +379,16 @@
     "@types/vscode": "^1.85.0",
     "esbuild": "0.28.2",
     "typescript": "^5.3.0"
+  },
+  "preview": true,
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false,
+      "description": "AI features and project context require Workspace Trust. / AI и контекст проекта требуют доверия к рабочей области."
+    },
+    "virtualWorkspaces": {
+      "supported": false,
+      "description": "Local XML/EDT project files are required. / Требуется локальный XML/EDT-проект."
+    }
   }
 }

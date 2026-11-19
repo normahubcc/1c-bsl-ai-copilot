@@ -2,7 +2,7 @@
 const assert=require('node:assert/strict'),Module=require('node:module');
 const settings=new Map(),messages=[],disposable={dispose(){}};
 let receive,failSave=false;
-const api={env:{language:'en',clipboard:{writeText:async()=>{}}},workspace:{isTrusted:true,textDocuments:[],workspaceFolders:[],getConfiguration:()=>({get:(_key,fallback)=>fallback})},
+const api={Uri:{parse:value=>value},env:{language:'en',clipboard:{writeText:async()=>{}}},workspace:{isTrusted:true,textDocuments:[],workspaceFolders:[],getConfiguration:()=>({get:(_key,fallback)=>fallback})},
  window:{onDidChangeActiveTextEditor:()=>disposable,onDidChangeTextEditorSelection:()=>disposable},commands:{executeCommand:async()=>{}}};
 const load=Module._load;Module._load=function(name,...args){return name==='vscode'?api:load.call(this,name,...args);};
 const {NormaHub1CSidebarProvider:Sidebar}=require('../out/sidebarProvider');
@@ -12,6 +12,8 @@ const {preferredUiLanguage,UI_LANGUAGE_KEY}=require('../out/features/ui-language
 const {translateText,localizeHostMessage}=require('../out/shared/i18n/translator');
 const {BSPHelper}=require('../out/bspHelper');
 const {BSP_DESCRIPTIONS_EN}=require('../out/shared/i18n/bsp.en');
+const {gatewayErrorMessage,NormaHubHttpError}=require('../out/shared/api/gatewayErrors');
+const {openProductLink}=require('../out/features/onboarding/api/productLinks');
 Module._load=load;
 const context={subscriptions:[],secrets:{get:async()=>''},globalState:{get:key=>settings.get(key),update:async(key,value)=>{if(failSave)throw Error('Storage unavailable');settings.set(key,value);}}};
 const last=type=>messages.filter(message=>message.type===type).at(-1);
@@ -44,6 +46,12 @@ async function run(){
  assert.equal(translateText('Метаданные: 12 объектов','en'),'Metadata: 12 objects');
  assert.equal(translateText('Применить в Модуль.bsl','en'),'Apply to Модуль.bsl');
  assert.equal(translateText('constructor','en'),'constructor');assert.equal(translateText('__proto__','en'),'__proto__');
+ const diagnostic=gatewayErrorMessage(Object.assign(new NormaHubHttpError(429,'budget_exceeded','req-own-1'),{attempts:2}));
+ assert.match(translateText(diagnostic,'en'),/Attempts: 2/);assert.match(translateText(diagnostic,'en'),/Gateway code: budget_exceeded/);
+ assert.match(localizeHostMessage({type:'taskProgress',message:'Временный отказ шлюза. Выполняется последняя повторная попытка.'},'en').message,/final retry/);
+ const opened=[];api.Uri={parse:value=>value};api.env.openExternal=async value=>{opened.push(value);return true;};
+ for(const link of ['privacy','terms','pricing','support','__proto__','https://attacker.example',null])await openProductLink(link);
+ assert.equal(opened.length,4);assert.ok(opened.every(url=>url.startsWith('https://')));assert.ok(!opened.some(url=>url.includes('attacker')));
  for(const method of BSPHelper.STANDARD_MODULES)assert.ok(BSP_DESCRIPTIONS_EN[method.method],method.method);
  const reopened=new Sidebar({},context);assert.ok(reopened._getHtmlForWebview('',undefined,'gpt-6-sol').includes('<html lang="en">'));
  console.log('UI language host: IDE default, persistent preference, switching/rollback/validation, translated errors and diagnostics, BSP coverage and exact code preservation passed.');

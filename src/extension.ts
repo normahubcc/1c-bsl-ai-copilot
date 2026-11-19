@@ -197,7 +197,7 @@ async function updateStatusBar(context: vscode.ExtensionContext) {
 
     const info = await NormaHubClient.checkBalance(apiKey);
     if (info.status === 'active') {
-        setStatusBarText('$(hubot) 1С Copilot: Активен');
+        setStatusBarText('$(hubot) 1С Copilot: Ключ принят');
     } else {
         setStatusBarText(`$(alert) 1С Copilot: ${info.error || 'Ошибка ключа'}`);
     }
@@ -210,7 +210,7 @@ async function showStatusMenu(context: vscode.ExtensionContext) {
     const items = [
         {
             label: `$(credit-card) Личный кабинет и баланс (normahub.cc)`,
-            detail: `Шлюз: ${balanceInfo.status === 'active' ? 'Подключен (Pay-As-You-Go)' : (balanceInfo.error || 'Ключ не задан')}. Управление токенами на normahub.cc.`,
+            detail: `Шлюз: ${balanceInfo.status === 'active' ? 'Ключ принят; баланс не проверен' : (balanceInfo.error || 'Ключ не задан')}. Управление токенами на normahub.cc.`,
             action: 'billing'
         },
 

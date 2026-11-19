@@ -52,12 +52,25 @@ if [[ "${1:-}" == "--check" ]]; then
     exit 0
 fi
 
-if [[ -z "${OVSX_PAT:-}" || -z "${VSCE_PAT:-}" ]]; then
-    echo "Both OVSX_PAT and VSCE_PAT must be available in a secure environment." >&2
+# Both CLIs read the token from their environment; secrets never enter argv.
+OVSX_STATE="$(python3 scripts/check_registry_release.py openvsx "$VSIX_FILE")"
+MARKETPLACE_STATE="$(python3 scripts/check_registry_release.py marketplace "$VSIX_FILE")"
+if [[ "$OVSX_STATE" != "published=true" && -z "${OVSX_PAT:-}" ]]; then
+    echo "OVSX_PAT is required for the missing Open VSX upload." >&2
     exit 1
 fi
-
-# Both CLIs read the token from their environment; secrets never enter argv.
-env -u VSCE_PAT npx --yes ovsx@1.3.0 publish "$VSIX_FILE"
-env -u OVSX_PAT npx --yes @vscode/vsce@2.24.0 publish --packagePath "$VSIX_FILE"
-echo "Registry upload finished for $VSIX_FILE. Verify both listings and installs."
+if [[ "$MARKETPLACE_STATE" != "published=true" && -z "${VSCE_PAT:-}" ]]; then
+    echo "VSCE_PAT is required for the missing Marketplace upload; prefer CI OIDC." >&2
+    exit 1
+fi
+if [[ "$OVSX_STATE" != "published=true" ]]; then
+    env -u VSCE_PAT npx --yes ovsx@1.3.0 publish "$VSIX_FILE"
+fi
+if [[ "$MARKETPLACE_STATE" != "published=true" ]]; then
+    FLAGS=()
+    if [[ "$(node -p 'Boolean(require("./package.json").preview)')" == true ]]; then FLAGS+=(--pre-release); fi
+    env -u OVSX_PAT npx --yes @vscode/vsce@4.1.0 publish --packagePath "$VSIX_FILE" "${FLAGS[@]}"
+fi
+test "$(python3 scripts/check_registry_release.py openvsx "$VSIX_FILE")" = "published=true"
+test "$(python3 scripts/check_registry_release.py marketplace "$VSIX_FILE")" = "published=true"
+echo "Registry payloads verified for $VSIX_FILE. Verify listing UI and clean-profile installs."

@@ -1,51 +1,45 @@
-# Явный live-прогон NormaHub / DeepSeek V4.1 Flash 1017
+# Явные платные проверки NormaHub, кандидат 1.1.0
 
-Оплачиваемый developer test, **не входит в `npm test`**. Отправляет только собственный corpus, использует реальный HTTPS transport продукта и source modules в отдельном настоящем VS Code profile. Это не новый packaged VSIX qualification и не production ERP test.
+Не входит в `npm test`. Только собственный frozen corpus и выделенная учебная 1С. Требует разрешённого ключа и бюджета; ни один ключ не записывается в файлы, argv или логи. Before/after corpus, source/package identity, каждый HTTP attempt и outcomes записываются отдельно.
 
 ## Предварительные условия
 
-- Проверить Git source identity, project AGENTS/codex и DEVELOPMENT_INCIDENTS; сохранить dirty scope.
-- `pnpm compile`, `pnpm build`, `pnpm lint` закончены до запуска IDE. Не менять `out/` или bundles во время suite.
-- Установлены VS Code и Docker/cgroups v2; approved own fixture image и external signing profile/key доступны по пути текущего codex.md. Runner не принимает пользовательскую/production базу.
-- Пользователь разрешил real inference данным ключом. Единственная модель — `deepseek-v4.1-flash-1017`; родительский процесс не передаёт API key в env/argv/files/SecretStorage.
+Прочитать AGENTS/codex/DEVELOPMENT_INCIDENTS и project skills. Завершить compile/build/lint/VSIX QA до старта IDE; не менять загруженные out/dist во время suite. Проверить точный собственный profile/image/license и external signing key directory. Никогда не использовать пользовательскую базу. Установлены VS Code/Cursor, Docker/cgroups и ранее подготовленный Xvfb.
 
-## Запуск
+Сначала offline `node tests/live_normahub/harness_test.cjs`, затем isolated controlled preflight с синтетическим ключом. Последний аргумент `controlled` подменяет HTTPS только в test harness и не является live evidence. Он проверяет installed adapter/observer/credential ports до реального inference.
+
+## Одиночный запуск
 
 ```bash
 trap 'stty echo' EXIT
 stty -echo
-node tests/live_normahub/run.cjs /absolute/new-evidence-directory
+node tests/live_normahub/run.cjs /absolute/new-output query,explain,bdd q01,e03,b01 packaged-tasks product gpt-6.1-sol code
 stty echo
 ```
 
-После сообщения `Waiting for credential` ввести ключ и Enter с выключенным echo. Не добавлять ключ в команду, shell history, файл corpus или stdout. Запуск создаёт отдельный private Unix socket; ключ передаётся один раз в память extension-host test. Socket directory — mode 0700, socket — 0600. Не использовать опубликованный/shared output path.
+Введите ключ только после `Waiting for credential` через скрытый stdin. Private socket: короткий случайный путь, directory0700/socket0600, одноразовая передача в память extension host. Для автоматизации используйте in-memory `campaign.cjs`; не храните ключ на диске. Изолированные profile/log/evidence могут содержать собственные prompts/answers, поэтому mode0700/0600 и проверка перед экспортом обязательны.
 
-Для автоматизированного запуска допустим только отдельный ротированный тестовый ключ в `.private/normahub-live-key` с правами 0600 (сам каталог — 0700). При создании через терминал вводите значение без echo и не вставляйте его в командную строку. После проверки прав передайте файл на stdin через перенаправление: `node tests/live_normahub/run.cjs .private/new-live-run '' 'q04,e03,i01' < .private/normahub-live-key`. Значение не попадает в argv, env, shell history и evidence; harness не записывает его в собственные файлы. Каталог результата каждый раз должен быть новым.
+Аргументы: новый output; family filter (пустой = все); case IDs (пустой = все); mode; controls; model; IDE; необязательный `controlled`.
 
-`run.cjs` фиксирует corpus/hash до запроса ключа. 20 query tasks, 5 explanation tasks, 5 inline tasks. Scope query: собственные A/W1 строки 6+6 и остаток 10, typed/null/duplicate/date/order controls. Все expectations заданы заранее в corpus, не генерируются моделью и не копируются из actual результата. Независимой внешней domain approval у corpus нет.
+- `source`: реальные source modules в extension host.
+- `packaged-tasks`: настоящий установленный VSIX adapter, реальный HTTPS и документы, но контролируемый Webview message port и in-memory secret getter. Не доказывает клики по живому Webview.
+- `packaged-inline`: один inline case, зарегистрированный provider установленного VSIX, реальный HTTPS и native commit command. Физическая Tab проверяется отдельным `tests/native_display/inline_acceptance.py`.
+- `product`: controls продукта. `task-60s` и `task-60s-6000`: диагностические source-only overrides, записываемые отдельно; не выдаются за поведение исходного пакета.
+- Models: `gpt-6.1-sol`, `gpt-6-sol`, `deepseek-v4.1-flash-1017`. Gateway model alias не является независимым attestation провайдера.
+- IDE: `code` или `cursor`.
 
-`runAiTask` и inline provider читают ключ через in-memory secret port; completion transport не подменяется. HTTPS observer сохраняет только request body собственных fixtures, response content/usage/ID/model/finish reason; Authorization не записывается. Не сохраняет reasoning_content. Код модели не выполняется как BSL на host: выбирается ровно один полный SELECT literal и передаётся внешнему ограниченному operator runner. Full BSL/approval/apply остаются false/not_run.
+Корпус v2 содержит 20query/5explain/5BDD/5inline. Независимые query expectations сохранены; в v2 уточнён параметр `ДатаОстатков` q11 и явный канал supplied library b02. Ранее записанные frozen corpus/results не меняются. SELECT выполняется отдельно от модельного BSL: его `УстановитьПараметр` не исполняется. Неизвестные параметры дают `unbound_model_parameter`, а не автоматически подобранные значения.
 
-Для запросов используется собственный runner profile v2 с типизированными параметрами. Значения параметров объявлены стендом только для известных сценариев (`q04`, `q07–q11`, `q18`, `q19`): склад, товар, точное число, дату и строку с кавычками берут из зафиксированного требования, а не из ответа модели. Имя, придуманное моделью сверх этого плана, фиксируется как `unbound_model_parameter` и не запускается в 1С. Это отделяет пригодность AI-кода от ошибки тестового профиля v1. Сохранённые ответы с неподвязанными параметрами можно отдельно перепроверить без новых AI-вызовов скриптом `replay_saved_queries.cjs`; он создаёт новый signed runner job и честно помечает full BSL execution как `not_run`.
+## Кампания и предел расходов
 
-Inline: реальный provider получает реальный ответ gateway и нормализует его. Полученный item показывается через one-shot native presentation adapter и принимается native `inlineSuggest.commit`, без ручного editor insertion. Physical Tab binding и полный shipping-provider registration timing этой методикой не подтверждаются. Успешное принятие ещё не доказывает полезность или синтаксис всего BSL.
+План — JSON-массив `{id, model, mode, ide?, cases?}`. `cases` отсутствует для всех35; IDs не повторяются в одном run. `campaign.cjs` перед каждым child резервирует максимальное число попыток:2 на длинную задачу,1 на inline. Незавершённый run консервативно расходует всю allocation и останавливает кампанию. Общий ceiling200, включая retries; четвёртый аргумент — уже потраченное число запросов предыдущих кампаний в этой сессии.
 
-## Результаты
+```bash
+node tests/live_normahub/campaign.cjs /absolute/new-campaign /absolute/plan.json 110
+```
 
-- `results.json`: все завершённые попытки, отдельные statuses/usage/latencies. `completed` означает завершение выбранного прогона, не успешность всех задач. Сверять `plannedCases`, `unrunCaseIds` и число HTTP calls.
-- После трёх последовательных неудачных/отсутствующих запросов останавливается соответствующее семейство; `stop-reason.json` и незапущенные cases не считать PASS. Автоматических paid retries нет.
-- `qNN-engine`: свежие signed observation/assessment либо failure. Query success и expected rows equal — разные состояния.
-- Explanation/inline требуют явной semantic review. Автоматический success по HTTP 200 запрещён.
-- `node tests/live_normahub/summarize.cjs /absolute/run`: descriptive latency/usage, nearest-rank p95 для малого N, catalogue-rate estimate без обещания соответствия invoice.
+Ключ вводится один раз скрыто; child получает его через stdin, далее одноразовый broker. Ledger `campaign.json` сохраняет priorSpent/spent/reservations. При ошибке до HTTPS distinguish reserve record и фактический запрос по исходнику/сетевым полям; не обнулять неопределённый расход без доказательства.
 
-Записывать отдельно `requestedModel` и фактический `responseModel`. Каталог подтверждает доступность запрошенного ID, но не внутреннюю идентичность provider weights/route. Не переименовывать canonical response ID ради нужного marketing результата. Исторический receipt проверять на signed finishedAt; не выдавать его за текущую свежесть.
+Stop policy: три последовательных неуспешных финальных сетевых исхода семейства. HTTP200 с `length` не доказывает полезный результат. Query execution, expected rows, explain/BDD/inline semantic review, first-attempt и eventual HTTP success имеют отдельные поля. `summarize.cjs` считает usage только возвращённых ответов; invoice, стоимость отменённых/timeout запросов и продуктивность этим не установлены.
 
-Изолированный IDE launcher использует явное `--no-sandbox`; Docker policy runner сохраняется отдельно. При отказе сначала сохранить evidence, определить продукт/шлюз/harness layer и только затем менять условия новым прогоном. Ключ/кастомные данные не нужны в bug report — достаточно public model ID, controls, request ID и собственного воспроизводимого prompt.
-
-Для ограниченной серии передайте третьим аргументом `query`, `explain`, `inline` либо список через запятую. Четвёртым аргументом можно передать точные case ID через запятую, например `q04,e03,i01` (для всех семейств третий аргумент — пустая строка). Harness отклоняет неизвестные и повторные ID, а HTTPS observer ограничивает число вызовов числом выбранных случаев. Для canary из трёх случаев и оставшихся 27 нужны разные новые output directories. Corpus остаётся тем же frozen JSON; selected/unrun cases записываются отдельно. Перед вводом ключа launcher устанавливает VSIX версии из текущего `package.json` и записывает его SHA-256; установленный пакет даёт регистрацию языка и настроек. Live вызовы source modules не выдаются за packaged live qualification.
-
-Для отдельного canary установленного пакета передайте пятым аргументом `packaged-inline`, выбрав ровно один inline case: `node tests/live_normahub/run.cjs .private/new-packaged-live inline i01 packaged-inline < .private/normahub-live-key`. Этот режим вызывает зарегистрированный provider из установленного VSIX, настоящий HTTPS и native commit command. Он не проверяет физическую клавишу Tab или ввод ключа через Webview; эти границы отражены в `results.json`. Только изолированный extension host получает ключ в памяти на время запроса; сразу после он удаляется из `process.env`.
-
-Шестой аргумент `task-60s-6000` включает **только диагностический** source-mode контроль: `max_tokens=6000`, клиентский timeout 60 с для query/explain. Он не меняет установленный пакет, не является доказательством поведения 1.0.12 и записывается в `run-identity.json`. Используйте ограниченные case ID и отдельный каталог результата для сравнения с текущими product controls.
-
-`acceptance.py` — offline replay saved suggestions с отдельным profile, CDP и Tab/commit. Запускать только на выделенном display: tool меняет focus собственного IDE window. Unexpected edits/no-change не являются положительным acceptance evidence.
+Сохранённые SELECT можно исследовать бесплатно; изменённые bindings/query hashes обязательно указывать. `replay_bound_period.cjs` заменяет только фиксированный период из независимого q11 requirement; это адаптированный SELECT, не полный BSL и не исправление истории исходного результата.

@@ -1,0 +1,26 @@
+const assert=require('node:assert/strict');
+const {groundBddDraft}=require('../../out/entities/bdd/model/groundDraft');
+const {select,account}=require('./campaign.cjs'),{cases}=require('./corpus.cjs');
+const all={id:'own-run',model:'gpt-6.1-sol',mode:'source'};
+assert.equal(cases.length,35);assert.equal(select(all).cap,65);
+assert.equal(select({...all,cases:['q01','i05','b01']}).cap,5);
+assert.equal(select({...all,mode:'packaged-tasks',cases:['q01','b01','e01']}).cap,6);
+for(const bad of [{model:'unknown'},{id:'../escape'},{cases:['q01','q01']},{cases:['z99']},{cases:[]},{mode:'packaged-tasks',cases:['i01']},{mode:'packaged-inline',cases:['i01','i02']},{ide:'arbitrary-shell'}])assert.throws(()=>select({...all,...bad}));
+assert.equal(select({...all,mode:'packaged-inline',cases:['i05']}).cap,1);
+console.log('Live harness offline: fixed 35-case corpus, explicit models/modes/IDE, per-attempt allocations and invalid inputs passed.');
+const observed={completed:true,transportObserver:{version:2,installedBeforeProduct:true,requestGate:true},network:[{}],results:[{generated:'own result',networkRequests:1}]};
+assert.deepEqual(account(observed,2),{countedAttempts:1,observedAttempts:1,trustworthy:true});
+assert.equal(account({...observed,transportObserver:undefined},2).countedAttempts,2);
+assert.equal(account({...observed,network:[],results:[{generated:'unobserved',networkRequests:0}]},2).trustworthy,false);
+assert.equal(account({...observed,completed:false},2).countedAttempts,2);
+assert.equal(account(undefined,2).countedAttempts,2);
+assert.equal(account({...observed,network:[],results:[{status:'packaged_provider_no_request',networkRequests:0}]},1).countedAttempts,0);
+assert.throws(()=>account({...observed,network:[{},{},{}]},2));
+console.log('Budget evidence: absent, incomplete and unobserved results consume their full allocation; no silent zero.');
+
+const candidate='# language: ru\nФункционал: Тест\n Сценарий: Один\n  Дано реальный шаг\n  Когда выдуманный шаг\n   | Неверно |\n  * TODO: неизвестно\n  Тогда итог равен "12"';
+const grounded=groundBddDraft(candidate,'Дано реальный шаг\nТогда итог равен "12"');
+assert.ok(grounded.includes('  Дано реальный шаг'));assert.ok(grounded.includes('# TODO: Когда выдуманный шаг'));assert.ok(grounded.includes('# TODO: | Неверно |'));assert.ok(grounded.includes('  Тогда итог равен "12"'));
+assert.ok(!groundBddDraft(candidate).split('\n').some(line=>/^\s*(Дано|Когда|Тогда)\s/.test(line)));
+assert.ok(groundBddDraft('  Дано реальный шаг\n   | A |\n   | B |','Дано реальный шаг\n | A |\n | B |').includes('   | B |'));
+console.log('AI BDD grounding: missing library, unknown steps/tables, wildcard TODO and explicit supplied steps passed.');

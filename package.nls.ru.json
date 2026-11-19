@@ -26,5 +26,6 @@
   "setting.completionDebug": "Диагностика inline completion в OutputChannel (только числа и классы ошибок, без кода и ключей; выключена по умолчанию)",
   "setting.auditDisabledRules": "Отключённые правила локального аудита BSL и панели. Подавление в коде: // normahub-disable-next-line ITS-PERF-001",
   "command.manageQueryRunner": "1С Copilot: Профиль проверки запросов",
-  "command.reviewLastPreview": "1С Copilot: Сравнить изменения последнего черновика"
+  "command.reviewLastPreview": "1С Copilot: Сравнить изменения последнего черновика",
+  "setting.retryUncertainRequests": "Один повтор длинной AI-задачи после таймаута, HTTP 408 или обрыва соединения. Обе попытки могут тарифицироваться. Не влияет на inline; выключите для повторов только явных временных HTTP-отказов."
 }

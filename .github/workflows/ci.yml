@@ -15,7 +15,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
 
       - name: Setup Python
@@ -37,8 +37,27 @@ jobs:
       - name: Run Test Suite
         run: npm test
 
+      - name: Release recovery and live harness controls (offline)
+        run: |
+          python3 tests/registry_release_test.py
+          node tests/live_normahub/harness_test.cjs
+
       - name: Build Bundle
         run: npm run build
+
+      - name: Standalone MCP clean-install QA
+        run: |
+          python3 scripts/build_mcp_package.py --output "$RUNNER_TEMP/own-mcp-stage"
+          npm pack "$RUNNER_TEMP/own-mcp-stage" --ignore-scripts --pack-destination "$RUNNER_TEMP"
+          mkdir "$RUNNER_TEMP/own-mcp-clean"
+          npm install --prefix "$RUNNER_TEMP/own-mcp-clean" --offline --ignore-scripts --no-audit --no-fund "$RUNNER_TEMP/normahub-1c-bsl-ai-copilot-mcp-$(node -p 'require("./package.json").version').tgz"
+          python3 tests/mcp_standalone_qa.py "$RUNNER_TEMP/own-mcp-clean/node_modules/@normahub/1c-bsl-ai-copilot-mcp"
+
+      - name: Upload standalone MCP candidate
+        uses: actions/upload-artifact@v4
+        with:
+          name: standalone-mcp
+          path: ${{ runner.temp }}/normahub-1c-bsl-ai-copilot-mcp-*.tgz
 
       - name: Package VSIX
         run: python3 build_vsix.py

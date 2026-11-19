@@ -3,6 +3,8 @@ import * as vscode from 'vscode';
 import * as path from 'path';
 import { checkSidecarHealth } from './features/integrations/api/sidecarHealth';
 import { NormaHubClient } from './normahubClient';
+import { gatewayErrorMessage } from './shared/api/gatewayErrors';
+import { openProductLink } from './features/onboarding/api/productLinks';
 import { MetadataScanner } from './metadataScanner';
 import { StandardsChecker } from './standardsChecker';
 import { BSPHelper } from './bspHelper';
@@ -132,12 +134,15 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
 
             const gatewayActive = balanceInfo?.status === 'active';
             const insufficient = balanceInfo?.status === 'insufficient_funds';
+            const limitReached = balanceInfo?.status === 'limit_reached';
+            const unavailable = balanceInfo?.status === 'unavailable';
             const gatewayStatusLabel = gatewayActive
-                ? 'Шлюз подключён'
-                : (insufficient ? 'Баланс исчерпан' : (apiKey ? (balanceInfo?.error || 'Ошибка ключа') : 'Ключ не настроен'));
-            const gatewayStatusBadge = gatewayActive ? 'badge-ok' : (insufficient ? 'badge-warn' : (apiKey ? 'badge-crit' : 'badge-warn'));
+                ? 'Ключ принят'
+                : (insufficient ? 'Баланс исчерпан' : (limitReached ? 'Лимит ключа исчерпан' :
+                    (apiKey ? (balanceInfo?.error || 'Ошибка ключа') : 'Ключ не настроен')));
+            const gatewayStatusBadge = gatewayActive ? 'badge-ok' : (insufficient || limitReached || unavailable ? 'badge-warn' : (apiKey ? 'badge-crit' : 'badge-warn'));
             const balanceDisplay = gatewayActive
-                ? 'Оплата по факту использования · шлюз активен'
+                ? 'Баланс и лимиты — в кабинете NormaHub'
                 : (insufficient ? 'Баланс исчерпан на normahub.cc' : (apiKey ? (balanceInfo?.error || 'Ошибка ключа') : 'Ключ не настроен'));
 
             this._postMessage({
@@ -269,6 +274,10 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                     vscode.env.openExternal(vscode.Uri.parse('https://normahub.cc'));
                     break;
 
+                case 'openProductLink':
+                    await openProductLink(data.link);
+                    break;
+
                 case 'openB2B':
                     vscode.env.openExternal(vscode.Uri.parse('https://normahub.cc'));
                     break;
@@ -374,7 +383,7 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                     break;
             }
             } catch (error) {
-                const message = NormaHubClient.isCancelledError(error) ? 'Генерация отменена.' : (error instanceof Error ? error.message : 'Не удалось выполнить действие.');
+                const message = NormaHubClient.isCancelledError(error) ? 'Генерация отменена.' : gatewayErrorMessage(error);
                 const resultTypes: Record<string, string> = { generateBatchTemplate: 'batchResult', generateExtension: 'extensionResult', generateFormButton: 'formBtnResult', generateBdd: 'bddResult', scanMetadata: 'metadataResult', explainSelection: 'explainResult' };
                 this._postMessage({ type: resultTypes[data.type] || 'toast', error: message, message });
             }
@@ -406,13 +415,14 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
         this._postMessage({ type: 'taskState', busy: true });
         this._queryAbort = new AbortController();
         try {
-            const result = await runAiTask(this._context, 'query', intent, snapshot, this._queryAbort.signal);
+            const result = await runAiTask(this._context, 'query', intent, snapshot, this._queryAbort.signal,
+                progress => this._postMessage({ type: 'taskProgress', ...progress }));
             this._sendCode('queryResult', result.code, target,
                 { candidateId: result.candidateId, generationStatus: result.generationStatus,
                     ...(!result.sourceCurrent ? { message: 'Исходный контекст изменился. Черновик можно открыть или скопировать; для вставки повторите генерацию.' } : {}) },
                 { task: result.task, contentHash: result.contentHash, isCurrent: result.isCurrent });
         } catch (err) {
-            this._postMessage({ type: 'queryResult', error: NormaHubClient.isCancelledError(err) ? 'Генерация отменена.' : (err as Error).message });
+            this._postMessage({ type: 'queryResult', error: NormaHubClient.isCancelledError(err) ? 'Генерация отменена.' : gatewayErrorMessage(err) });
         } finally { this._queryPending = false; this._queryAbort = undefined; this._postMessage({ type: 'taskState', busy: false }); }
     }
 
@@ -426,12 +436,13 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
         this._postMessage({ type: 'taskState', busy: true });
         this._queryAbort = new AbortController();
         try {
-            const result = await runAiTask(this._context, 'explain', 'Объясни этот фрагмент и предложи улучшения.', snapshot, this._queryAbort.signal);
+            const result = await runAiTask(this._context, 'explain', 'Объясни этот фрагмент и предложи улучшения.', snapshot, this._queryAbort.signal,
+                progress => this._postMessage({ type: 'taskProgress', ...progress }));
             this._postMessage({ type: 'explainResult', report: result.code, taskId: result.task.taskId, candidateId: result.candidateId,
                 sourceCurrent: result.sourceCurrent, generationStatus: result.generationStatus, executionVerified: false,
                 ...(!result.sourceCurrent ? { message: 'Исходный контекст изменился. Объяснение относится к захваченному фрагменту.' } : {}) });
         } catch (error) {
-            this._postMessage({ type: 'explainResult', error: NormaHubClient.isCancelledError(error) ? 'Анализ отменён.' : (error as Error).message });
+            this._postMessage({ type: 'explainResult', error: NormaHubClient.isCancelledError(error) ? 'Анализ отменён.' : gatewayErrorMessage(error) });
         } finally { this._queryPending = false; this._queryAbort = undefined; this._postMessage({ type: 'taskState', busy: false }); }
     }
 
@@ -535,8 +546,9 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
         this._postMessage({ type: 'taskState', busy: true });
             this._queryAbort = new AbortController();
             try {
-                const requirements = [prompt, stepsText && `Шаги из библиотеки пользователя (сохранить имена и параметры):\n${stepsText}`, entity && `Документ: ${entity}`, tabular && `Табличная часть: ${tabular}`, register && `Регистр: ${register}`].filter(Boolean).join('\n');
-                taskResult = await runAiTask(this._context, 'bdd', requirements, captureTaskContext(), this._queryAbort.signal);
+                const requirements = [prompt, entity && `Документ: ${entity}`, tabular && `Табличная часть: ${tabular}`, register && `Регистр: ${register}`].filter(Boolean).join('\n');
+                taskResult = await runAiTask(this._context, 'bdd', requirements, captureTaskContext(), this._queryAbort.signal,
+                    progress => this._postMessage({ type: 'taskProgress', ...progress }), { suppliedBddSteps: stepsText });
                 feature = taskResult.code;
             } finally { this._queryPending = false; this._queryAbort = undefined; this._postMessage({ type: 'taskState', busy: false }); }
         } else {
@@ -626,13 +638,16 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
         const maskedKey = escapeHtml(apiKey ? `${apiKey.slice(0, 8)}...${apiKey.slice(-4)}` : 'Не задан');
         const isGatewayActive = balance && balance.status === 'active';
         const isInsufficient = balance && balance.status === 'insufficient_funds';
+        const isLimitReached = balance && balance.status === 'limit_reached';
+        const isUnavailable = balance && balance.status === 'unavailable';
         const balanceDisplay = escapeHtml(isGatewayActive
-            ? 'Оплата по факту использования (шлюз активен)'
+            ? 'Баланс и лимиты — в кабинете NormaHub'
             : (isInsufficient ? 'Баланс исчерпан на normahub.cc' : (apiKey ? (balance?.error || 'Проверяем подключение…') : 'Ключ не настроен')));
         const gatewayStatusLabel = escapeHtml(isGatewayActive
-            ? 'Шлюз подключён'
-            : (isInsufficient ? 'Баланс исчерпан' : (apiKey ? (balance ? 'Ошибка' : 'Проверяем…') : 'Не настроен')));
-        const gatewayStatusBadge = isGatewayActive ? 'badge-ok' : (isInsufficient || !balance ? 'badge-warn' : (apiKey ? 'badge-crit' : 'badge-warn'));
+            ? 'Ключ принят'
+            : (isInsufficient ? 'Баланс исчерпан' : (isLimitReached ? 'Лимит ключа исчерпан' :
+                (apiKey ? (balance ? (isUnavailable ? 'Шлюз недоступен' : 'Ошибка') : 'Проверяем…') : 'Не настроен'))));
+        const gatewayStatusBadge = isGatewayActive ? 'badge-ok' : (isInsufficient || isLimitReached || isUnavailable || !balance ? 'badge-warn' : (apiKey ? 'badge-crit' : 'badge-warn'));
 
         // Serialize all 40+ BSP standard modules for instant, zero-latency client-side search
         const bspModulesJson = JSON.stringify(BSPHelper.STANDARD_MODULES.map(method => ({...method,descriptionEnglish:BSP_DESCRIPTIONS_EN[method.method] || method.description})));
@@ -2889,6 +2904,15 @@ ${workspaceStyles}
                 <span class="badge badge-context"><span data-i18n="Шифрование">Шифрование</span></span>
             </div>
             <div class="card-desc"><span data-i18n="Ключ сохраняется строго локально в защищённом системном хранилище VS Code.">Ключ сохраняется строго локально в защищённом системном хранилище VS Code.</span></div>
+            <p class="form-hint"><span data-i18n="AI отправляет задачу, фрагмент BSL и ограниченный контекст проекта в NormaHub и его AI-провайдерам. Используйте только разрешённый код. Облачные запросы оплачиваются отдельно; отмена не гарантирует отмену списания.">AI отправляет задачу, фрагмент BSL и ограниченный контекст проекта в NormaHub и его AI-провайдерам. Используйте только разрешённый код. Облачные запросы оплачиваются отдельно; отмена не гарантирует отмену списания.</span></p>
+            <p class="form-hint"><span data-i18n="Начните без ключа: откройте BSL и выберите локальный аудит или библиотеку БСП. После подключения ключа automatic inline включён согласно настройке; его можно отключить отдельно.">Начните без ключа: откройте BSL и выберите локальный аудит или библиотеку БСП. После подключения ключа automatic inline включён согласно настройке; его можно отключить отдельно.</span></p>
+            <p class="form-hint"><span data-i18n="Длинная AI-задача делает не более двух попыток. Повтор после таймаута или обрыва можно отключить в настройках; обе попытки могут тарифицироваться. Inline автоматически не повторяется.">Длинная AI-задача делает не более двух попыток. Повтор после таймаута или обрыва можно отключить в настройках; обе попытки могут тарифицироваться. Inline автоматически не повторяется.</span></p>
+            <div class="btn-group">
+                <button class="secondary" type="button" onclick="vscode.postMessage({type:'openProductLink',link:'privacy'})"><span data-i18n="Политика данных">Политика данных</span></button>
+                <button class="secondary" type="button" onclick="vscode.postMessage({type:'openProductLink',link:'terms'})"><span data-i18n="Условия сервиса">Условия сервиса</span></button>
+                <button class="secondary" type="button" onclick="vscode.postMessage({type:'openProductLink',link:'pricing'})"><span data-i18n="Модели и цены">Модели и цены</span></button>
+                <button class="secondary" type="button" onclick="vscode.postMessage({type:'openProductLink',link:'support'})"><span data-i18n="Сообщить об ошибке">Сообщить об ошибке</span></button>
+            </div>
             <div class="form-group">
             <div class="form-label"><span data-i18n="Текущий ключ:">Текущий ключ: </span><code id="maskedApiKey">${maskedKey}</code></div>
                 <input type="password" id="apiKeyInput" placeholder="Вставьте ключ вида nr_hub_..."  data-i18n-placeholder="Вставьте ключ вида nr_hub_..."/>
@@ -3616,6 +3640,10 @@ ${workspaceStyles}
                 document.getElementById('autocompleteModelSelector').value = message.autocompleteModel;
             } else if (message.type === 'taskState') {
                 setQueryBusy(message.busy);
+            } else if (message.type === 'taskProgress') {
+                const status = document.getElementById('cockpitPromptStatus');
+                if (status) { status.textContent = message.message || ''; status.dataset.state = 'busy'; }
+                showToast(message.message || '');
             } else if (message.type === 'navigateTool') {
                 selectSubTool(message.tool);
                 if (message.selectedText) {

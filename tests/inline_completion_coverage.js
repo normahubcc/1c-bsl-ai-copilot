@@ -7,6 +7,7 @@ const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { fileURLToPath } = require('node:url');
 
 const ROOT = path.join(__dirname, '..');
 const SUITES = [
@@ -68,7 +69,7 @@ function run() {
       const results = payload.result || [];
       for (const entry of results) {
         if (!entry.url || !entry.url.startsWith('file://')) { continue; }
-        const rel = path.relative(ROOT, entry.url.replace('file://', ''));
+        const rel = path.relative(ROOT, fileURLToPath(entry.url));
         if (!TARGETS[rel]) { continue; }
         if (!byFile.has(rel)) { byFile.set(rel, new Map()); }
         const fns = byFile.get(rel);
