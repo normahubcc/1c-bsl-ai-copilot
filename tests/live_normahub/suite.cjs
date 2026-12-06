@@ -26,7 +26,29 @@ exports.run=async function(){
   const record={caseId:activeCase,startedAt:new Date().toISOString(),startedMs:Date.now()};network.push(record);write(false);
   const req=originalRequest.call(receiver,url,options,res=>{
    record.httpStatus=res.statusCode;record.requestId=res.headers['x-request-id']??null;let data='';const decoder=new StringDecoder('utf8');res.on('data',b=>{if(data.length<2*1024*1024)data+=typeof b==='string'?b:decoder.write(b)});res.on('end',()=>{data+=decoder.end();
-    record.elapsedMs=Date.now()-record.startedMs;try{const p=JSON.parse(data);record.responseModel=p.model??null;record.usage=p.usage??null;record.finishReason=p.choices?.[0]?.finish_reason??null;record.rawContent=p.choices?.[0]?.message?.content??null;if(p.error)record.gatewayError=safe(JSON.stringify(p.error)).slice(0,1000);}catch{record.invalidJson=true;}
+    record.elapsedMs=Date.now()-record.startedMs;
+    const isSse=String(res.headers['content-type']||'').includes('text/event-stream')||/^data:\s*/m.test(data);
+    if(isSse){
+     let content='';let sseEvents=0;
+     for(const line of data.split(/\r?\n/)){
+      if(!line.startsWith('data:'))continue;
+      const payload=line.slice(5).trim();if(!payload||payload==='[DONE]')continue;
+      try{
+       const evt=JSON.parse(payload);sseEvents++;
+       if(evt.model)record.responseModel=evt.model;
+       if(evt.usage)record.usage=evt.usage;
+       const choice=evt.choices?.[0];
+       if(choice?.finish_reason)record.finishReason=choice.finish_reason;
+       if(typeof choice?.delta?.content==='string')content+=choice.delta.content;
+       else if(typeof choice?.message?.content==='string')content+=choice.message.content;
+       if(evt.error)record.gatewayError=safe(JSON.stringify(evt.error)).slice(0,1000);
+      }catch{}
+     }
+     record.rawContent=content||null;
+     if(!sseEvents)record.invalidJson=true;
+    }else{
+     try{const p=JSON.parse(data);record.responseModel=p.model??null;record.usage=p.usage??null;record.finishReason=p.choices?.[0]?.finish_reason??null;record.rawContent=p.choices?.[0]?.message?.content??null;if(p.error)record.gatewayError=safe(JSON.stringify(p.error)).slice(0,1000);}catch{record.invalidJson=true;}
+    }
    });callback(res);
   });
   const reqWrite=req.write.bind(req);req.write=function(body,...args){const p=JSON.parse(String(body));if(p.model!==requestedModel){req.destroy();throw Error('Wrong requested model');}record.request={model:p.model,messages:p.messages,maxTokens:p.max_tokens,temperature:p.temperature,reasoningEffort:p.reasoning_effort??null};return reqWrite(body,...args);};
@@ -70,7 +92,7 @@ exports.run=async function(){
  if(packagedTasks){
   const capture=require('./captureAdapter.cjs'),restoreCapture=capture.install();
   try{
-   const extension=vscode.extensions.getExtension('normahub.1c-bsl-ai-copilot');
+   const extension=vscode.extensions.getExtension('normahub.1c-copilot');
    if(!extension||extension.packageJSON.version!==process.env.LIVE_PACKAGE_VERSION)throw Error('Exact installed extension unavailable');
    await extension.activate();packagedSidebar=capture.get();
    if(!packagedSidebar)throw Error('Installed adapter was already loaded; no paid calls made');
@@ -85,7 +107,7 @@ exports.run=async function(){
   for(const tc of cases){if(stoppedFamilies.has(tc.kind))continue;if(lastKind!==tc.kind){consecutiveFailures=0;lastKind=tc.kind;}activeCase=tc.id;const started=Date.now(),n=network.length;let record={id:tc.id,kind:tc.kind,status:'started',engine:'not_run',approvalVerified:false,fullBslExecution:'not_run'};write(false);
    try{
     if(tc.kind==='inline'&&packagedInline){
-     const extension=vscode.extensions.getExtension('normahub.1c-bsl-ai-copilot');
+     const extension=vscode.extensions.getExtension('normahub.1c-copilot');
      if(!extension||extension.packageJSON.version!==process.env.LIVE_PACKAGE_VERSION||path.resolve(extension.extensionPath)===path.resolve(root))throw Error('Exact installed VSIX is unavailable');
      await extension.activate();
      const capture=require('./captureAdapter.cjs'),installedProvider=capture.getInline();

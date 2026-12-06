@@ -1,4 +1,4 @@
-# 1C BSL AI Copilot 2.0.0: implementation scope
+# 1C Copilot (normahub.1c-copilot) 0.1.0: implementation scope
 
 TypeScript core is shared by VS Code/Cursor adapters, stdio MCP (`src/mcp/server.ts`) and a Python Sidecar (`sidecar/server.py`) via the bundled toolbox CLI (`src/toolboxCli.ts`). Core modules avoid importing `vscode` directly. Bundles are shipped in the VSIX.
 

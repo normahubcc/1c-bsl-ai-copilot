@@ -8,7 +8,7 @@ from pathlib import Path
 
 package = Path(sys.argv[1]).resolve()
 manifest = json.loads((package / 'package.json').read_text())
-assert manifest['version'] == '2.0.0'
+assert manifest['version'] == '0.1.0'
 assert not manifest.get('dependencies')
 with tempfile.TemporaryDirectory(prefix='own-mcp-clean-') as tmp:
     workspace = Path(tmp)

@@ -1,5 +1,5 @@
 {
-  "extension.description": "AI-ассистент для BSL: автодополнение, запросы с предпросмотром, локальная диагностика и шаблоны для разработчиков 1С.",
+  "extension.description": "AI Copilot и MCP для 1С / 1C (BSL, OneScript, EDT): автодополнение, аудит ИТС/БСП, запросы, СКД, CFE и ТЖ.",
   "command.generateQuery": "1С: Сгенерировать запрос по описанию",
   "command.generateBatchQuery": "1С: Подготовить шаблон запроса контроля дефицита",
   "command.generateExtensionMethod": "1С: Подготовить BSL-перехват для расширения",

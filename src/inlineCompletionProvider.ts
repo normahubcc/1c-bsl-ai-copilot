@@ -305,7 +305,7 @@ export class BSLInlineCompletionProvider implements vscode.InlineCompletionItemP
                 userPrompt,
                 0.1,
                 800,
-                { signal: slot.abort.signal, timeoutMs: requestTimeoutMs, onDiagnostics: value => { responseDiagnostics = value; } }
+                { signal: slot.abort.signal, timeoutMs: requestTimeoutMs, inlineMode: true, onDiagnostics: value => { responseDiagnostics = value; } }
             );
             networkMs = Date.now() - netStartedAt;
         } catch (err) {

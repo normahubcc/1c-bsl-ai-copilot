@@ -17,7 +17,7 @@ exports.run = async function () {
         catch (error) { results.push({ name, pass: false, error: String(error.stack || error), operatorDiagnostic: String(error.stdout || '') + String(error.stderr || '') }); }
         write(false);
     };
-    const extension = vscode.extensions.getExtension('normahub.1c-bsl-ai-copilot');
+    const extension = vscode.extensions.getExtension('normahub.1c-copilot');
     let context;
     await check('development bundle activates and a new native extension Memento supplies the pin storage', async () => {
         assert.ok(extension); assert.equal(path.resolve(extension.extensionPath), path.resolve(root));

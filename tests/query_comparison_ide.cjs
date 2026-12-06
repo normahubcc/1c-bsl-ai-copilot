@@ -15,7 +15,7 @@ exports.run = async function () {
         catch (error) { results.push({ name, pass: false, error: String(error.stack || error) }); }
         write(false);
     };
-    const extension = vscode.extensions.getExtension('normahub.1c-bsl-ai-copilot');
+    const extension = vscode.extensions.getExtension('normahub.1c-copilot');
     await check('development bundle activates from the selected dirty source', async () => {
         assert.ok(extension); assert.equal(path.resolve(extension.extensionPath), path.resolve(root));
         await extension.activate(); assert.ok(extension.isActive); assert.ok(vscode.workspace.isTrusted);

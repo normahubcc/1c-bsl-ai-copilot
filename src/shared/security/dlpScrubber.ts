@@ -17,7 +17,7 @@ const PEM_PRIVATE_KEY_RE = new RegExp(
     '-----BE' + 'GIN (?:[A-Z0-9]+ )?PRI' + 'VATE KEY-----[\\s\\S]*?-----END (?:[A-Z0-9]+ )?PRI' + 'VATE KEY-----',
     'g'
 );
-const CONNECTION_PASSWORD_RE = /((?:Pwd|Password|Пароль)\s*=\s*)((?:""(?:""""|[^"\r\n])*""|"(?:""|[^"\r\n])*"|'[^'\r\n]*'|[^;"'\r\n]*[^\s;"'\r\n]))/gi;
+const CONNECTION_PASSWORD_RE = /((?:Pwd|Password|Пароль)\s*=\s*)((?:""(?:""""|""(?![;"\s\r\n]|$)|[^"\r\n])*""|"(?:""|[^"\r\n])*"|'[^'\r\n]*'|[^;"'\r\n]*[^\s;"'\r\n]))/gi;
 const URL_CREDENTIALS_RE = /((?:https?|postgres(?:ql)?|redis|amqp|mongodb):\/\/[^/\s:@]*:)([^/\s@]+)(@)/gi;
 const BEARER_TOKEN_RE = /((?:Bearer|Basic)\s+|(?:X-API-Key|Api-Key)\s*:\s*)([A-Za-z0-9._~+/=-]{12,})/gi;
 const BSL_HTTP_CONN_RE = /(Новый\s+(?:HTTPСоединение|FTPСоединение)\s*\(\s*(?:"(?:""|[^"\r\n])*"|[^,)\r\n]+)\s*,\s*[^,)\r\n]+\s*,\s*(?:"(?:""|[^"\r\n])*"|[^,)\r\n]+)\s*,\s*)("(?:""|[^"\r\n])*"|""(?:""""|[^"\r\n])*"")/gi;
@@ -34,7 +34,7 @@ const KNOWN_SECRET_TOKEN_RE = new RegExp(
 );
 
 const SNILS_RE = /\b\d{3}-\d{3}-\d{3}[ -]\d{2}\b/g;
-const INN_CONTEXT_RE = /((?:ИНН|INN)\s*[:=#>]?\s*(?:""|["'«])?)(\d{10}|\d{12})(?!\d)/gi;
+const INN_CONTEXT_RE = /((?:[А-Яа-яЁё0-9_]{0,32}(?:ИНН|инн|Инн)[А-Яа-яЁё0-9_]{0,32}|(?<![A-Za-z])(?:INN|Inn|inn)(?:_[A-Za-z0-9_]{1,32}|[A-Z][A-Za-z0-9_]{0,31})?|[A-Za-z0-9_]{1,32}_(?:INN|Inn|inn)(?:_[A-Za-z0-9_]{1,32})?)\s*[:=#>]?\s*(?:""|["'«])?)(\d{10}|\d{12})(?!\d)/g;
 const EMAIL_RE = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g;
 const PHONE_RU_RE = /(?<![\wА-Яа-яЁё])(?:\+7|8)[\s(-]*\d{3}[\s)-]*\d{3}[\s-]*\d{2}[\s-]*\d{2}\b/g;
 

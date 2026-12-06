@@ -14,13 +14,13 @@ from xml.sax.saxutils import escape
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 def build_vsix():
-    print(f"Building 1C BSL AI Copilot VSIX from {BASE_DIR}...")
+    print(f"Building 1C Copilot VSIX from {BASE_DIR}...")
     pkg_path = os.path.join(BASE_DIR, "package.json")
     with open(pkg_path, "r", encoding="utf-8") as f:
         pkg = json.load(f)
 
-    name = pkg.get("name", "1c-bsl-ai-copilot")
-    version = pkg.get("version", "1.0.0")
+    name = pkg.get("name", "1c-copilot")
+    version = pkg.get("version", "0.1.0")
     publisher = pkg.get("publisher", "normahub")
     output_vsix = os.path.join(BASE_DIR, f"{name}-{version}.vsix")
     with open(os.path.join(BASE_DIR, "package.nls.json"), "r", encoding="utf-8") as source:
@@ -29,7 +29,7 @@ def build_vsix():
         if value.startswith("%") and value.endswith("%"):
             return default_messages[value[1:-1]]
         return value
-    display_name = escape(manifest_text(pkg.get("displayName", "1C BSL AI Copilot (NormaHub)")))
+    display_name = escape(manifest_text(pkg.get("displayName", "1C Copilot (BSL, AI & MCP) — NormaHub")))
     description = escape(manifest_text(pkg.get("description", "")))
     categories = ",".join(pkg.get("categories", ["AI"]))
     tags = ",".join(pkg.get("keywords", ["1c", "bsl", "normahub", "cursor"]))

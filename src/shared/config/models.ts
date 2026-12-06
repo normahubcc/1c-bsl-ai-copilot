@@ -17,9 +17,13 @@ export function resolveModel(model: unknown, fallback: string = DEFAULT_AUTOCOMP
     catch { return fallback; }
 }
 
-/** Explicit tested profile for bounded interactive requests; other model routes retain their own defaults. */
-export function boundedCompletionControls(model: string): { reasoning_effort?: 'low' } {
-    return model === DEFAULT_AUTOCOMPLETE_MODEL ? { reasoning_effort: 'low' } : {};
+/** Explicit tested profile for bounded interactive requests; inline autocomplete disables thinking when supported. */
+export function boundedCompletionControls(
+    model: string,
+    mode: 'default' | 'inline' = 'default'
+): { reasoning_effort?: 'low' | 'none' } {
+    if (model !== DEFAULT_AUTOCOMPLETE_MODEL) return {};
+    return { reasoning_effort: mode === 'inline' ? 'none' : 'low' };
 }
 
 const CUSTOM_MODEL_RE = /^[A-Za-z0-9._:/@-]{1,128}$/;

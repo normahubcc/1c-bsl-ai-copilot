@@ -52,6 +52,8 @@ export interface CompletionRequestOptions {
     onToken?: (delta: string, accumulated: string) => void;
     /** Content-free retry progress. A presentation callback cannot affect transport. */
     onRetry?: (progress: { attempt: 2; delayMs: number; uncertain: boolean }) => void;
+    /** Request fast non-reasoning controls for inline autocomplete when supported by the model. */
+    inlineMode?: boolean;
     /** Client-side DLP scrubbing options; defaults to workspace normahub1c.dlp* settings. */
     dlp?: DlpScrubOptions & { readonly restoreRedacted?: boolean };
 }
@@ -377,7 +379,7 @@ export class NormaHubClient {
             temperature,
             max_tokens: maxTokens,
             ...(streaming ? { stream: true } : {}),
-            ...boundedCompletionControls(model)
+            ...boundedCompletionControls(model, options?.inlineMode ? 'inline' : 'default')
         });
 
         let outcomeStatus: 'ok' | 'error' | 'cancelled' = 'error';

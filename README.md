@@ -1,8 +1,8 @@
-# 1C BSL AI Copilot (NormaHub)
+# 1C Copilot (BSL, AI & MCP) — NormaHub
 
-**2.0.0 — релиз для VS Code и Cursor.** Расширение помогает писать и проверять BSL: локальные инструменты (аудит ИТС, Git Diff Review по `.1c-copilot-rules.md`, анализ СКД и CFE-обновлений, потоковый ТЖ и `logcfg.xml`, шаблоны, гибридный поиск по БСП/проекту и 13 stdio MCP tools) работают без API-ключа, облачный или локальный BYOM AI готовит черновики запросов, произвольного BSL-кода, объяснений с diff-исправлениями, код-ревью и сценариев Vanessa. Разработчик просматривает результат и проверяет его в своей тестовой 1С.
+**0.1.0 — первый релиз чистой линейки `0.x → 1.0` для VS Code и Cursor (`normahub.1c-copilot`).** Расширение помогает писать и проверять BSL: локальные инструменты (аудит ИТС, Git Diff Review по `.1c-copilot-rules.md`, анализ СКД и CFE-обновлений, потоковый ТЖ и `logcfg.xml`, шаблоны, гибридный поиск по БСП/проекту и 13 stdio MCP tools) работают без API-ключа, облачный или локальный BYOM AI готовит черновики запросов, произвольного BSL-кода, объяснений с diff-исправлениями, код-ревью и сценариев Vanessa. Разработчик просматривает результат и проверяет его в своей тестовой 1С.
 
-[VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=normahub.1c-bsl-ai-copilot) · [Open VSX](https://open-vsx.org/extension/normahub/1c-bsl-ai-copilot) · [GitHub Releases](https://github.com/normahubcc/1c-bsl-ai-copilot/releases) · [Поддержка](https://github.com/normahubcc/1c-bsl-ai-copilot/issues)
+[VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=normahub.1c-copilot) · [Open VSX](https://open-vsx.org/extension/normahub/1c-copilot) · [GitHub Releases](https://github.com/normahubcc/1c-bsl-ai-copilot/releases) · [Поддержка](https://github.com/normahubcc/1c-bsl-ai-copilot/issues)
 
 Установите актуальный пакет из VS Code Marketplace, Open VSX или проверенный `.vsix` из GitHub Releases.
 

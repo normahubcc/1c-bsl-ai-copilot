@@ -258,15 +258,27 @@ async function run() {
                 else process.env.MCP_ALLOWED_WORKSPACE_ROOT = prevMcpRoot;
             }
 
-            // DLP Scrubber + Stream Restorer
-            const dlpInput = 'Стр = "Server=db;Pwd=""My""""Secret"";Uid=sa"; url = "postgres://admin:PgPass123!@pg.internal/erp"; h = "Basic dXNlcjpzZWNyZXQ="; c = Новый HTTPСоединение("api.bank.ru", 443, "bot", "BankPass99"); ИНН = "7707083893";';
+            // DLP Scrubber + Stream Restorer + DLP-01/DLP-02 regressions
+            const dlpInput = 'Стр = "Server=db;Pwd=""My""""Secret"";Uid=sa"; s2 = "Srv=db;Pwd=""SuperSecret""Pass99"""; url = "postgres://admin:PgPass123!@pg.internal/erp"; h = "Basic dXNlcjpzZWNyZXQ="; c = Новый HTTPСоединение("api.bank.ru", 443, "bot", "BankPass99"); ИНН = "7707083893"; ИННОрганизации = "7707083894"; КонтрагентИНН = "770708389500"; company_inn = "7707083896"; inner = "1234567890";';
             const scrubbed = scrubOutboundText(dlpInput, { redactPii: true });
             assert.ok(!scrubbed.text.includes('My""Secret'));
+            assert.ok(!scrubbed.text.includes('SuperSecret'));
+            assert.ok(!scrubbed.text.includes('Pass99'));
             assert.ok(!scrubbed.text.includes('PgPass123!'));
             assert.ok(!scrubbed.text.includes('dXNlcjpzZWNyZXQ='));
             assert.ok(!scrubbed.text.includes('BankPass99'));
             assert.ok(!scrubbed.text.includes('7707083893'));
+            assert.ok(!scrubbed.text.includes('7707083894'), 'DLP-01: ИННОрганизации must be redacted');
+            assert.ok(!scrubbed.text.includes('770708389500'), 'DLP-01: КонтрагентИНН must be redacted');
+            assert.ok(!scrubbed.text.includes('7707083896'), 'DLP-01: company_inn must be redacted');
+            assert.ok(scrubbed.text.includes('inner = "1234567890"'), 'Negative guard: English word inner must NOT be treated as INN');
             assert.ok(scrubbed.text.includes('Pwd=""<REDACTED_SECRET_'));
+
+            const restoreSession = new DlpScrubSession({ redactPii: true });
+            const rawPwdCase = 'Строка = "Pwd=""SuperSecret""Pass99"""; ИННОрганизации = "7707083894";';
+            const scrubbedCase = restoreSession.scrub(rawPwdCase);
+            assert.ok(!scrubbedCase.includes('SuperSecret') && !scrubbedCase.includes('Pass99') && !scrubbedCase.includes('7707083894'));
+            assert.equal(restoreSession.restore(scrubbedCase), rawPwdCase, 'DLP-01/02 reversible round-trip must restore exact BSL text');
 
             const session = new DlpScrubSession({ redactPii: false });
             const safePrompt = session.scrub('Pwd="TopSecretPassword123"');

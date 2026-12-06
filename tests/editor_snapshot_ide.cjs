@@ -21,7 +21,7 @@ exports.run = async function () {
         assert.ok(predicate(), 'Timed out waiting for a native event');
     };
     const deferred = () => { let resolve; const promise = new Promise(done => { resolve = done; }); return { promise, resolve }; };
-    const extension = vscode.extensions.getExtension('normahub.1c-bsl-ai-copilot');
+    const extension = vscode.extensions.getExtension('normahub.1c-copilot');
     await check('source development candidate activates in the actual extension host', async () => {
         assert.ok(extension); assert.equal(path.resolve(extension.extensionPath), path.resolve(root));
         await extension.activate(); assert.ok(extension.isActive); assert.equal(vscode.workspace.isTrusted, true);
