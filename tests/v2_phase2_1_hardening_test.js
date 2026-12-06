@@ -505,7 +505,12 @@ async function run() {
             assert.equal(qPipe.issues.some(i => i.code === 'ITS-QUERY-006'), true);
             assert.equal(qPipe.issues.some(i => i.message.includes('Представление')), false);
 
-            // All 14 locales HTML size budget < 275 KB + Presentation extended TechLog report + executeTool null optionals
+            // All 14 locales HTML size budget + externalized dist/webview.css <= 100 KiB
+            const cssPath = path.join(rootDir, 'dist', 'webview.css');
+            const cssBytes = fs.statSync(cssPath).size;
+            assert.ok(cssBytes > 1024 && cssBytes <= 100 * 1024, `dist/webview.css ${cssBytes} bytes exceeded 100 KiB`);
+            // Budget for data-URI standalone HTML: measured worst-case (298733 B in ka) + 20000 B headroom, rounded up to 1 KiB.
+            const MAX_DATA_URI_HTML_BYTES = 319488;
             let maxHtmlBytes = 0;
             let maxHtmlLang = '';
             for (const lang of UI_LANGUAGE_CODES) {
@@ -516,16 +521,21 @@ async function run() {
                 });
                 sb._view = {
                     webview: {
-                        cspSource: "'self'",
-                        asWebviewUri: file => `data:image/png;base64,${fs.readFileSync(file).toString('base64')}`,
+                        cspSource: 'data:',
+                        asWebviewUri: file => {
+                            const p = String(file);
+                            const mime = p.endsWith('.css') ? 'text/css' : p.endsWith('.svg') ? 'image/svg+xml' : 'image/png';
+                            return `data:${mime};base64,${fs.readFileSync(p).toString('base64')}`;
+                        },
                     },
                 };
                 const html = sb._getHtmlForWebview('FAKE_TEST_KEY_NEVER_USE', { status: 'active' }, 'gpt-6.1-sol');
+                assert.ok(html.includes('<link rel="stylesheet" href="data:text/css;base64,'), `Locale ${lang} must link external stylesheet`);
                 const bytes = Buffer.byteLength(html, 'utf8');
                 if (bytes > maxHtmlBytes) { maxHtmlBytes = bytes; maxHtmlLang = lang; }
-                assert.ok(bytes < 275 * 1024, `Locale ${lang} HTML ${bytes} bytes exceeded 275 KB`);
+                assert.ok(bytes <= MAX_DATA_URI_HTML_BYTES, `Locale ${lang} HTML ${bytes} bytes exceeded ${MAX_DATA_URI_HTML_BYTES}`);
             }
-            console.log(`  ✓ Max Webview HTML across 14 locales: ${maxHtmlBytes} bytes (${maxHtmlLang})`);
+            console.log(`  ✓ Max Webview HTML (data-URI) across 14 locales: ${maxHtmlBytes} bytes (${maxHtmlLang}); CSS ${cssBytes} bytes`);
 
             const presEn = localizePresentation({
                 type: 'techLogResult',

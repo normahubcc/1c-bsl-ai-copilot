@@ -24,7 +24,9 @@ import { workspaceTools } from './workspaceTools';
 import { clearInlineCompletionContextCache } from './inlineCompletionContext';
 import { workspaceRoot, isBslDocument } from './shared/config/workspace';
 import { DEFAULT_AUTOCOMPLETE_MODEL, resolveModel, validateModel, validateCustomModelId, ModelPurpose } from './shared/config/models';
-import { AI_PROVIDER_PRESETS, detectProviderPreset, getProviderPreset } from './shared/config/providers';
+import { AI_PROVIDER_PRESETS } from './shared/config/providers';
+import { applyProviderModels, applyProviderPreset, buildByomState, buildSuggestedModels } from './features/providers/api/providerSettings';
+import { providerSettingsScript } from './features/providers/ui/providerSettingsScript';
 import { findEnclosingBslProcedure } from './entities/editor-snapshot/api/taskContext';
 import { captureTaskContext, captureSnippetContext, runAiTask, GeneratedTaskResult } from './features/ai-task/api/runTask';
 import { PreviewStore, captureEditorTarget, EditorTarget, PreviewTaskBinding, PreviewRefinementMeta } from './features/apply-code/model/previewStore';
@@ -225,58 +227,7 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
         let apiKey = await NormaHubClient.getApiKey(this._context);
         let statusRefreshId = 0;
 
-        const getByomState = () => {
-            const config = vscode.workspace.getConfiguration('normahub1c');
-            let baseUrl = NormaHubClient.DEFAULT_BASE_URL;
-            let isDefaultEndpoint = true;
-            let isLoopback = false;
-            let allowsKeyless = false;
-            try {
-                baseUrl = NormaHubClient.getBaseUrl();
-                isDefaultEndpoint = NormaHubClient.isDefaultBaseUrl();
-                isLoopback = NormaHubClient.isLoopbackBaseUrl();
-                allowsKeyless = NormaHubClient.allowsKeylessBaseUrl();
-            } catch {
-                isDefaultEndpoint = false;
-            }
-            const provider = isDefaultEndpoint ? getProviderPreset('normahub') : detectProviderPreset(baseUrl);
-            const safeCustom = (key: string) => {
-                try { return validateCustomModelId(config?.get?.<string>(key)); }
-                catch { return ''; }
-            };
-            const legacy = safeCustom('customModel');
-            const customReasoning = isDefaultEndpoint ? '' : (safeCustom('customReasoningModel') || legacy || provider.defaultReasoningModel);
-            const customAuto = isDefaultEndpoint ? '' : (safeCustom('customAutocompleteModel') || legacy || provider.defaultAutocompleteModel);
-            const customLabel = customReasoning && customAuto && customReasoning !== customAuto
-                ? `${customReasoning} / inline: ${customAuto}`
-                : (customReasoning || customAuto);
-            return {
-                baseUrl,
-                isCustomEndpoint: !isDefaultEndpoint,
-                isLoopback,
-                allowsKeyless,
-                provider,
-                customReasoning,
-                customAuto,
-                customModel: !isDefaultEndpoint ? customLabel : '',
-            };
-        };
-
-        const buildSuggestedModels = (byom: ReturnType<typeof getByomState>, discovered?: readonly string[]): string[] => {
-            const seen = new Set<string>();
-            for (const candidate of [
-                byom.customReasoning,
-                byom.customAuto,
-                ...byom.provider.suggestedModels,
-                ...(discovered || []),
-            ]) {
-                if (typeof candidate === 'string' && candidate.trim() && !seen.has(candidate.trim())) {
-                    seen.add(candidate.trim());
-                    if (seen.size >= 80) break;
-                }
-            }
-            return [...seen];
-        };
+        const getByomState = buildByomState;
 
         const refreshSidebarStatus = async () => {
             const refreshId = ++statusRefreshId;
@@ -471,27 +422,7 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                     break;
 
                 case 'selectProvider': {
-                    const preset = getProviderPreset(typeof data.providerId === 'string' ? data.providerId : '');
-                    const rawUrl = typeof data.baseUrl === 'string' && data.baseUrl.trim()
-                        ? data.baseUrl.trim()
-                        : (preset.baseUrl || NormaHubClient.DEFAULT_BASE_URL);
-                    const validated = NormaHubClient.validateBaseUrl(rawUrl);
-                    const cfg = vscode.workspace.getConfiguration('normahub1c');
-                    const globalTarget = vscode.ConfigurationTarget?.Global ?? 1;
-                    await cfg.update('baseUrl', validated.url, globalTarget);
-                    const effectivePreset = validated.url === NormaHubClient.DEFAULT_BASE_URL
-                        ? getProviderPreset('normahub')
-                        : detectProviderPreset(validated.url);
-                    if (validated.url !== NormaHubClient.DEFAULT_BASE_URL) {
-                        const rawReasoning = typeof data.customReasoningModel === 'string' && data.customReasoningModel.trim()
-                            ? data.customReasoningModel.trim()
-                            : effectivePreset.defaultReasoningModel;
-                        const rawAuto = typeof data.customAutocompleteModel === 'string' && data.customAutocompleteModel.trim()
-                            ? data.customAutocompleteModel.trim()
-                            : effectivePreset.defaultAutocompleteModel;
-                        await cfg.update('customReasoningModel', validateCustomModelId(rawReasoning), globalTarget);
-                        await cfg.update('customAutocompleteModel', validateCustomModelId(rawAuto), globalTarget);
-                    }
+                    await applyProviderPreset(data);
                     apiKey = await NormaHubClient.getApiKey(this._context);
                     this._onProviderChanged?.();
                     this._postMessage({ type: 'toast', message: 'Настройки провайдера сохранены' });
@@ -500,21 +431,7 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                 }
 
                 case 'saveProviderModels': {
-                    const rawReasoning = typeof data.reasoningModel === 'string' ? data.reasoningModel : '';
-                    const rawAuto = typeof data.autocompleteModel === 'string' ? data.autocompleteModel : '';
-                    const reasoning = validateCustomModelId(rawReasoning);
-                    const autocomplete = validateCustomModelId(rawAuto);
-                    if (!reasoning && !autocomplete) {
-                        throw new Error('Введите корректный идентификатор модели.');
-                    }
-                    const cfg = vscode.workspace.getConfiguration('normahub1c');
-                    const globalTarget = vscode.ConfigurationTarget?.Global ?? 1;
-                    if (typeof data.reasoningModel === 'string') {
-                        await cfg.update('customReasoningModel', reasoning, globalTarget);
-                    }
-                    if (typeof data.autocompleteModel === 'string') {
-                        await cfg.update('customAutocompleteModel', autocomplete, globalTarget);
-                    }
+                    await applyProviderModels(data);
                     this._onProviderChanged?.();
                     this._postMessage({ type: 'toast', message: 'Модели провайдера сохранены' });
                     await refreshSidebarStatusSafely();
@@ -1293,33 +1210,17 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
             }),
         }).replace(/</g, '\\u003c');
         const workspaceToolsJson = JSON.stringify(workspaceTools);
-        const cfg = vscode.workspace?.getConfiguration?.('normahub1c');
-        let byomBaseUrl = NormaHubClient.DEFAULT_BASE_URL;
-        let isCustomEndpoint = false;
-        let isLoopbackEndpoint = false;
-        let allowsKeylessEndpoint = false;
-        try {
-            byomBaseUrl = NormaHubClient.getBaseUrl();
-            isCustomEndpoint = !NormaHubClient.isDefaultBaseUrl();
-            isLoopbackEndpoint = NormaHubClient.isLoopbackBaseUrl();
-            allowsKeylessEndpoint = NormaHubClient.allowsKeylessBaseUrl();
-        } catch {
-            isCustomEndpoint = false;
-        }
-        const activeProvider = isCustomEndpoint ? detectProviderPreset(byomBaseUrl) : getProviderPreset('normahub');
+        const byomState = buildByomState();
+        const byomBaseUrl = byomState.baseUrl;
+        const isCustomEndpoint = byomState.isCustomEndpoint;
+        const isLoopbackEndpoint = byomState.isLoopback;
+        const allowsKeylessEndpoint = byomState.allowsKeyless;
+        const activeProvider = byomState.provider;
         const hasInitialKey = Boolean(apiKey);
         const hasInitialAccess = hasInitialKey || (isCustomEndpoint && allowsKeylessEndpoint);
-        const readCustomModel = (key: string) => {
-            try { return validateCustomModelId(cfg?.get?.<string>(key)); }
-            catch { return ''; }
-        };
-        const legacyCustom = readCustomModel('customModel');
-        const customReasoning = isCustomEndpoint ? (readCustomModel('customReasoningModel') || legacyCustom || activeProvider.defaultReasoningModel) : '';
-        const customAuto = isCustomEndpoint ? (readCustomModel('customAutocompleteModel') || legacyCustom || activeProvider.defaultAutocompleteModel) : '';
-        const combinedCustom = customReasoning && customAuto && customReasoning !== customAuto
-            ? `${customReasoning} / inline: ${customAuto}`
-            : (customReasoning || customAuto);
-        const activeCustomModel = isCustomEndpoint ? combinedCustom : '';
+        const customReasoning = byomState.customReasoning;
+        const customAuto = byomState.customAuto;
+        const activeCustomModel = byomState.customModel;
         const gatewaySectionTitle = isCustomEndpoint ? 'Шлюз ИИ (BYOM)' : 'Шлюз NormaHub';
         const providerOptionsMarkup = AI_PROVIDER_PRESETS
             .map(p => `<option value="${p.id}"${p.id === activeProvider.id ? ' selected' : ''}${p.id === 'custom' ? ' data-i18n="Свой OpenAI API"' : ''}>${escapeHtml(p.name)}</option>`)
@@ -1359,7 +1260,16 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
         ).replace(/</g, '\\u003c');
         const activeLanguageMeta = getUiLanguageMeta(this._language);
         const cspNonce = crypto.randomBytes(16).toString('base64');
-        const compactedStyles = compactCss(`${workspaceStyles}\n${authSplashStyles}`);
+        const cspSource = this._view?.webview.cspSource || '';
+        const cssUri = this._view?.webview.asWebviewUri && vscode.Uri?.joinPath
+            ? this._view.webview.asWebviewUri(vscode.Uri.joinPath(this._extensionUri, 'dist', 'webview.css'))?.toString() || ''
+            : '';
+        const styleHeadTag = cssUri
+            ? `<link rel="stylesheet" href="${escapeHtml(cssUri)}">`
+            : `<style nonce="${cspNonce}">${compactCss(`${workspaceStyles}\n${authSplashStyles}`)}</style>`;
+        const styleSrcDirective = cssUri && cspSource
+            ? `'nonce-${cspNonce}' ${cspSource}`
+            : `'nonce-${cspNonce}'`;
         const bodyMarkup = compactHtmlMarkup(`<svg class="is-hidden" aria-hidden="true"><defs><symbol id="i-chk" viewBox="0 0 16 16"><path d="M3.5 8.5 6.5 11.5 12.5 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol><symbol id="i-chev" viewBox="0 0 16 16"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></symbol><symbol id="i-eye" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 8s2.4-4.2 6.5-4.2S14.5 8 14.5 8s-2.4 4.2-6.5 4.2S1.5 8 1.5 8Z"/><circle cx="8" cy="8" r="1.8"/></g></symbol><symbol id="i-eye-off" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 2l12 12"/><path d="M6.4 6.5A2 2 0 0 0 9.5 9.6"/><path d="M3.6 4.7C2.3 5.8 1.5 8 1.5 8s2.4 4.2 6.5 4.2c1.2 0 2.3-.3 3.2-.8"/><path d="M6.7 3.9c.4-.1.9-.1 1.3-.1 4.1 0 6.5 4.2 6.5 4.2s-.7 1.3-1.9 2.4"/></g></symbol><symbol id="i-srch" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"><circle cx="7" cy="7" r="4.8"/><path d="M10.7 10.7 14 14"/></g></symbol><symbol id="i-clr" viewBox="0 0 16 16"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" d="M4 4l8 8M12 4l-8 8"/></symbol></defs></svg>${authSplashMarkup(normahubLogoUri, hasInitialAccess)}
 
     <header class="top-navbar">
@@ -2630,59 +2540,7 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
         }
 
         // Settings
-        function inferProviderId(url) {
-            const u = String(url || '').toLowerCase();
-            if (!u || u.includes('api.normahub.cc')) return 'normahub';
-            if (u.includes(':11434')) return 'ollama';
-            if (u.includes(':1234')) return 'lmstudio';
-            for (const [k, d] of Object.entries(providerDefaults)) {
-                if (d[0]) { const h = (d[0].split('://')[1] || d[0]).split('/')[0]; if (h && u.includes(h)) return k; }
-            }
-            return 'custom';
-        }
-        function syncCockpitModelsUi(isCustom, activeReasoning, suggestedList) {
-            const cockpitSel = $('cockpitModelSelect'), mainSel = $('modelSelector');
-            if (!cockpitSel || !mainSel) return;
-            if (!isCustom) {
-                if (activeIsCustomEndpoint) cockpitSel.innerHTML = mainSel.innerHTML;
-                cockpitSel.value = mainSel.value; activeIsCustomEndpoint = false; return;
-            }
-            activeIsCustomEndpoint = true;
-            const seen = new Set(); cockpitSel.innerHTML = '';
-            for (const m of [activeReasoning, ...(Array.isArray(suggestedList) ? suggestedList : [])]) {
-                const v = String(m || '').trim();
-                if (!v || seen.has(v)) continue;
-                seen.add(v);
-                const o = document.createElement('option'); o.value = v; o.textContent = v; cockpitSel.appendChild(o);
-            }
-            if (activeReasoning) cockpitSel.value = activeReasoning;
-        }
-        function changeProviderPreset() {
-            const pid = $('providerPresetSelect')?.value || 'normahub', def = providerDefaults[pid] || [];
-            const urlEl = $('providerBaseUrlInput'), rEl = $('customReasoningInput'), aEl = $('customAutocompleteInput'), keyEl = $('apiKeyInput');
-            if (pid === 'custom') {
-                hid('providerEndpointBox', false); hid('normahubModelsBox', true); hid('customModelsBox', false); hid('btnOpenBilling', true);
-                if (keyEl) { delete keyEl.dataset.i18nPlaceholder; keyEl.placeholder = def[3] || 'sk-...'; }
-                if (urlEl) {
-                    const cur = urlEl.value.trim();
-                    if (!cur || Object.values(providerDefaults).some(d => d[0] && d[0] === cur)) urlEl.value = '';
-                    try { urlEl.focus(); } catch (_) {}
-                }
-                return;
-            }
-            if (urlEl && def[0]) urlEl.value = def[0];
-            if (rEl && def[1]) rEl.value = def[1];
-            if (aEl && def[2]) aEl.value = def[2];
-            pm({ type: 'selectProvider', providerId: pid, baseUrl: def[0] || '', customReasoningModel: def[1] || '', customAutocompleteModel: def[2] || '' });
-        }
-        function saveProviderConfig() {
-            const pid = $('providerPresetSelect')?.value || 'custom', baseUrl = ($('providerBaseUrlInput')?.value || '').trim();
-            if (!baseUrl) { showToast(t('URL шлюза OpenAI API:')); $('providerBaseUrlInput')?.focus(); return; }
-            pm({ type: 'selectProvider', providerId: pid, baseUrl, customReasoningModel: ($('customReasoningInput')?.value || '').trim(), customAutocompleteModel: ($('customAutocompleteInput')?.value || '').trim() });
-        }
-        function saveProviderModels() {
-            pm({ type: 'saveProviderModels', reasoningModel: ($('customReasoningInput')?.value || '').trim(), autocompleteModel: ($('customAutocompleteInput')?.value || '').trim() });
-        }
+        ${providerSettingsScript()}
         function saveKey() { const val = $('apiKeyInput').value; if (val) pm({ type: 'saveKey', value: val }); }
         function changeModel() { const m = $('modelSelector').value; $('cockpitModelSelect').value = m; pm({ type: 'changeModel', model: m, purpose: 'reasoningModel' }); }
         function openBilling() { pm({ type: 'openBilling' }); }
@@ -3540,10 +3398,10 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
 <html lang="${this._language}">
 <head>
     <meta charset="UTF-8">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'nonce-${cspNonce}'; script-src 'nonce-${cspNonce}'; img-src ${this._view?.webview.cspSource || ''} data: https:;">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${styleSrcDirective}; script-src 'nonce-${cspNonce}'; img-src ${cspSource} data: https:;">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>${translateText('NormaHub · Помощник 1С', this._language)}</title>
-    <style nonce="${cspNonce}">${compactedStyles}</style>
+    ${styleHeadTag}
 </head>
 <body class="theme-espresso${!hasInitialAccess ? ' auth-splash-active' : ''}">
 ${bodyMarkup}

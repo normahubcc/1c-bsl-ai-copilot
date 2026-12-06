@@ -57,6 +57,7 @@ def build_vsix():
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
   <Default Extension=".json" ContentType="application/json"/>
   <Default Extension=".js" ContentType="application/javascript"/>
+  <Default Extension=".css" ContentType="text/css"/>
   <Default Extension=".md" ContentType="text/markdown"/>
   <Default Extension=".png" ContentType="image/png"/>
   <Default Extension=".svg" ContentType="image/svg+xml"/>
@@ -109,6 +110,7 @@ def build_vsix():
         *nls_files,
         *locale_json_files,
         ("dist/extension.js", "extension/dist/extension.js"),
+        ("dist/webview.css", "extension/dist/webview.css"),
         ("dist/mcp-server.js", "extension/dist/mcp-server.js"),
         ("dist/toolbox-cli.js", "extension/dist/toolbox-cli.js"),
         ("dist/runner-cli.js", "extension/dist/runner-cli.js"),

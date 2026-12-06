@@ -39,13 +39,14 @@ async function run() {
         const provider = new NormaHub1CSidebarProvider({ fsPath: path.resolve(__dirname, '..') }, {});
         provider._view = {
             webview: {
-                cspSource: "'self'",
-                asWebviewUri: file => `data:image/png;base64,${fs.readFileSync(file).toString('base64')}`,
+                cspSource: "'self' https://vscode-webview.local",
+                asWebviewUri: file => `https://vscode-webview.local/${path.relative(path.resolve(__dirname, '..'), String(file)).replace(/\\/g, '/')}`,
             },
         };
         const html = provider._getHtmlForWebview('FAKE_TEST_KEY_NEVER_USE', { status: 'active' }, 'gpt-6.1-sol');
         const bytes = Buffer.byteLength(html, 'utf8');
-        assert.ok(bytes < 275 * 1024, `Expected compacted Phase 2 Webview HTML < 275 KB, got ${bytes}`);
+        assert.ok(html.includes('<link rel="stylesheet"'), 'External stylesheet link expected');
+        assert.ok(bytes < 250 * 1024, `Expected externalized Phase 2 Webview HTML < 250 KB, got ${bytes}`);
 
         const bodyMatch = html.match(/<body[^>]*>([\s\S]*?)<script nonce=/);
         assert.ok(bodyMatch, 'Body markup must be present before inline script');
