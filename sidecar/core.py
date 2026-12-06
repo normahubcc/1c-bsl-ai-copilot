@@ -30,7 +30,7 @@ _PEM_KEY_RE = re.compile(
     r"-----BE" + r"GIN (?:[A-Z0-9]+ )?PRI" + r"VATE KEY-----[\s\S]*?-----END (?:[A-Z0-9]+ )?PRI" + r"VATE KEY-----"
 )
 _CONN_PWD_RE = re.compile(
-    r'((?:Pwd|Password|Пароль)\s*=\s*)((?:""(?:""""|[^"\r\n])*""|"(?:""|[^"\r\n])*"|\'[^\'\r\n]*\'|[^;"\'\r\n]*[^\s;"\'\r\n]))',
+    r'((?:Pwd|Password|Пароль)\s*=\s*)((?:""(?:""""|""(?![;"\s\r\n]|$)|[^"\r\n])*""|"(?:""|[^"\r\n])*"|\'[^\'\r\n]*\'|[^;"\'\r\n]*[^\s;"\'\r\n]))',
     re.IGNORECASE,
 )
 _URL_CREDS_RE = re.compile(r"((?:https?|postgres(?:ql)?|redis|amqp|mongodb)://[^/\s:@]*:)([^/\s@]+)(@)", re.IGNORECASE)
@@ -45,7 +45,9 @@ _KNOWN_TOKEN_RE = re.compile(
     r"|\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b)"
 )
 _SNILS_RE = re.compile(r"\b\d{3}-\d{3}-\d{3}[ -]\d{2}\b")
-_INN_RE = re.compile(r'((?:ИНН|INN)\s*[:=#>]?\s*(?:""|["\'«])?)(\d{10}|\d{12})(?!\d)', re.IGNORECASE)
+_INN_RE = re.compile(
+    r'((?:[А-Яа-яЁё0-9_]{0,32}(?:ИНН|инн|Инн)[А-Яа-яЁё0-9_]{0,32}|(?<![A-Za-z])(?:INN|Inn|inn)(?:_[A-Za-z0-9_]{1,32}|[A-Z][A-Za-z0-9_]{0,31})?|[A-Za-z0-9_]{1,32}_(?:INN|Inn|inn)(?:_[A-Za-z0-9_]{1,32})?)\s*[:=#>]?\s*(?:""|["\'«])?)(\d{10}|\d{12})(?!\d)'
+)
 _EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
 
 
@@ -416,6 +418,7 @@ class SidecarCore:
         user_prompt: str,
         max_tokens: int = 1500,
         retry_uncertain: bool = False,
+        reasoning_effort: str = "none",
     ) -> str:
         """Calls an OpenAI-compatible LLM endpoint (HTTPS or local loopback HTTP)."""
         normalized_base_url, is_keyless = _validate_base_url(base_url)
@@ -433,7 +436,7 @@ class SidecarCore:
             ],
             "temperature": 0.1,
             "max_tokens": max_tokens,
-            **({"reasoning_effort": "low"} if model == "deepseek-v4.1-flash-1017" else {}),
+            **({"reasoning_effort": reasoning_effort} if model == "deepseek-v4.1-flash-1017" and reasoning_effort else {}),
         }).encode("utf-8")
 
         headers = {"Content-Type": "application/json"}

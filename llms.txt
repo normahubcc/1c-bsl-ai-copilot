@@ -1,5 +1,5 @@
-# 1C BSL AI Copilot (NormaHub)
-> Version 2.0.0: local 1C/BSL tooling, 13 stdio MCP tools, 14 Tier 1 UI languages, reversible DLP & BYOM/air-gapped AI drafts for VS Code and Cursor.
+# 1C Copilot (BSL, AI & MCP) — NormaHub
+> Extension `normahub.1c-copilot` Version 0.1.0: local 1C/BSL tooling, 13 stdio MCP tools, 14 Tier 1 UI languages, reversible DLP & BYOM/air-gapped AI drafts for VS Code and Cursor.
 
 - Local ITS/query/SKD auditing, Git Diff review (`.1c-copilot-rules.md`), CFE `&ИзменениеИКонтроль` & 2/3-way upgrade analysis, streaming tech-log parsing & `logcfg.xml`, BSP 3.1 + project CommonModules search, BDD drafts and thirteen stdio MCP tools work without an API key.
 - Query generation, arbitrary BSL code, explanations with native diff fixes, AI PR reviews and AI BDD drafts use `gpt-6.1-sol` by default. Inline uses `deepseek-v4.1-flash-1017`; reasoning and autocomplete models, custom gateway `baseUrl`, loopback (Ollama/LM Studio), corporate HTTP/HTTPS proxy, custom CA and `airGappedOnly` policy are independently configurable.

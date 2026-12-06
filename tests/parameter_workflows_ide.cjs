@@ -22,7 +22,7 @@ exports.run = async function () {
             operatorDiagnostic: String(error.stdout || '') + String(error.stderr || '') }); }
         write(false);
     };
-    const extension = vscode.extensions.getExtension('normahub.1c-bsl-ai-copilot');
+    const extension = vscode.extensions.getExtension('normahub.1c-copilot');
     assert.ok(extension);
     await extension.activate();
     const context = await vscode.extensions.getExtension('copilot.test-boundary').activate();

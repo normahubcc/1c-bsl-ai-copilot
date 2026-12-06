@@ -41,7 +41,8 @@ async function run(){
   assert.equal(await simulate({choices:[{finish_reason:'stop',message:{content:unicode}}]},'split-utf8'),unicode,'UTF-8 split inside a Cyrillic/non-BMP character must survive network chunk boundaries');
   const complete={choices:[{finish_reason:'stop',message:{content:'BSL draft'}}]};
   await simulate(complete,undefined,'deepseek-v4.1-flash-1017');assert.equal(sent.model,'deepseek-v4.1-flash-1017');assert.equal(sent.reasoning_effort,'low');assert.equal(sent.max_tokens,1500);assert.ok(!('thinking' in sent));
-  for(const model of ['gpt-6.1-sol','gpt-6-sol','test-model']){await simulate(complete,undefined,model);assert.equal(sent.model,model);assert.ok(!('reasoning_effort' in sent));}
+  await simulate(complete,undefined,'deepseek-v4.1-flash-1017',{inlineMode:true});assert.equal(sent.reasoning_effort,'none');
+  for(const model of ['gpt-6.1-sol','gpt-6-sol','test-model']){await simulate(complete,undefined,model,{inlineMode:true});assert.equal(sent.model,model);assert.ok(!('reasoning_effort' in sent));}
 
   // A task may spend once more only after an explicit transient HTTP response.
   const scripted=async(steps,options={retry:{operationTimeoutMs:2000}})=>{

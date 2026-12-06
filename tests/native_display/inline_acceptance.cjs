@@ -14,7 +14,7 @@ exports.run = async () => {
     const { NormaHubClient: Client } = require(path.join(root, 'out/normahubClient'));
     const companion = vscode.extensions.getExtension('copilot.test-boundary');
     const context = await companion.activate();
-    const primary = vscode.extensions.getExtension('normahub.1c-bsl-ai-copilot');
+    const primary = vscode.extensions.getExtension('normahub.1c-copilot');
     assert.ok(primary);
     await primary.activate();
     const originalKey = Client.getApiKey, originalComplete = Client.complete;

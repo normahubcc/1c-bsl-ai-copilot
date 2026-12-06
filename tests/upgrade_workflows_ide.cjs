@@ -5,7 +5,7 @@ const crypto=require('node:crypto'),assert=require('node:assert/strict');
 exports.run=async function(options){
  const {root,out,phase,version,bundleHash}=options;
  const capture=require(path.join(root,'tests/live_normahub/captureAdapter.cjs'));capture.install();
- const extension=vscode.extensions.getExtension('normahub.1c-bsl-ai-copilot');
+ const extension=vscode.extensions.getExtension('normahub.1c-copilot');
  assert.ok(extension);assert.equal(extension.packageJSON.version,version);
  assert.notEqual(path.resolve(extension.extensionPath),path.resolve(root));
  await extension.activate();

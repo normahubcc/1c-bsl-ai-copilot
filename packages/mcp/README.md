@@ -1,4 +1,4 @@
-# 1C BSL AI Copilot: local MCP tools 2.0.0
+# 1C Copilot (BSL, AI & MCP): local MCP tools 0.1.0
 
 Thirteen local tools over stdio for 1C:Enterprise BSL. No NormaHub API key or cloud inference is required. Node.js 18+ is required.
 
@@ -7,8 +7,8 @@ Thirteen local tools over stdio for 1C:Enterprise BSL. No NormaHub API key or cl
 ## Install the reviewed tarball
 
 ```bash
-npm install --ignore-scripts /absolute/path/normahub-1c-bsl-ai-copilot-mcp-2.0.0.tgz
-node node_modules/@normahub/1c-bsl-ai-copilot-mcp/bin/mcp-server-1c.js
+npm install --ignore-scripts /absolute/path/normahub-1c-copilot-mcp-0.1.0.tgz
+node node_modules/@normahub/1c-copilot-mcp/bin/mcp-server-1c.js
 ```
 
 For an MCP client, use an absolute script path:
@@ -18,7 +18,7 @@ For an MCP client, use an absolute script path:
   "mcpServers": {
     "1c-copilot": {
       "command": "node",
-      "args": ["<absolute install path>/node_modules/@normahub/1c-bsl-ai-copilot-mcp/bin/mcp-server-1c.js"]
+      "args": ["<absolute install path>/node_modules/@normahub/1c-copilot-mcp/bin/mcp-server-1c.js"]
     }
   }
 }

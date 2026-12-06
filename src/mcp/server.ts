@@ -71,8 +71,8 @@ export class McpServer1C {
                         tools: {}
                     },
                     serverInfo: {
-                        name: '1c-bsl-ai-copilot-mcp',
-                        version: '2.0.0'
+                        name: '1c-copilot-mcp',
+                        version: '0.1.0'
                     }
                 });
                 break;

@@ -99,7 +99,7 @@ class SidecarHandler(BaseHTTPRequestHandler):
             resp = {
                 "status": "ok",
                 "service": "1c-configurator-sidecar",
-                "version": "2.0.0",
+                "version": "0.1.0",
                 "model": self.config.autocomplete_model,
                 "hasKey": bool(self.config.api_key)
             }

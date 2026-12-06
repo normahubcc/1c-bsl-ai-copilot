@@ -3,7 +3,7 @@ const vscode=require('vscode'),fs=require('node:fs'),path=require('node:path'),c
 exports.run=async()=>{
  const evidence=process.env.SNAPSHOT_IDE_EVIDENCE,results=[];
  const check=async(name,run)=>{try{results.push({name,pass:true,detail:await run()});}catch(e){results.push({name,pass:false,error:String(e.stack||e)});}};
- const extension=vscode.extensions.getExtension('normahub.1c-bsl-ai-copilot');
+ const extension=vscode.extensions.getExtension('normahub.1c-copilot');
  await check('installed VSIX activates from its package payload rather than the development source',async()=>{
   assert.ok(extension);assert.equal(extension.packageJSON.version,process.env.SNAPSHOT_PACKAGE_VERSION);assert.notEqual(path.resolve(extension.extensionPath),path.resolve(process.env.SNAPSHOT_REPOSITORY));
   const bundle=fs.readFileSync(path.join(extension.extensionPath,'dist/extension.js'));

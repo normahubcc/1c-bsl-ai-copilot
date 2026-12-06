@@ -156,7 +156,7 @@ class TestSidecarCore(unittest.TestCase):
                 self.assertIs(opened.call_args_list[0].args[0], opened.call_args_list[1].args[0])
                 payload = json.loads(opened.call_args.args[0].data)
                 self.assertEqual(payload["model"], "deepseek-v4.1-flash-1017")
-                self.assertEqual(payload["reasoning_effort"], "low")
+                self.assertEqual(payload["reasoning_effort"], "none")
         for failures in ([TimeoutError(), TimeoutError()], [urllib.error.URLError(ssl.SSLCertVerificationError())]):
             with mock.patch("sidecar.core._open_gateway", side_effect=failures) as opened, mock.patch("sidecar.core.time.sleep"):
                 with self.assertRaises(RuntimeError):
@@ -284,7 +284,7 @@ class TestSidecarHTTPServer(unittest.TestCase):
             data = json.loads(resp.read().decode("utf-8"))
             self.assertEqual(data["status"], "ok")
             self.assertEqual(data["service"], "1c-configurator-sidecar")
-            self.assertEqual(data["version"], "2.0.0")
+            self.assertEqual(data["version"], "0.1.0")
 
     def test_audit_endpoint(self):
         url = f"http://127.0.0.1:{self.port}/v1/audit"

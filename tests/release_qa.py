@@ -192,7 +192,7 @@ def main() -> None:
         fail(f"Packaged MCP server failed: {process.returncode}; stderr={process.stderr}")
     responses = [json.loads(line) for line in process.stdout.splitlines() if line.strip()]
     by_id = {response.get("id"):response for response in responses}
-    if by_id.get(1,{}).get("result",{}).get("serverInfo",{}).get("name") != "1c-bsl-ai-copilot-mcp":
+    if by_id.get(1,{}).get("result",{}).get("serverInfo",{}).get("name") != "1c-copilot-mcp":
         fail("Packaged MCP initialize failed")
     if by_id.get(1,{}).get("result",{}).get("serverInfo",{}).get("version") != version:
         fail("Packaged MCP reports a stale product version")

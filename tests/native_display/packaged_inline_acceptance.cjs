@@ -53,7 +53,7 @@ exports.run = async () => {
                 if (request.destroyed) return;
                 const payload = JSON.parse(sent);
                 assert.equal(payload.model, 'deepseek-v4.1-flash-1017');
-                assert.equal(payload.reasoning_effort, 'low');
+                assert.equal(payload.reasoning_effort, 'none');
                 assert.equal(options.headers.Authorization, 'Bearer synthetic-packaged-test-key');
                 if (!active) { unscopedCalls++; throw new Error('Packaged provider made an unscoped request'); }
                 active.transportCalls++;
@@ -73,7 +73,7 @@ exports.run = async () => {
         return request;
     };
     try {
-        const extension = vscode.extensions.getExtension('normahub.1c-bsl-ai-copilot');
+        const extension = vscode.extensions.getExtension('normahub.1c-copilot');
         assert.ok(extension);
         assert.equal(extension.packageJSON.version, expectedVersion);
         assert.notEqual(path.resolve(extension.extensionPath), path.resolve(root));

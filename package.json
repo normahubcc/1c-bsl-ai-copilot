@@ -1,8 +1,8 @@
 {
-  "name": "1c-bsl-ai-copilot",
-  "displayName": "1C BSL AI Copilot (NormaHub)",
+  "name": "1c-copilot",
+  "displayName": "1C Copilot (BSL, AI & MCP) — NormaHub",
   "description": "%extension.description%",
-  "version": "2.0.0",
+  "version": "0.1.0",
   "publisher": "normahub",
   "icon": "icon.png",
   "license": "MIT",
@@ -30,13 +30,10 @@
   ],
   "keywords": [
     "1c",
+    "1с",
     "bsl",
-    "1c-enterprise",
-    "onescript",
     "copilot",
-    "normahub",
-    "cursor",
-    "vsc-language-1c-bsl"
+    "mcp"
   ],
   "activationEvents": [
     "onUri",
