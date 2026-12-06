@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import { DEFAULT_AUTOCOMPLETE_MODEL, resolveEffectiveModel } from './shared/config/models';
+import { detectProviderPreset } from './shared/config/providers';
 import { workspaceRoot } from './shared/config/workspace';
 import { isPathIgnoredForAi } from './shared/security/ignorePolicy';
 import { CompletionDiagnostics, NormaHubClient } from './normahubClient';
@@ -176,12 +177,15 @@ export class BSLInlineCompletionProvider implements vscode.InlineCompletionItemP
         //    position, so superseded debounce slots do not reach the network.
         const debounceMs = config.get<number>('debounceMs', 250);
         const waitMs = debounceMs > 0 ? debounceMs : 0;
+        const isCustomEndpoint = !NormaHubClient.isDefaultBaseUrl();
+        const presetFallback = isCustomEndpoint ? detectProviderPreset(NormaHubClient.getBaseUrl()).defaultAutocompleteModel : '';
         const model = resolveEffectiveModel(
             config.get<string>('autocompleteModel'),
             DEFAULT_AUTOCOMPLETE_MODEL,
             config.get<string>('customModel'),
-            !NormaHubClient.isDefaultBaseUrl(),
-            config.get<string>('customAutocompleteModel')
+            isCustomEndpoint,
+            config.get<string>('customAutocompleteModel'),
+            presetFallback
         );
         const requestTimeoutMs = config.get<number>('requestTimeoutMs', 25000);
         const contextBudgetChars = config.get<number>('contextBudgetChars', DEFAULT_INLINE_CONTEXT_BUDGETS.totalChars);
@@ -336,7 +340,8 @@ export class BSLInlineCompletionProvider implements vscode.InlineCompletionItemP
                 DEFAULT_AUTOCOMPLETE_MODEL,
                 currentConfig.get<string>('customModel'),
                 !NormaHubClient.isDefaultBaseUrl(),
-                currentConfig.get<string>('customAutocompleteModel')
+                currentConfig.get<string>('customAutocompleteModel'),
+                !NormaHubClient.isDefaultBaseUrl() ? detectProviderPreset(NormaHubClient.getBaseUrl()).defaultAutocompleteModel : ''
             ) !== model) {
             this.release(slot);
             emit({ debounceWaitMs: waited.waitedMs, contextBuildMs, networkMs, cancelled: true });

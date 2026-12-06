@@ -1,4 +1,5 @@
-import { boundedCompletionControls } from './shared/config/models';
+import { buildChatCompletionBody } from './shared/config/models';
+import { DEFAULT_NORMAHUB_BASE_URL, extractAvailableModelIds } from './shared/config/providers';
 import * as vscode from 'vscode';
 import * as http from 'http';
 import { performance } from 'perf_hooks';
@@ -23,6 +24,7 @@ export { NormaHubHttpError, NormaHubTransportError } from './shared/api/gatewayE
 export type { EndpointPolicyOptions, ValidatedEndpoint } from './shared/api/corporateNetwork';
 
 const SECRET_API_KEY = 'normahub1c.apiKey';
+const SECRET_PROVIDER_KEY_PREFIX = 'normahub1c.providerKey.';
 
 /**
  * Rejection reason for requests cancelled via AbortSignal.
@@ -106,24 +108,78 @@ function tokenCount(value: unknown): number | undefined {
 }
 
 export class NormaHubClient {
-    public static async getApiKey(context: vscode.ExtensionContext): Promise<string> {
-        const secret = await context.secrets.get(SECRET_API_KEY);
-        if (secret && secret.trim()) {
-            return secret.trim();
+    public static readonly DEFAULT_BASE_URL = DEFAULT_NORMAHUB_BASE_URL;
+
+    private static secretSlotForUrl(targetBaseUrl?: string): { slot: string; isDefault: boolean; isLoopback: boolean } {
+        let resolvedUrl = NormaHubClient.DEFAULT_BASE_URL;
+        let isLoopback = false;
+        try {
+            const raw = typeof targetBaseUrl === 'string' && targetBaseUrl.trim()
+                ? targetBaseUrl.trim()
+                : NormaHubClient.getBaseUrl();
+            const validated = NormaHubClient.validateBaseUrl(raw);
+            resolvedUrl = validated.url;
+            isLoopback = validated.isLoopback;
+        } catch {
+            resolvedUrl = NormaHubClient.DEFAULT_BASE_URL;
+            isLoopback = false;
         }
-        const envKey = process.env.NORMAHUB_API_KEY;
-        return envKey ? envKey.trim() : '';
+        const isDefault = resolvedUrl === NormaHubClient.DEFAULT_BASE_URL;
+        if (isDefault) {
+            return { slot: SECRET_API_KEY, isDefault: true, isLoopback: false };
+        }
+        const origin = new URL(resolvedUrl).origin.toLowerCase();
+        return { slot: `${SECRET_PROVIDER_KEY_PREFIX}${origin}`, isDefault: false, isLoopback };
     }
 
-    public static async setApiKey(context: vscode.ExtensionContext, key: string): Promise<void> {
+    public static async getApiKey(context: vscode.ExtensionContext, targetBaseUrl?: string): Promise<string> {
+        const { slot, isDefault, isLoopback } = NormaHubClient.secretSlotForUrl(targetBaseUrl);
+        const rawSecret = await context.secrets.get(slot);
+        const secret = typeof rawSecret === 'string' ? rawSecret.trim() : '';
+        if (secret && (isDefault || isLoopback || !secret.startsWith('nr_hub_'))) {
+            return secret;
+        }
+        if (isDefault) {
+            const envKey = process.env.NORMAHUB_API_KEY;
+            return envKey ? envKey.trim() : '';
+        }
+        const rawLegacy = await context.secrets.get(SECRET_API_KEY);
+        const legacy = typeof rawLegacy === 'string' ? rawLegacy.trim() : '';
+        if (legacy && (isLoopback || !legacy.startsWith('nr_hub_'))) {
+            return legacy;
+        }
+        if (isLoopback) {
+            const envKey = process.env.NORMAHUB_API_KEY;
+            return envKey ? envKey.trim() : '';
+        }
+        return '';
+    }
+
+    public static async setApiKey(context: vscode.ExtensionContext, key: string, targetBaseUrl?: string): Promise<void> {
+        const { slot, isDefault } = NormaHubClient.secretSlotForUrl(targetBaseUrl);
         if (key && key.trim()) {
-            await context.secrets.store(SECRET_API_KEY, key.trim());
-        } else {
-            await context.secrets.delete(SECRET_API_KEY);
+            await context.secrets.store(slot, key.trim());
+            return;
+        }
+        const existingSlot = await context.secrets.get(slot);
+        if ((typeof existingSlot === 'string' && existingSlot.length > 0) || isDefault) {
+            await context.secrets.delete(slot);
+        }
+        if (!isDefault) {
+            const legacy = await context.secrets.get(SECRET_API_KEY);
+            if (typeof legacy === 'string' && legacy.trim() && !legacy.trim().startsWith('nr_hub_') && existingSlot !== legacy) {
+                await context.secrets.delete(SECRET_API_KEY);
+            }
         }
     }
 
-    private static readonly DEFAULT_BASE_URL = 'https://api.normahub.cc/v1';
+    public static async getNormahubApiKey(context: vscode.ExtensionContext): Promise<string> {
+        return NormaHubClient.getApiKey(context, NormaHubClient.DEFAULT_BASE_URL);
+    }
+
+    public static async setNormahubApiKey(context: vscode.ExtensionContext, key: string): Promise<void> {
+        return NormaHubClient.setApiKey(context, key, NormaHubClient.DEFAULT_BASE_URL);
+    }
 
     private static readEndpointPolicy(): EndpointPolicyOptions {
         const cfg = vscode.workspace?.getConfiguration?.('normahub1c');
@@ -228,6 +284,8 @@ export class NormaHubClient {
             };
         }
 
+        const isDefaultEndpoint = baseUrl === NormaHubClient.DEFAULT_BASE_URL;
+
         // Probe the authenticated model-list endpoint; this does not establish account balance.
         return new Promise((resolve) => {
             const url = targetUrl;
@@ -257,24 +315,31 @@ export class NormaHubClient {
                 res.on('data', chunk => {
                     if (settled) return;
                     body += typeof chunk === 'string' ? chunk : decoder.write(chunk);
-                    if (body.length > 2 * 1024 * 1024) { interrupted(); reqHandle.destroy(); }
+                    if (body.length > 4 * 1024 * 1024) { interrupted(); reqHandle.destroy(); }
                 });
                 res.on('end', () => {
                     if (settled) return;
                     body += decoder.end();
                     if (res.statusCode === 200) {
+                        let availableModels: string[] = [];
                         try {
                             const models = JSON.parse(body);
                             if (!models || !Array.isArray(models.data)) throw new Error('Invalid model list');
+                            availableModels = extractAvailableModelIds(models, url.hostname, 150);
                         } catch {
                             finish({ balanceRub: 0, currency: 'USD', status: 'unavailable', error: 'Шлюз вернул некорректный список моделей.' });
                             return;
                         }
-                        finish({ balanceRub: 0, currency: 'USD', status: 'active' });
+                        finish({ balanceRub: 0, currency: 'USD', status: 'active', availableModels });
                     } else if (res.statusCode === 401 || res.statusCode === 403) {
                         finish({ balanceRub: 0, currency: 'USD', status: 'unauthorized', error: 'Неверный API-ключ' });
                     } else if (res.statusCode === 402) {
-                        finish({ balanceRub: 0, currency: 'USD', status: 'insufficient_funds', error: 'Баланс исчерпан на normahub.cc' });
+                        finish({
+                            balanceRub: 0,
+                            currency: 'USD',
+                            status: 'insufficient_funds',
+                            error: isDefaultEndpoint ? 'Баланс исчерпан на normahub.cc' : 'Баланс провайдера исчерпан (HTTP 402)'
+                        });
                     } else if (res.statusCode === 429 && safeErrorCode(body) === 'budget_exceeded') {
                         finish({ balanceRub: 0, currency: 'USD', status: 'limit_reached', error: 'Лимит расходов API-ключа исчерпан.' });
                     } else {
@@ -285,7 +350,12 @@ export class NormaHubClient {
 
             const attachRequestEvents = (req: http.ClientRequest) => {
                 req.on('error', () => {
-                    finish({ balanceRub: 0, currency: 'RUB', status: 'unavailable', error: 'Не удалось связаться со шлюзом NormaHub.' });
+                    finish({
+                        balanceRub: 0,
+                        currency: 'RUB',
+                        status: 'unavailable',
+                        error: isDefaultEndpoint ? 'Не удалось связаться со шлюзом NormaHub.' : 'Не удалось связаться с AI-шлюзом.'
+                    });
                 });
                 req.on('timeout', () => {
                     req.destroy();
@@ -295,7 +365,7 @@ export class NormaHubClient {
                     deadlineTimer = setTimeout(() => {
                         finish({ balanceRub: 0, currency: 'USD', status: 'unavailable', error: 'Таймаут соединения со шлюзом' });
                         req.destroy();
-                    }, 4000);
+                    }, 5000);
                 }
             };
 
@@ -303,7 +373,7 @@ export class NormaHubClient {
                 url,
                 method: 'GET',
                 headers,
-                timeoutMs: 4000,
+                timeoutMs: 5000,
                 ca,
                 proxyUrl,
                 onRequest: attachRequestEvents,
@@ -370,17 +440,15 @@ export class NormaHubClient {
 
         const { ca, proxyUrl: configuredProxy } = this.readNetworkExtras();
         const proxyUrl = resolveProxyForTarget(url, configuredProxy, undefined, this.readEndpointPolicy().airGappedOnly);
-        const payload = JSON.stringify({
+        const payload = JSON.stringify(buildChatCompletionBody({
             model,
-            messages: [
-                { role: 'system', content: safeSystemPrompt },
-                { role: 'user', content: safeUserPrompt }
-            ],
+            systemPrompt: safeSystemPrompt,
+            userPrompt: safeUserPrompt,
             temperature,
-            max_tokens: maxTokens,
-            ...(streaming ? { stream: true } : {}),
-            ...boundedCompletionControls(model, options?.inlineMode ? 'inline' : 'default')
-        });
+            maxTokens,
+            streaming,
+            inlineMode: options?.inlineMode,
+        }));
 
         let outcomeStatus: 'ok' | 'error' | 'cancelled' = 'error';
         try {

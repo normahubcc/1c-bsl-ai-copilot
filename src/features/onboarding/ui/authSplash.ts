@@ -651,16 +651,8 @@ export function authSplashMarkup(_normahubLogoUri: string, initialHasKey: boolea
                             <label class="sr-only" for="authSplashKeyInput"><span data-i18n="API-ключ NormaHub">API-ключ NormaHub</span></label>
                             <input id="authSplashKeyInput" type="password" class="auth-splash-input" autocomplete="off" spellcheck="false" placeholder="Вставьте ключ nr_hub_…" data-i18n-placeholder="Вставьте ключ nr_hub_…" aria-label="API-ключ NormaHub" data-i18n-aria-label="API-ключ NormaHub">
                             <button id="authSplashEyeBtn" class="auth-key-eye-btn" type="button" aria-label="Показать API-ключ" title="Показать API-ключ" data-i18n-aria-label="Показать API-ключ" data-i18n-title="Показать API-ключ">
-                                <svg class="eye-open" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                    <path d="M1.5 8s2.4-4.2 6.5-4.2S14.5 8 14.5 8s-2.4 4.2-6.5 4.2S1.5 8 1.5 8Z"/>
-                                    <circle cx="8" cy="8" r="1.8"/>
-                                </svg>
-                                <svg class="eye-closed is-hidden" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                    <path d="M2 2l12 12"/>
-                                    <path d="M6.4 6.5A2 2 0 0 0 9.5 9.6"/>
-                                    <path d="M3.6 4.7C2.3 5.8 1.5 8 1.5 8s2.4 4.2 6.5 4.2c1.2 0 2.3-.3 3.2-.8"/>
-                                    <path d="M6.7 3.9c.4-.1.9-.1 1.3-.1 4.1 0 6.5 4.2 6.5 4.2s-.7 1.3-1.9 2.4"/>
-                                </svg>
+                                <svg class="eye-open" aria-hidden="true"><use href="#i-eye"/></svg>
+                                <svg class="eye-closed is-hidden" aria-hidden="true"><use href="#i-eye-off"/></svg>
                             </button>
                         </div>
                         <button id="authSplashSaveBtn" class="auth-key-submit-btn" type="button">

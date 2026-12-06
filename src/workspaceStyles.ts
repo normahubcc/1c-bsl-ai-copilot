@@ -1587,6 +1587,28 @@ body.theme-warm-sand select.settings-pref-select:hover { background-color: var(-
     color: var(--accent-text);
     overflow-wrap: anywhere;
 }
+.settings-provider-box { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 10px; }
+.settings-provider-label { margin: 0; font-size: var(--fs-xs); color: var(--text-muted); }
+input.settings-text-input {
+    flex: 1 1 120px;
+    width: 100%;
+    min-width: 0;
+    height: var(--ctl-md);
+    min-height: var(--ctl-md);
+    margin: 0;
+    padding: 0 9px;
+    border: 1px solid var(--border-light);
+    border-radius: var(--radius-sm);
+    background: var(--bg-card);
+    color: var(--text-main);
+    font-family: var(--vscode-editor-font-family, monospace);
+    font-size: var(--fs-xs);
+}
+body.theme-warm-sand input.settings-text-input { background: var(--bg-card-subtle); }
+body.theme-warm-sand input.settings-text-input:focus { background: var(--bg-main); }
+.settings-models-apply { display: flex; justify-content: flex-end; padding-top: 8px; }
+.settings-provider-box button.settings-save-btn,
+button.settings-models-save-btn { height: var(--ctl-md); min-height: var(--ctl-md); }
 button.settings-more-link {
     width: auto;
     min-height: var(--ctl-sm);
@@ -1796,6 +1818,9 @@ button.is-hidden,
 .btn-group.is-hidden,
 .studio-btn-ghost.is-hidden,
 button.settings-eye-btn svg.is-hidden,
+.settings-pref-list.is-hidden,
+.settings-provider-box.is-hidden,
+button.settings-text-action.is-hidden,
 .lang-menu-option.is-hidden,
 .lang-menu-group.is-hidden,
 .lang-menu-empty.is-hidden {
@@ -1837,6 +1862,7 @@ button.settings-eye-btn svg.is-hidden,
     button.pilot-send-btn, button.pilot-stop-btn { width: 100%; }
     .settings-key-shell { flex-wrap: wrap; }
     .settings-key-field { flex: 1 1 100%; }
+    input.settings-text-input { flex: 1 1 100%; }
     button.settings-save-btn { width: 100%; }
     button.settings-text-action-danger { margin-left: 0; }
     .btn-group button { flex: 1 1 100%; min-width: 0; }

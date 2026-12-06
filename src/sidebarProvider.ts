@@ -24,6 +24,7 @@ import { workspaceTools } from './workspaceTools';
 import { clearInlineCompletionContextCache } from './inlineCompletionContext';
 import { workspaceRoot, isBslDocument } from './shared/config/workspace';
 import { DEFAULT_AUTOCOMPLETE_MODEL, resolveModel, validateModel, validateCustomModelId, ModelPurpose } from './shared/config/models';
+import { AI_PROVIDER_PRESETS, detectProviderPreset, getProviderPreset } from './shared/config/providers';
 import { findEnclosingBslProcedure } from './entities/editor-snapshot/api/taskContext';
 import { captureTaskContext, captureSnippetContext, runAiTask, GeneratedTaskResult } from './features/ai-task/api/runTask';
 import { PreviewStore, captureEditorTarget, EditorTarget, PreviewTaskBinding, PreviewRefinementMeta } from './features/apply-code/model/previewStore';
@@ -180,7 +181,8 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
     constructor(
         private readonly _extensionUri: vscode.Uri,
         private readonly _context: vscode.ExtensionContext,
-        private readonly _onLanguageChanged?: (language: UiLanguage) => void
+        private readonly _onLanguageChanged?: (language: UiLanguage) => void,
+        private readonly _onProviderChanged?: () => void
     ) { this._language = preferredUiLanguage(_context); }
 
     private _postMessage(message: Record<string, any>) {
@@ -225,7 +227,7 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
 
         const getByomState = () => {
             const config = vscode.workspace.getConfiguration('normahub1c');
-            let baseUrl = 'https://api.normahub.cc/v1';
+            let baseUrl = NormaHubClient.DEFAULT_BASE_URL;
             let isDefaultEndpoint = true;
             let isLoopback = false;
             let allowsKeyless = false;
@@ -237,13 +239,14 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
             } catch {
                 isDefaultEndpoint = false;
             }
+            const provider = isDefaultEndpoint ? getProviderPreset('normahub') : detectProviderPreset(baseUrl);
             const safeCustom = (key: string) => {
                 try { return validateCustomModelId(config?.get?.<string>(key)); }
                 catch { return ''; }
             };
             const legacy = safeCustom('customModel');
-            const customReasoning = safeCustom('customReasoningModel') || legacy;
-            const customAuto = safeCustom('customAutocompleteModel') || legacy;
+            const customReasoning = isDefaultEndpoint ? '' : (safeCustom('customReasoningModel') || legacy || provider.defaultReasoningModel);
+            const customAuto = isDefaultEndpoint ? '' : (safeCustom('customAutocompleteModel') || legacy || provider.defaultAutocompleteModel);
             const customLabel = customReasoning && customAuto && customReasoning !== customAuto
                 ? `${customReasoning} / inline: ${customAuto}`
                 : (customReasoning || customAuto);
@@ -252,8 +255,27 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                 isCustomEndpoint: !isDefaultEndpoint,
                 isLoopback,
                 allowsKeyless,
+                provider,
+                customReasoning,
+                customAuto,
                 customModel: !isDefaultEndpoint ? customLabel : '',
             };
+        };
+
+        const buildSuggestedModels = (byom: ReturnType<typeof getByomState>, discovered?: readonly string[]): string[] => {
+            const seen = new Set<string>();
+            for (const candidate of [
+                byom.customReasoning,
+                byom.customAuto,
+                ...byom.provider.suggestedModels,
+                ...(discovered || []),
+            ]) {
+                if (typeof candidate === 'string' && candidate.trim() && !seen.has(candidate.trim())) {
+                    seen.add(candidate.trim());
+                    if (seen.size >= 80) break;
+                }
+            }
+            return [...seen];
         };
 
         const refreshSidebarStatus = async () => {
@@ -281,7 +303,9 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                 ? (byom.isCustomEndpoint
                     ? 'Активен совместимый AI-шлюз'
                     : 'Баланс и лимиты — в кабинете NormaHub')
-                : (insufficient ? 'Баланс исчерпан на normahub.cc' : (apiKey || byom.allowsKeyless ? (balanceInfo?.error || 'Ошибка ключа') : 'Ключ не настроен'));
+                : (insufficient
+                    ? (byom.isCustomEndpoint ? 'Баланс провайдера исчерпан (HTTP 402)' : 'Баланс исчерпан на normahub.cc')
+                    : (apiKey || byom.allowsKeyless ? (balanceInfo?.error || 'Ошибка ключа') : 'Ключ не настроен'));
 
             this._postMessage({
                 type: 'sidebarStatus',
@@ -293,7 +317,15 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                 baseUrl: byom.baseUrl,
                 isCustomEndpoint: byom.isCustomEndpoint,
                 isLoopback: byom.isLoopback,
+                providerId: byom.provider.id,
+                providerName: byom.provider.name,
+                providerSupportsOAuth: byom.provider.supportsOAuth,
+                providerKeyPlaceholder: byom.provider.keyPlaceholder,
+                providerRequiresKey: byom.provider.requiresApiKey,
                 customModel: byom.customModel,
+                customReasoningModel: byom.customReasoning,
+                customAutocompleteModel: byom.customAuto,
+                suggestedModels: buildSuggestedModels(byom, balanceInfo?.availableModels),
                 maskedKey: apiKey ? `${apiKey.slice(0, 8)}...${apiKey.slice(-4)}` : 'Не задан',
                 metadataLabel: metadata.objects.length && !metadata.isDemoFallback ? `Метаданные: ${metadata.objects.length} объектов` : 'Метаданные не найдены',
                 metadataAvailable: metadata.objects.length > 0 && !metadata.isDemoFallback,
@@ -316,7 +348,15 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                     baseUrl: byom.baseUrl,
                     isCustomEndpoint: byom.isCustomEndpoint,
                     isLoopback: byom.isLoopback,
+                    providerId: byom.provider.id,
+                    providerName: byom.provider.name,
+                    providerSupportsOAuth: byom.provider.supportsOAuth,
+                    providerKeyPlaceholder: byom.provider.keyPlaceholder,
+                    providerRequiresKey: byom.provider.requiresApiKey,
                     customModel: byom.customModel,
+                    customReasoningModel: byom.customReasoning,
+                    customAutocompleteModel: byom.customAuto,
+                    suggestedModels: buildSuggestedModels(byom),
                     maskedKey: apiKey ? `${apiKey.slice(0, 8)}...${apiKey.slice(-4)}` : 'Не задан',
                     metadataLabel: 'Не удалось прочитать структуру',
                     metadataAvailable: false
@@ -416,6 +456,7 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                 case 'deleteKey':
                     await NormaHubClient.setApiKey(this._context, '');
                     apiKey = await NormaHubClient.getApiKey(this._context);
+                    this._onProviderChanged?.();
                     await refreshSidebarStatusSafely();
                     break;
 
@@ -423,10 +464,62 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                     if (typeof data.value !== 'string' || !data.value.trim()) throw new Error('Введите API-ключ. Для удаления используйте отдельную кнопку.');
                     await NormaHubClient.setApiKey(this._context, data.value);
                     apiKey = await NormaHubClient.getApiKey(this._context);
+                    this._onProviderChanged?.();
                     vscode.window.showInformationMessage(translateText('API-ключ сохранен в защищенном SecretStorage.', this._language));
                     this._postMessage({ type: 'toast', message: 'API-ключ сохранен в защищенном хранилище' });
                     await refreshSidebarStatusSafely();
                     break;
+
+                case 'selectProvider': {
+                    const preset = getProviderPreset(typeof data.providerId === 'string' ? data.providerId : '');
+                    const rawUrl = typeof data.baseUrl === 'string' && data.baseUrl.trim()
+                        ? data.baseUrl.trim()
+                        : (preset.baseUrl || NormaHubClient.DEFAULT_BASE_URL);
+                    const validated = NormaHubClient.validateBaseUrl(rawUrl);
+                    const cfg = vscode.workspace.getConfiguration('normahub1c');
+                    const globalTarget = vscode.ConfigurationTarget?.Global ?? 1;
+                    await cfg.update('baseUrl', validated.url, globalTarget);
+                    const effectivePreset = validated.url === NormaHubClient.DEFAULT_BASE_URL
+                        ? getProviderPreset('normahub')
+                        : detectProviderPreset(validated.url);
+                    if (validated.url !== NormaHubClient.DEFAULT_BASE_URL) {
+                        const rawReasoning = typeof data.customReasoningModel === 'string' && data.customReasoningModel.trim()
+                            ? data.customReasoningModel.trim()
+                            : effectivePreset.defaultReasoningModel;
+                        const rawAuto = typeof data.customAutocompleteModel === 'string' && data.customAutocompleteModel.trim()
+                            ? data.customAutocompleteModel.trim()
+                            : effectivePreset.defaultAutocompleteModel;
+                        await cfg.update('customReasoningModel', validateCustomModelId(rawReasoning), globalTarget);
+                        await cfg.update('customAutocompleteModel', validateCustomModelId(rawAuto), globalTarget);
+                    }
+                    apiKey = await NormaHubClient.getApiKey(this._context);
+                    this._onProviderChanged?.();
+                    this._postMessage({ type: 'toast', message: 'Настройки провайдера сохранены' });
+                    await refreshSidebarStatusSafely();
+                    break;
+                }
+
+                case 'saveProviderModels': {
+                    const rawReasoning = typeof data.reasoningModel === 'string' ? data.reasoningModel : '';
+                    const rawAuto = typeof data.autocompleteModel === 'string' ? data.autocompleteModel : '';
+                    const reasoning = validateCustomModelId(rawReasoning);
+                    const autocomplete = validateCustomModelId(rawAuto);
+                    if (!reasoning && !autocomplete) {
+                        throw new Error('Введите корректный идентификатор модели.');
+                    }
+                    const cfg = vscode.workspace.getConfiguration('normahub1c');
+                    const globalTarget = vscode.ConfigurationTarget?.Global ?? 1;
+                    if (typeof data.reasoningModel === 'string') {
+                        await cfg.update('customReasoningModel', reasoning, globalTarget);
+                    }
+                    if (typeof data.autocompleteModel === 'string') {
+                        await cfg.update('customAutocompleteModel', autocomplete, globalTarget);
+                    }
+                    this._onProviderChanged?.();
+                    this._postMessage({ type: 'toast', message: 'Модели провайдера сохранены' });
+                    await refreshSidebarStatusSafely();
+                    break;
+                }
 
                 case 'changeModel':
                     await this._handleChangeModel(data.model, data.purpose);
@@ -615,9 +708,20 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
     }
 
     private async _handleChangeModel(model: string, purpose: ModelPurpose = 'reasoningModel') {
-        model = validateModel(model);
         if (!['autocompleteModel', 'reasoningModel'].includes(purpose)) throw new Error('Неизвестная настройка модели.');
         const config = vscode.workspace.getConfiguration('normahub1c');
+        if (!NormaHubClient.isDefaultBaseUrl()) {
+            const validCustom = validateCustomModelId(model);
+            if (!validCustom) throw new Error('Введите корректный идентификатор модели.');
+            const customKey = purpose === 'autocompleteModel' ? 'customAutocompleteModel' : 'customReasoningModel';
+            const globalTarget = vscode.ConfigurationTarget?.Global ?? 1;
+            await config.update(customKey, validCustom, globalTarget);
+            this._onProviderChanged?.();
+            this._postMessage({ type: 'toast', message: purpose === 'autocompleteModel' ? 'Модель автодополнения сохранена' : 'Модель генерации сохранена' });
+            await this._refreshAuthStatus?.();
+            return;
+        }
+        model = validateModel(model);
         const inspected = config.inspect?.(purpose);
         const target = inspected?.workspaceFolderValue !== undefined ? vscode.ConfigurationTarget.WorkspaceFolder
             : inspected?.workspaceValue !== undefined ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global;
@@ -1190,29 +1294,39 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
         }).replace(/</g, '\\u003c');
         const workspaceToolsJson = JSON.stringify(workspaceTools);
         const cfg = vscode.workspace?.getConfiguration?.('normahub1c');
-        let byomBaseUrl = 'https://api.normahub.cc/v1';
+        let byomBaseUrl = NormaHubClient.DEFAULT_BASE_URL;
         let isCustomEndpoint = false;
         let isLoopbackEndpoint = false;
+        let allowsKeylessEndpoint = false;
         try {
             byomBaseUrl = NormaHubClient.getBaseUrl();
             isCustomEndpoint = !NormaHubClient.isDefaultBaseUrl();
             isLoopbackEndpoint = NormaHubClient.isLoopbackBaseUrl();
+            allowsKeylessEndpoint = NormaHubClient.allowsKeylessBaseUrl();
         } catch {
             isCustomEndpoint = false;
         }
+        const activeProvider = isCustomEndpoint ? detectProviderPreset(byomBaseUrl) : getProviderPreset('normahub');
+        const hasInitialKey = Boolean(apiKey);
+        const hasInitialAccess = hasInitialKey || (isCustomEndpoint && allowsKeylessEndpoint);
         const readCustomModel = (key: string) => {
             try { return validateCustomModelId(cfg?.get?.<string>(key)); }
             catch { return ''; }
         };
         const legacyCustom = readCustomModel('customModel');
-        const customReasoning = readCustomModel('customReasoningModel') || legacyCustom;
-        const customAuto = readCustomModel('customAutocompleteModel') || legacyCustom;
+        const customReasoning = isCustomEndpoint ? (readCustomModel('customReasoningModel') || legacyCustom || activeProvider.defaultReasoningModel) : '';
+        const customAuto = isCustomEndpoint ? (readCustomModel('customAutocompleteModel') || legacyCustom || activeProvider.defaultAutocompleteModel) : '';
         const combinedCustom = customReasoning && customAuto && customReasoning !== customAuto
             ? `${customReasoning} / inline: ${customAuto}`
             : (customReasoning || customAuto);
         const activeCustomModel = isCustomEndpoint ? combinedCustom : '';
         const gatewaySectionTitle = isCustomEndpoint ? 'Шлюз ИИ (BYOM)' : 'Шлюз NormaHub';
-        const hasInitialKey = Boolean(apiKey);
+        const providerOptionsMarkup = AI_PROVIDER_PRESETS
+            .map(p => `<option value="${p.id}"${p.id === activeProvider.id ? ' selected' : ''}${p.id === 'custom' ? ' data-i18n="Свой OpenAI API"' : ''}>${escapeHtml(p.name)}</option>`)
+            .join('');
+        const keyInputPlaceholderAttr = isCustomEndpoint
+            ? `placeholder="${escapeHtml(activeProvider.keyPlaceholder)}"`
+            : 'placeholder="Вставьте ключ вида nr_hub_..." data-i18n-placeholder="Вставьте ключ вида nr_hub_..."';
         const metadataLabel = metadata?.isDemoFallback
             ? 'Примерные метаданные'
             : (metadata?.objects?.length ? 'Метаданные доступны' : 'Метаданные не найдены');
@@ -1233,37 +1347,20 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
             pl: 'pl poland polish польша польский polski',
             vi: 'vi vn vietnam vietnamese вьетнам вьетнамский tieng viet',
         };
-        const formatLanguageGroup = (group: 'cis' | 'international', label: string) => {
-            const options = UI_LANGUAGES
-                .filter(meta => meta.group === group)
-                .map(meta => {
-                    const selectedAttr = meta.code === this._language ? ' selected' : '';
-                    return `<option value="${meta.code}"${selectedAttr}>${escapeHtml(`${meta.shortCode} · ${meta.nativeName} — ${meta.regionLabel}`)}</option>`;
-                })
-                .join('');
-            return `<optgroup label="${escapeHtml(label)}" data-i18n-label="${escapeHtml(label)}">${options}</optgroup>`;
-        };
-        const formatCustomLanguageGroup = (group: 'cis' | 'international', label: string) => {
-            const items = UI_LANGUAGES
-                .filter(meta => meta.group === group)
-                .map(meta => {
-                    const isActive = meta.code === this._language;
-                    const tokens = `${languageSearchTokens[meta.code] || ''} ${meta.shortCode} ${meta.nativeName} ${meta.regionLabel}`.trim();
-                    return `<div class="lang-menu-option${isActive ? ' is-active' : ''}" role="option" tabindex="-1" data-lang="${meta.code}" data-search="${escapeHtml(tokens)}" aria-selected="${isActive ? 'true' : 'false'}" data-i18n-preserve><span class="lang-opt-badge">${escapeHtml(meta.shortCode)}</span><span class="lang-opt-copy"><span class="lang-opt-name">${escapeHtml(meta.nativeName)}</span><span class="lang-opt-region">${escapeHtml(meta.regionLabel)}</span></span><svg class="lang-opt-check" aria-hidden="true"><use href="#i-chk"/></svg></div>`;
-                })
-                .join('');
-            return `<div class="lang-menu-group"><div class="lang-menu-group-label" data-i18n="${escapeHtml(label)}">${escapeHtml(label)}</div>${items}</div>`;
-        };
-        const languageOptionsMarkup =
-            formatLanguageGroup('cis', '1С · СНГ и ЕАЭС') +
-            formatLanguageGroup('international', '1Ci · International');
-        const customLanguageMenuMarkup =
-            formatCustomLanguageGroup('cis', '1С · СНГ и ЕАЭС') +
-            formatCustomLanguageGroup('international', '1Ci · International');
+        const uiLangRowsJson = JSON.stringify(
+            UI_LANGUAGES.map(m => [
+                m.code,
+                m.shortCode,
+                m.nativeName,
+                m.regionLabel,
+                m.group === 'cis' ? 0 : 1,
+                languageSearchTokens[m.code] || '',
+            ])
+        ).replace(/</g, '\\u003c');
         const activeLanguageMeta = getUiLanguageMeta(this._language);
         const cspNonce = crypto.randomBytes(16).toString('base64');
         const compactedStyles = compactCss(`${workspaceStyles}\n${authSplashStyles}`);
-        const bodyMarkup = compactHtmlMarkup(`<svg class="is-hidden" aria-hidden="true"><defs><symbol id="i-chk" viewBox="0 0 16 16"><path d="M3.5 8.5 6.5 11.5 12.5 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol><symbol id="i-chev" viewBox="0 0 16 16"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></symbol></defs></svg>${authSplashMarkup(normahubLogoUri, Boolean(apiKey))}
+        const bodyMarkup = compactHtmlMarkup(`<svg class="is-hidden" aria-hidden="true"><defs><symbol id="i-chk" viewBox="0 0 16 16"><path d="M3.5 8.5 6.5 11.5 12.5 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol><symbol id="i-chev" viewBox="0 0 16 16"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></symbol><symbol id="i-eye" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 8s2.4-4.2 6.5-4.2S14.5 8 14.5 8s-2.4 4.2-6.5 4.2S1.5 8 1.5 8Z"/><circle cx="8" cy="8" r="1.8"/></g></symbol><symbol id="i-eye-off" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 2l12 12"/><path d="M6.4 6.5A2 2 0 0 0 9.5 9.6"/><path d="M3.6 4.7C2.3 5.8 1.5 8 1.5 8s2.4 4.2 6.5 4.2c1.2 0 2.3-.3 3.2-.8"/><path d="M6.7 3.9c.4-.1.9-.1 1.3-.1 4.1 0 6.5 4.2 6.5 4.2s-.7 1.3-1.9 2.4"/></g></symbol><symbol id="i-srch" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"><circle cx="7" cy="7" r="4.8"/><path d="M10.7 10.7 14 14"/></g></symbol><symbol id="i-clr" viewBox="0 0 16 16"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" d="M4 4l8 8M12 4l-8 8"/></symbol></defs></svg>${authSplashMarkup(normahubLogoUri, hasInitialAccess)}
 
     <header class="top-navbar">
         <div class="brand-block">
@@ -1283,22 +1380,15 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                     <svg class="lang-picker-chevron" viewBox="0 0 12 12" fill="none" aria-hidden="true">
                         <path d="M3 4.5 6 7.5 9 4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
                     </svg>
-                    <select id="uiLanguageSelector" class="lang-picker-native" data-i18n-preserve aria-label="Язык панели" aria-haspopup="listbox" aria-expanded="false" aria-controls="uiLanguageMenu" data-change="changeUiLanguage" data-i18n-aria-label="Язык панели">
-                        ${languageOptionsMarkup}
-                    </select>
+                    <select id="uiLanguageSelector" class="lang-picker-native" data-i18n-preserve aria-label="Язык панели" aria-haspopup="listbox" aria-expanded="false" aria-controls="uiLanguageMenu" data-change="changeUiLanguage" data-i18n-aria-label="Язык панели"></select>
                 </div>
                 <div id="uiLanguageMenu" class="lang-menu" role="dialog" aria-label="Язык интерфейса" data-i18n-aria-label="Язык интерфейса" hidden>
                     <div class="lang-menu-search-wrap">
-                        <svg class="lang-menu-search-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                            <circle cx="7" cy="7" r="4.8" stroke="currentColor" stroke-width="1.4"/>
-                            <path d="M10.7 10.7 14 14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
-                        </svg>
+                        <svg class="lang-menu-search-icon" aria-hidden="true"><use href="#i-srch"/></svg>
                         <input id="uiLanguageSearch" class="lang-menu-search" type="search" autocomplete="off" spellcheck="false" placeholder="Поиск языка…" aria-label="Поиск языка…" data-i18n-placeholder="Поиск языка…" data-i18n-aria-label="Поиск языка…"/>
                     </div>
                     <div class="lang-menu-list-wrap">
-                        <div id="uiLanguageListbox" class="lang-menu-list" role="listbox" aria-label="Язык панели" data-i18n-aria-label="Язык панели">
-                            ${customLanguageMenuMarkup}
-                        </div>
+                        <div id="uiLanguageListbox" class="lang-menu-list" role="listbox" aria-label="Язык панели" data-i18n-aria-label="Язык панели"></div>
                     </div>
                     <div id="uiLanguageEmpty" class="lang-menu-empty is-hidden" data-i18n="Язык не найден">Язык не найден</div>
                 </div>
@@ -1420,15 +1510,10 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
     <section id="tab-tools" class="tab-panel" aria-label="Инструменты 1С" data-i18n-aria-label="Инструменты 1С">
         <label class="sr-only" for="toolSearch"><span data-i18n="Найти инструмент по задаче">Найти инструмент по задаче</span></label>
         <div class="search-field">
-            <svg class="search-field-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                <circle cx="7" cy="7" r="4.8" stroke="currentColor" stroke-width="1.4"/>
-                <path d="M10.7 10.7 14 14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
-            </svg>
+            <svg class="search-field-icon" aria-hidden="true"><use href="#i-srch"/></svg>
             <input id="toolSearch" type="search" placeholder="Найти инструмент…" data-input="handleToolSearchInput" data-i18n-placeholder="Найти инструмент…"/>
             <button id="toolSearchClear" class="search-clear-btn" type="button" data-action="clearToolSearch" title="Очистить поиск" aria-label="Очистить поиск" data-i18n-title="Очистить поиск" data-i18n-aria-label="Очистить поиск" hidden>
-                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
-                    <path d="M4 4l8 8M12 4l-8 8"/>
-                </svg>
+                <svg aria-hidden="true"><use href="#i-clr"/></svg>
             </button>
         </div>
         <div id="toolCatalog"></div>
@@ -1512,15 +1597,10 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                 <div class="form-group">
                     <label class="form-label" for="bspSearchInput"><span data-i18n="Быстрый поиск по методам и описанию:">Быстрый поиск по методам и описанию:</span></label>
                     <div class="search-field">
-                        <svg class="search-field-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                            <circle cx="7" cy="7" r="4.8" stroke="currentColor" stroke-width="1.4"/>
-                            <path d="M10.7 10.7 14 14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
-                        </svg>
+                        <svg class="search-field-icon" aria-hidden="true"><use href="#i-srch"/></svg>
                         <input type="search" id="bspSearchInput" placeholder="Введите имя метода, реквизит или действие..." data-input="filterBsp" data-i18n-placeholder="Введите имя метода, реквизит или действие..."/>
                         <button id="bspSearchClear" class="search-clear-btn" type="button" data-action="clearBspSearch" title="Очистить поиск" aria-label="Очистить поиск" data-i18n-title="Очистить поиск" data-i18n-aria-label="Очистить поиск" hidden>
-                            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
-                                <path d="M4 4l8 8M12 4l-8 8"/>
-                            </svg>
+                            <svg aria-hidden="true"><use href="#i-clr"/></svg>
                         </button>
                     </div>
                 </div>
@@ -1786,6 +1866,18 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                     <h2 id="settingsGatewayTitle" class="settings-section-title"><span data-i18n="${gatewaySectionTitle}">${gatewaySectionTitle}</span></h2>
                     <span id="gatewayStatusBadge" class="badge ${gatewayStatusBadge}">${gatewayStatusLabel}</span>
                 </div>
+                <div class="settings-pref-row">
+                    <label class="settings-pref-label" for="providerPresetSelect"><span data-i18n="Провайдер ИИ:">Провайдер ИИ:</span></label>
+                    <select id="providerPresetSelect" class="settings-pref-select" data-change="changeProviderPreset">${providerOptionsMarkup}</select>
+                </div>
+                <div id="providerEndpointBox" class="settings-provider-box${isCustomEndpoint ? '' : ' is-hidden'}">
+                    <label class="settings-provider-label" for="providerBaseUrlInput"><span data-i18n="URL шлюза OpenAI API:">URL шлюза OpenAI API:</span></label>
+                    <div class="settings-key-shell">
+                        <input type="url" id="providerBaseUrlInput" class="settings-text-input" value="${escapeHtml(byomBaseUrl)}" placeholder="https://api.openai.com/v1" autocomplete="off" spellcheck="false"/>
+                        <button class="settings-save-btn" type="button" data-action="saveProviderConfig"><span data-i18n="Применить">Применить</span></button>
+                    </div>
+                    <div id="providerAuthNote" class="form-hint"><span data-i18n="Вход в один клик доступен только через normahub.cc. Для других провайдеров используйте API-ключ.">Вход в один клик доступен только через normahub.cc. Для других провайдеров используйте API-ключ.</span></div>
+                </div>
                 <div class="settings-gateway-summary">
                     <div id="gatewayBalanceDisplay" class="settings-balance${isGatewayActive ? ' is-active' : ''}">${balanceDisplay || 'Проверяем подключение…'}</div>
                     <div id="gatewayEndpointMeta" class="settings-endpoint-meta${isCustomEndpoint ? '' : ' is-hidden'}">${isCustomEndpoint ? `${escapeHtml('Шлюз:')} ${escapeHtml(byomBaseUrl)}${isLoopbackEndpoint ? ' (loopback)' : ''}` : ''}</div>
@@ -1794,21 +1886,16 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                 <label class="sr-only" for="apiKeyInput"><span data-i18n="API-ключ NormaHub">API-ключ NormaHub</span></label>
                 <div class="settings-key-shell">
                     <div class="settings-key-field">
-                        <input type="password" id="apiKeyInput" placeholder="Вставьте ключ вида nr_hub_..." data-i18n-placeholder="Вставьте ключ вида nr_hub_..."/>
+                        <input type="password" id="apiKeyInput" ${keyInputPlaceholderAttr}/>
                         <button id="settingsKeyEyeBtn" class="settings-eye-btn" type="button" data-action="toggleSettingsKeyVisibility" aria-label="Показать API-ключ" title="Показать API-ключ" data-i18n-aria-label="Показать API-ключ" data-i18n-title="Показать API-ключ">
-                            <svg class="eye-open" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                <path d="M1.5 8s2.4-4.2 6.5-4.2S14.5 8 14.5 8s-2.4 4.2-6.5 4.2S1.5 8 1.5 8Z"/>
-                                <circle cx="8" cy="8" r="1.8"/>
-                            </svg>
-                            <svg class="eye-closed is-hidden" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                <path d="M2 2l12 12M6.7 6.7a1.8 1.8 0 0 0 2.6 2.6M4.3 4.4C2.6 5.6 1.5 8 1.5 8s2.4 4.2 6.5 4.2c1.4 0 2.7-.5 3.7-1.1M9.9 4.2c2.8.8 4.6 3.8 4.6 3.8s-.8 1.4-2.1 2.5"/>
-                            </svg>
+                            <svg class="eye-open" aria-hidden="true"><use href="#i-eye"/></svg>
+                            <svg class="eye-closed is-hidden" aria-hidden="true"><use href="#i-eye-off"/></svg>
                         </button>
                     </div>
                     <button class="settings-save-btn" type="button" data-action="saveKey"><span data-i18n="Сохранить ключ">Сохранить ключ</span></button>
                 </div>
                 <div class="settings-inline-actions">
-                    <button class="settings-text-action" type="button" data-action="openBilling"><span data-i18n="Баланс">Баланс</span></button>
+                    <button id="btnOpenBilling" class="settings-text-action${isCustomEndpoint ? ' is-hidden' : ''}" type="button" data-action="openBilling"><span data-i18n="Баланс">Баланс</span></button>
                     <button class="settings-text-action" type="button" data-action="openAuthSplash"><span data-i18n="Экран входа">Экран входа</span></button>
                     <button id="btnDeleteKey" class="settings-text-action settings-text-action-danger${hasInitialKey ? '' : ' is-hidden'}" type="button" data-action="requestDeleteKey"><span data-i18n="Удалить ключ">Удалить ключ</span></button>
                 </div>
@@ -1818,7 +1905,7 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                 <div class="settings-section-head">
                     <h2 class="settings-section-title"><span data-i18n="Модели ИИ">Модели ИИ</span></h2>
                 </div>
-                <div class="settings-pref-list">
+                <div id="normahubModelsBox" class="settings-pref-list settings-normahub-models${isCustomEndpoint ? ' is-hidden' : ''}">
                     <div class="settings-pref-row">
                         <label class="settings-pref-label" for="modelSelector"><span data-i18n="Генерация и объяснения:">Генерация и объяснения:</span></label>
                         <select id="modelSelector" class="settings-pref-select" data-change="changeModel">
@@ -1831,6 +1918,20 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                         <label class="settings-pref-label" for="autocompleteModelSelector"><span data-i18n="Автодополнение кода:">Автодополнение кода:</span></label>
                         <select id="autocompleteModelSelector" class="settings-pref-select" data-change="changeAutocompleteModel"></select>
                     </div>
+                </div>
+                <div id="customModelsBox" class="settings-pref-list settings-custom-models${isCustomEndpoint ? '' : ' is-hidden'}">
+                    <div class="settings-pref-row">
+                        <label class="settings-pref-label" for="customReasoningInput"><span data-i18n="Генерация и объяснения:">Генерация и объяснения:</span></label>
+                        <input type="text" id="customReasoningInput" class="settings-text-input" list="providerModelsList" value="${escapeHtml(customReasoning)}" placeholder="${escapeHtml(activeProvider.defaultReasoningModel || 'gpt-4.1')}" autocomplete="off" spellcheck="false"/>
+                    </div>
+                    <div class="settings-pref-row">
+                        <label class="settings-pref-label" for="customAutocompleteInput"><span data-i18n="Автодополнение кода:">Автодополнение кода:</span></label>
+                        <input type="text" id="customAutocompleteInput" class="settings-text-input" list="providerModelsList" value="${escapeHtml(customAuto)}" placeholder="${escapeHtml(activeProvider.defaultAutocompleteModel || 'gpt-4.1-mini')}" autocomplete="off" spellcheck="false"/>
+                    </div>
+                    <div class="settings-models-apply">
+                        <button class="settings-save-btn settings-models-save-btn" type="button" data-action="saveProviderModels"><span data-i18n="Применить">Применить</span></button>
+                    </div>
+                    <datalist id="providerModelsList"></datalist>
                 </div>
                 <div id="byomModelHint" class="settings-byom-hint${activeCustomModel ? '' : ' is-hidden'}">${activeCustomModel ? escapeHtml(`Активная BYOM-модель: ${activeCustomModel}`) : ''}</div>
                 <button class="settings-more-link" type="button" data-action="openExtensionSettings">
@@ -1886,8 +1987,35 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
         const mainScript = compactInlineScript(`
         const NL = String.fromCharCode(10);
         const vscode = acquireVsCodeApi();
+        const $ = id => document.getElementById(id);
+        const pm = m => vscode.postMessage(m);
+        const hid = (e, v) => (typeof e === 'string' ? $(e) : e)?.classList.toggle('is-hidden', Boolean(v));
+        const qa = s => document.querySelectorAll(s);
         ${languageScript(this._language, bodyMarkup)}
-        ${authSplashScript(Boolean(apiKey))}
+        ${authSplashScript(hasInitialAccess)}
+        const providerDefaults = ${JSON.stringify(Object.fromEntries(AI_PROVIDER_PRESETS.map(p => [p.id, [p.baseUrl, p.defaultReasoningModel, p.defaultAutocompleteModel, p.keyPlaceholder, p.id === 'normahub' ? [] : p.suggestedModels]]))).replace(/</g, '\\u003c')};
+        const uiLangRows = ${uiLangRowsJson};
+        let activeIsCustomEndpoint = ${isCustomEndpoint ? 'true' : 'false'};
+        function renderLanguageMenus() {
+            const sel = $('uiLanguageSelector'), list = $('uiLanguageListbox');
+            if (!sel || !list) return;
+            const gl = ['1С · СНГ и ЕАЭС', '1Ci · International'];
+            const ce = (tag, cls) => { const e = document.createElement(tag); if (cls) e.className = cls; return e; };
+            const sg = gl.map(l => { const o = ce('optgroup'); o.label = l; o.setAttribute('data-i18n-label', l); sel.appendChild(o); return o; });
+            const lg = gl.map(l => { const g = ce('div', 'lang-menu-group'), h = ce('div', 'lang-menu-group-label'); h.dataset.i18n = l; h.textContent = l; g.appendChild(h); list.appendChild(g); return g; });
+            for (const [c, sc, nat, reg, gi, tok] of uiLangRows) {
+                const o = ce('option');
+                o.value = c; o.textContent = sc + ' · ' + nat + ' — ' + reg;
+                sg[gi].appendChild(o);
+                const act = c === uiLanguage, it = ce('div', 'lang-menu-option' + (act ? ' is-active' : ''));
+                it.setAttribute('role', 'option'); it.tabIndex = -1;
+                it.dataset.lang = c; it.dataset.search = tok + ' ' + sc + ' ' + nat + ' ' + reg;
+                it.setAttribute('aria-selected', act ? 'true' : 'false'); it.setAttribute('data-i18n-preserve', '');
+                it.innerHTML = '<span class="lang-opt-badge">' + sc + '</span><span class="lang-opt-copy"><span class="lang-opt-name">' + nat + '</span><span class="lang-opt-region">' + reg + '</span></span><svg class="lang-opt-check" aria-hidden="true"><use href="#i-chk"/></svg>';
+                lg[gi].appendChild(it);
+            }
+            sel.value = uiLanguage;
+        }
         const bspRaw = ${bspModulesJson};
         const bspStaticModules = bspRaw.r.map(([mi, method, ci, sigTail, description, exPacked, descriptionEnglish]) => {
             const module = bspRaw.m[mi];
@@ -1919,7 +2047,7 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
         }
 
         function setElementVisible(target, visible, displayMode) {
-            const el = typeof target === 'string' ? document.getElementById(target) : target;
+            const el = typeof target === 'string' ? $(target) : target;
             if (!el) return;
             el.classList.toggle('is-hidden', !visible);
             if (visible) {
@@ -1932,7 +2060,7 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
         function applyTheme(theme) {
             document.body.classList.add('theme-switching');
             document.body.classList.remove('theme-warm-sand', 'theme-espresso');
-            const label = document.getElementById('themeLabel');
+            const label = $('themeLabel');
 
             if (theme === 'warm-sand') {
                 document.body.classList.add('theme-warm-sand');
@@ -1941,7 +2069,7 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                 document.body.classList.add('theme-espresso');
                 if (label) { label.innerText = typeof t === 'function' ? t('Светлая') : 'Светлая'; }
             }
-            document.getElementById('themeBtn').setAttribute('aria-label', t(theme === 'warm-sand' ? 'Включить тёмную тему' : 'Включить светлую тему'));
+            $('themeBtn').setAttribute('aria-label', t(theme === 'warm-sand' ? 'Включить тёмную тему' : 'Включить светлую тему'));
             void document.body.offsetHeight;
             document.body.classList.remove('theme-switching');
         }
@@ -1952,7 +2080,7 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
         function resetDeleteKeyArm() {
             deleteKeyArmed = false;
             if (deleteKeyArmTimer) { clearTimeout(deleteKeyArmTimer); deleteKeyArmTimer = null; }
-            const btn = document.getElementById('btnDeleteKey');
+            const btn = $('btnDeleteKey');
             if (btn) {
                 btn.classList.remove('is-armed');
                 setLocalizedText(btn, 'Удалить ключ');
@@ -1960,7 +2088,7 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
         }
 
         function requestDeleteKey() {
-            const btn = document.getElementById('btnDeleteKey');
+            const btn = $('btnDeleteKey');
             if (!btn || btn.classList.contains('is-hidden')) return;
             if (!deleteKeyArmed) {
                 deleteKeyArmed = true;
@@ -1971,19 +2099,19 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                 return;
             }
             resetDeleteKeyArm();
-            vscode.postMessage({ type: 'deleteKey' });
+            pm({ type: 'deleteKey' });
         }
 
         function applySidebarStatus(message) {
-            const gatewayBadge = document.getElementById('gatewayStatusBadge');
-            const gatewayBalance = document.getElementById('gatewayBalanceDisplay');
-            const metadataDot = document.getElementById('metadataStatusDot');
-            const metadataLabel = document.getElementById('metadataHeaderLabel');
-            const maskedKey = document.getElementById('maskedApiKey');
-            const deleteBtn = document.getElementById('btnDeleteKey');
-            const gatewayTitle = document.getElementById('settingsGatewayTitle');
-            const endpointMeta = document.getElementById('gatewayEndpointMeta');
-            const byomHint = document.getElementById('byomModelHint');
+            const gatewayBadge = $('gatewayStatusBadge');
+            const gatewayBalance = $('gatewayBalanceDisplay');
+            const metadataDot = $('metadataStatusDot');
+            const metadataLabel = $('metadataHeaderLabel');
+            const maskedKey = $('maskedApiKey');
+            const deleteBtn = $('btnDeleteKey');
+            const gatewayTitle = $('settingsGatewayTitle');
+            const endpointMeta = $('gatewayEndpointMeta');
+            const byomHint = $('byomModelHint');
 
             if (gatewayBadge) {
                 gatewayBadge.className = 'badge ' + (message.gatewayStatusBadge || 'badge-warn');
@@ -2009,19 +2137,43 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                 if (!hasKey) resetDeleteKeyArm();
             }
             if (typeof message.isCustomEndpoint === 'boolean') {
-                if (gatewayTitle) setLocalizedText(gatewayTitle, message.isCustomEndpoint ? 'Шлюз ИИ (BYOM)' : 'Шлюз NormaHub');
+                const cu = message.isCustomEndpoint;
+                const pid = message.providerId || (cu ? inferProviderId(message.baseUrl) : 'normahub');
+                const def = providerDefaults[pid] || providerDefaults.custom || [];
+                const presetSel = $('providerPresetSelect');
+                if (presetSel) presetSel.value = pid;
+                hid('providerEndpointBox', !cu && pid === 'normahub');
+                hid('btnOpenBilling', cu);
+                hid('normahubModelsBox', cu);
+                hid('customModelsBox', !cu);
+                const baseUrlEl = $('providerBaseUrlInput'), keyEl = $('apiKeyInput');
+                if (baseUrlEl && message.baseUrl && document.activeElement !== baseUrlEl) baseUrlEl.value = message.baseUrl;
+                if (keyEl) {
+                    if (cu) { delete keyEl.dataset.i18nPlaceholder; keyEl.placeholder = message.providerKeyPlaceholder || def[3] || 'sk-...'; }
+                    else { keyEl.dataset.i18nPlaceholder = 'Вставьте ключ вида nr_hub_...'; keyEl.placeholder = t('Вставьте ключ вида nr_hub_...'); }
+                }
+                const parts = typeof message.customModel === 'string' && message.customModel.includes(' / inline: ') ? message.customModel.split(' / inline: ') : null;
+                const rVal = message.customReasoningModel || (parts ? parts[0] : (message.customModel || def[1] || ''));
+                const aVal = message.customAutocompleteModel || (parts ? parts[1] : (message.customModel || def[2] || ''));
+                const rIn = $('customReasoningInput'), aIn = $('customAutocompleteInput');
+                if (rIn && document.activeElement !== rIn) { rIn.value = rVal; rIn.placeholder = def[1] || 'gpt-4.1'; }
+                if (aIn && document.activeElement !== aIn) { aIn.value = aVal; aIn.placeholder = def[2] || 'gpt-4.1-mini'; }
+                const suggested = Array.isArray(message.suggestedModels) && message.suggestedModels.length ? message.suggestedModels : (Array.isArray(def[4]) ? def[4] : []);
+                const dl = $('providerModelsList');
+                if (dl) {
+                    dl.innerHTML = '';
+                    for (const id of suggested) { const opt = document.createElement('option'); opt.value = id; dl.appendChild(opt); }
+                }
+                syncCockpitModelsUi(cu, rVal, suggested);
+                if (gatewayTitle) setLocalizedText(gatewayTitle, cu ? 'Шлюз ИИ (BYOM)' : 'Шлюз NormaHub');
                 if (endpointMeta) {
-                    endpointMeta.classList.toggle('is-hidden', !message.isCustomEndpoint || !message.baseUrl);
-                    if (message.isCustomEndpoint && message.baseUrl) {
-                        setLocalizedText(endpointMeta, 'Шлюз: {url}', { url: message.baseUrl + (message.isLoopback ? ' (loopback)' : '') });
-                    }
+                    hid(endpointMeta, !cu || !message.baseUrl);
+                    if (cu && message.baseUrl) setLocalizedText(endpointMeta, 'Шлюз: {url}', { url: message.baseUrl + ((message.isLoopback || message.isLoopbackEndpoint) ? ' (loopback)' : '') });
                 }
                 if (byomHint) {
-                    const showModelHint = Boolean(message.isCustomEndpoint && message.customModel);
-                    byomHint.classList.toggle('is-hidden', !showModelHint);
-                    if (showModelHint) {
-                        setLocalizedText(byomHint, 'Активная BYOM-модель: {model}', { model: message.customModel });
-                    }
+                    const showHint = Boolean(cu && message.customModel);
+                    hid(byomHint, !showHint);
+                    if (showHint) setLocalizedText(byomHint, 'Активная BYOM-модель: {model}', { model: message.customModel });
                 }
             }
             if (typeof handleAuthSplashSidebarStatus === 'function') handleAuthSplashSidebarStatus(message);
@@ -2029,15 +2181,15 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
         }
 
         function handleToolSearchInput() {
-            const input = document.getElementById('toolSearch');
-            const clearBtn = document.getElementById('toolSearchClear');
+            const input = $('toolSearch');
+            const clearBtn = $('toolSearchClear');
             if (clearBtn) clearBtn.hidden = !(input && input.value.length > 0);
             renderToolCatalog();
         }
 
         function clearToolSearch() {
-            const input = document.getElementById('toolSearch');
-            const clearBtn = document.getElementById('toolSearchClear');
+            const input = $('toolSearch');
+            const clearBtn = $('toolSearchClear');
             if (input) {
                 input.value = '';
                 try { input.focus({ preventScroll: true }); } catch (_) {}
@@ -2047,8 +2199,8 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
         }
 
         function toggleSettingsKeyVisibility() {
-            const input = document.getElementById('apiKeyInput');
-            const btn = document.getElementById('settingsKeyEyeBtn');
+            const input = $('apiKeyInput');
+            const btn = $('settingsKeyEyeBtn');
             if (!input || !btn) return;
             const visible = input.type === 'password';
             input.type = visible ? 'text' : 'password';
@@ -2081,10 +2233,10 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
         };
 
         function renderToolCatalog() {
-            const container = document.getElementById('toolCatalog');
+            const container = $('toolCatalog');
             if (!container) return;
-            const searchEl = document.getElementById('toolSearch');
-            const clearBtn = document.getElementById('toolSearchClear');
+            const searchEl = $('toolSearch');
+            const clearBtn = $('toolSearchClear');
             if (clearBtn) clearBtn.hidden = !(searchEl && searchEl.value.length > 0);
             const query = (searchEl?.value || '').toLowerCase().trim();
             container.innerHTML = '';
@@ -2134,7 +2286,7 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
 
         function selectSubTool(toolId, options = {}) {
             if (toolId === 'queries-gen') toolId = 'ai-overview';
-            const panel = document.getElementById('tab-' + toolId);
+            const panel = $('tab-' + toolId);
             if (!panel) return;
             const previousTool = currentTool;
             const previousPanel = document.activeElement?.closest('.tab-panel');
@@ -2148,12 +2300,12 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                 toolReturnTarget = 'tools';
             }
             currentTool = toolId;
-            document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+            qa('.tab-panel').forEach(p => p.classList.remove('active'));
             panel.classList.add('active');
             const navId = toolId === 'ai-overview'
                 ? 'cat-btn-ai'
                 : ((toolId === 'settings' || (toolId === 'sidecar' && toolReturnTarget === 'settings')) ? 'cat-btn-settings' : 'cat-btn-tools');
-            document.querySelectorAll('.seg-btn').forEach(btn => {
+            qa('.seg-btn').forEach(btn => {
                 const active = btn.id === navId;
                 btn.classList.toggle('active', active);
                 btn.setAttribute('aria-selected', active ? 'true' : 'false');
@@ -2162,13 +2314,13 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
             });
             setElementVisible('toolBreadcrumb', !['ai-overview', 'tools', 'settings'].includes(toolId), 'flex');
             const toolInfo = workspaceTools.find(tool => tool.id === toolId);
-            const sectionEl = document.getElementById('sectionLabel');
+            const sectionEl = $('sectionLabel');
             const sectionKey = (toolId === 'sidecar' && !toolInfo) ? 'Sidecar и Конфигуратор' : (toolInfo?.name || 'Инструмент');
             if (sectionEl) {
                 sectionEl.dataset.i18n = sectionKey;
                 sectionEl.innerText = typeof t === 'function' ? t(sectionKey) : sectionKey;
             }
-            const backBtn = document.getElementById('toolBreadcrumbBack');
+            const backBtn = $('toolBreadcrumbBack');
             if (backBtn) {
                 const backKey = toolReturnTarget === 'settings' ? 'Назад к настройкам' : 'Каталог задач';
                 backBtn.dataset.i18n = backKey;
@@ -2179,13 +2331,13 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                 renderToolCatalog();
             }
             if (toolId === 'queries-refactor' && currentEditorContext?.hasSelection && currentEditorContext?.selectedText) {
-                const refactorInput = document.getElementById('refactorInput');
+                const refactorInput = $('refactorInput');
                 if (refactorInput && !refactorInput.value.trim()) {
                     refactorInput.value = currentEditorContext.selectedText;
                 }
             }
             if (toolId === 'bsp') {
-                const bspContainer = document.getElementById('bspListContainer');
+                const bspContainer = $('bspListContainer');
                 if (bspContainer && bspContainer.children.length === 0) {
                     renderBspList();
                 }
@@ -2210,12 +2362,12 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
         // Toast feedback
         let toastTimer = null;
         function hideToast() {
-            const toastEl = document.getElementById('toast');
+            const toastEl = $('toast');
             if (toastEl) toastEl.classList.remove('show');
             if (toastTimer) { clearTimeout(toastTimer); toastTimer = null; }
         }
         function showToast(msg) {
-            const toastEl = document.getElementById('toast');
+            const toastEl = $('toast');
             if (!toastEl) return;
             setLocalizedText(toastEl, msg || '✓ Скопировано в буфер обмена!');
             toastEl.classList.add('show');
@@ -2233,51 +2385,51 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
 
         // Code Box helpers
         function insertCodeFrom(id) {
-            const elem = document.getElementById(id);
+            const elem = $(id);
             const code = elem ? elem.innerText : '';
             const previewId = elem?.dataset.previewId;
             if (code && code.trim()) {
-                vscode.postMessage({ type: 'insertCode', previewId });
+                pm({ type: 'insertCode', previewId });
             } else {
                 showToast('⚠️ Нет кода для вставки');
             }
         }
 
         function copyCodeFrom(id) {
-            const text = document.getElementById(id).innerText;
+            const text = $(id).innerText;
             if (text) {
-                vscode.postMessage({ type: 'copyToClipboard', text });
+                pm({ type: 'copyToClipboard', text });
                 showToast('✓ Скопировано в буфер!');
             }
         }
 
         function refactorQuery() {
-            const rawQuery = document.getElementById('refactorInput').value;
+            const rawQuery = $('refactorInput').value;
             if (!rawQuery.trim()) return;
             setElementVisible('refactorOutput', false);
             setElementVisible('refactorActions', false);
             clearCockpitOutput();
             setLocalizedText('refactorStatus', 'Подготовка пакета запроса...');
-            vscode.postMessage({ type: 'refactorQuery', rawQuery });
+            pm({ type: 'refactorQuery', rawQuery });
         }
 
         function inspectQueryOrSkd() {
-            const rawInput = document.getElementById('refactorInput').value;
+            const rawInput = $('refactorInput').value;
             setElementVisible('refactorOutput', false);
             setElementVisible('refactorActions', false);
             clearCockpitOutput();
             setLocalizedText('refactorStatus', 'Проверка запроса / СКД...');
-            vscode.postMessage({ type: 'inspectQueryOrSkd', rawInput });
+            pm({ type: 'inspectQueryOrSkd', rawInput });
         }
 
         function generateBatch() {
             clearResult('batchOutput', 'batchActions');
-            const entity = document.getElementById('batchEntity').value.trim();
-            const tabular = document.getElementById('batchTabular').value.trim();
-            const register = document.getElementById('batchRegister').value.trim();
-            const dimensions = document.getElementById('batchDimensions').value.split(',').map(s => s.trim()).filter(Boolean);
-            const resource = document.getElementById('batchResource').value.trim();
-            vscode.postMessage({ type: 'generateBatchTemplate', entity, tabular, register, registerType:'Остатки', fields:[...dimensions,resource], sourceMode:document.getElementById('batchSource').value });
+            const entity = $('batchEntity').value.trim();
+            const tabular = $('batchTabular').value.trim();
+            const register = $('batchRegister').value.trim();
+            const dimensions = $('batchDimensions').value.split(',').map(s => s.trim()).filter(Boolean);
+            const resource = $('batchResource').value.trim();
+            pm({ type: 'generateBatchTemplate', entity, tabular, register, registerType:'Остатки', fields:[...dimensions,resource], sourceMode:$('batchSource').value });
         }
 
         // BSP Tab
@@ -2318,8 +2470,8 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
         }
 
         function clearBspSearch() {
-            const input = document.getElementById('bspSearchInput');
-            const clearBtn = document.getElementById('bspSearchClear');
+            const input = $('bspSearchInput');
+            const clearBtn = $('bspSearchClear');
             if (input) {
                 input.value = '';
                 try { input.focus({ preventScroll: true }); } catch (_) {}
@@ -2329,12 +2481,12 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
         }
 
         function renderBspList() {
-            const searchEl = document.getElementById('bspSearchInput');
-            const clearBtn = document.getElementById('bspSearchClear');
+            const searchEl = $('bspSearchInput');
+            const clearBtn = $('bspSearchClear');
             const rawQuery = (searchEl?.value || '').trim();
             if (clearBtn) clearBtn.hidden = rawQuery.length === 0;
             const queryTokens = rawQuery ? normalizeBspSearch(rawQuery).split(/\s+/).filter(Boolean) : [];
-            const container = document.getElementById('bspListContainer');
+            const container = $('bspListContainer');
             container.innerHTML = '';
 
             const filtered = bspModules.filter(m => {
@@ -2386,7 +2538,7 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
 
         function setBspSubsystem(sub, el) {
             activeBspSubsystem = sub;
-            document.querySelectorAll('#bspFilters .chip').forEach(c => {
+            qa('#bspFilters .chip').forEach(c => {
                 c.classList.remove('active');
                 c.setAttribute('aria-pressed', 'false');
             });
@@ -2399,95 +2551,141 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
 
         function insertBspSnippet(enc) {
             const code = decodeURIComponent(enc);
-            vscode.postMessage({ type: 'insertBsp', code });
+            pm({ type: 'insertBsp', code });
         }
 
         function copySnippet(enc) {
             const code = decodeURIComponent(enc);
-            vscode.postMessage({ type: 'copyToClipboard', text: code });
+            pm({ type: 'copyToClipboard', text: code });
             showToast('✓ Сниппет скопирован!');
         }
 
         // Extensions Tab
         function changeExtDirective() {
-            const directive = document.getElementById('extDirective')?.value || 'Вместо';
-            const wrap = document.getElementById('extOriginalWrap');
+            const directive = $('extDirective')?.value || 'Вместо';
+            const wrap = $('extOriginalWrap');
             if (wrap) wrap.classList.toggle('is-hidden', directive !== 'ИзменениеИКонтроль');
         }
 
         function generateExt() {
-            const method = document.getElementById('extMethod').value.trim();
-            const directive = document.getElementById('extDirective').value;
-            const params = document.getElementById('extParams').value.trim();
-            const originalMethodCode = document.getElementById('extOriginalCode')?.value || '';
+            const method = $('extMethod').value.trim();
+            const directive = $('extDirective').value;
+            const params = $('extParams').value.trim();
+            const originalMethodCode = $('extOriginalCode')?.value || '';
             clearResult('extOutput', 'extActions');
-            vscode.postMessage({ type: 'generateExtension', method, directive, params, originalMethodCode, isFunction:document.getElementById('extKind').value === 'function', moduleType:document.getElementById('extModule').value });
+            pm({ type: 'generateExtension', method, directive, params, originalMethodCode, isFunction:$('extKind').value === 'function', moduleType:$('extModule').value });
         }
 
         function generateFormBtn() {
-            const buttonName = document.getElementById('btnFormName').value.trim();
-            const title = document.getElementById('btnFormTitle').value.trim();
-            const commandName = document.getElementById('btnFormCmd').value.trim();
+            const buttonName = $('btnFormName').value.trim();
+            const title = $('btnFormTitle').value.trim();
+            const commandName = $('btnFormCmd').value.trim();
             clearResult('btnFormOutput', 'btnFormActions');
-            vscode.postMessage({ type: 'generateFormButton', buttonName, title, commandName, parentName:document.getElementById('btnFormParent').value.trim() });
+            pm({ type: 'generateFormButton', buttonName, title, commandName, parentName:$('btnFormParent').value.trim() });
         }
 
         // Audit Tab
         function auditActiveFile() {
-            vscode.postMessage({ type: 'auditSelection' });
+            pm({ type: 'auditSelection' });
         }
 
         function auditSnippet() {
-            const code = document.getElementById('auditSnippetInput').value;
-            vscode.postMessage({ type: 'auditCodeSnippet', code });
+            const code = $('auditSnippetInput').value;
+            pm({ type: 'auditCodeSnippet', code });
         }
 
         function jumpTo(line) {
-            vscode.postMessage({ type: 'jumpToLine', line });
+            pm({ type: 'jumpToLine', line });
         }
 
         // Vanessa BDD
         function generateBdd(openEditor) {
-            const entity = document.getElementById('bddEntity').value.trim();
-            const tabular = document.getElementById('bddTabular').value.trim();
-            const register = document.getElementById('bddRegister').value.trim();
-            const prompt = document.getElementById('bddPrompt').value.trim();
+            const entity = $('bddEntity').value.trim();
+            const tabular = $('bddTabular').value.trim();
+            const register = $('bddRegister').value.trim();
+            const prompt = $('bddPrompt').value.trim();
             clearResult('bddOutput', 'bddActions');
-            vscode.postMessage({ type: 'generateBdd', entity, tabular, register, prompt, openEditor, useAI:document.getElementById('bddMode').value === 'ai', stepsText:document.getElementById('bddSteps').value });
+            pm({ type: 'generateBdd', entity, tabular, register, prompt, openEditor, useAI:$('bddMode').value === 'ai', stepsText:$('bddSteps').value });
         }
 
         // Tech Log
         function analyzeTechLog() {
-            const rawLog = document.getElementById('techlogInput').value;
+            const rawLog = $('techlogInput').value;
             setLocalizedText('techlogStatus', 'Анализ событий ТЖ...');
-            vscode.postMessage({ type: 'analyzeTechLog', rawLog });
+            pm({ type: 'analyzeTechLog', rawLog });
         }
 
         // Metadata
         function scanMetadata() {
-            vscode.postMessage({ type: 'scanMetadata' });
+            pm({ type: 'scanMetadata' });
         }
 
         // Sidecar
         function checkSidecar() {
-            vscode.postMessage({ type: 'checkSidecarStatus' });
+            pm({ type: 'checkSidecarStatus' });
         }
 
         function openWorkspaceFile(relPath) {
-            vscode.postMessage({ type: 'openWorkspaceFile', relativePath: relPath });
+            pm({ type: 'openWorkspaceFile', relativePath: relPath });
         }
 
         // Settings
-        function saveKey() {
-            const val = document.getElementById('apiKeyInput').value;
-            if (val) vscode.postMessage({ type: 'saveKey', value: val });
+        function inferProviderId(url) {
+            const u = String(url || '').toLowerCase();
+            if (!u || u.includes('api.normahub.cc')) return 'normahub';
+            if (u.includes(':11434')) return 'ollama';
+            if (u.includes(':1234')) return 'lmstudio';
+            for (const [k, d] of Object.entries(providerDefaults)) {
+                if (d[0]) { const h = (d[0].split('://')[1] || d[0]).split('/')[0]; if (h && u.includes(h)) return k; }
+            }
+            return 'custom';
         }
-        function changeModel() {
-            const model = document.getElementById('modelSelector').value;
-            document.getElementById('cockpitModelSelect').value = model;
-            vscode.postMessage({ type: 'changeModel', model, purpose:'reasoningModel' });
+        function syncCockpitModelsUi(isCustom, activeReasoning, suggestedList) {
+            const cockpitSel = $('cockpitModelSelect'), mainSel = $('modelSelector');
+            if (!cockpitSel || !mainSel) return;
+            if (!isCustom) {
+                if (activeIsCustomEndpoint) cockpitSel.innerHTML = mainSel.innerHTML;
+                cockpitSel.value = mainSel.value; activeIsCustomEndpoint = false; return;
+            }
+            activeIsCustomEndpoint = true;
+            const seen = new Set(); cockpitSel.innerHTML = '';
+            for (const m of [activeReasoning, ...(Array.isArray(suggestedList) ? suggestedList : [])]) {
+                const v = String(m || '').trim();
+                if (!v || seen.has(v)) continue;
+                seen.add(v);
+                const o = document.createElement('option'); o.value = v; o.textContent = v; cockpitSel.appendChild(o);
+            }
+            if (activeReasoning) cockpitSel.value = activeReasoning;
         }
-        function openBilling() { vscode.postMessage({ type: 'openBilling' }); }
+        function changeProviderPreset() {
+            const pid = $('providerPresetSelect')?.value || 'normahub', def = providerDefaults[pid] || [];
+            const urlEl = $('providerBaseUrlInput'), rEl = $('customReasoningInput'), aEl = $('customAutocompleteInput'), keyEl = $('apiKeyInput');
+            if (pid === 'custom') {
+                hid('providerEndpointBox', false); hid('normahubModelsBox', true); hid('customModelsBox', false); hid('btnOpenBilling', true);
+                if (keyEl) { delete keyEl.dataset.i18nPlaceholder; keyEl.placeholder = def[3] || 'sk-...'; }
+                if (urlEl) {
+                    const cur = urlEl.value.trim();
+                    if (!cur || Object.values(providerDefaults).some(d => d[0] && d[0] === cur)) urlEl.value = '';
+                    try { urlEl.focus(); } catch (_) {}
+                }
+                return;
+            }
+            if (urlEl && def[0]) urlEl.value = def[0];
+            if (rEl && def[1]) rEl.value = def[1];
+            if (aEl && def[2]) aEl.value = def[2];
+            pm({ type: 'selectProvider', providerId: pid, baseUrl: def[0] || '', customReasoningModel: def[1] || '', customAutocompleteModel: def[2] || '' });
+        }
+        function saveProviderConfig() {
+            const pid = $('providerPresetSelect')?.value || 'custom', baseUrl = ($('providerBaseUrlInput')?.value || '').trim();
+            if (!baseUrl) { showToast(t('URL шлюза OpenAI API:')); $('providerBaseUrlInput')?.focus(); return; }
+            pm({ type: 'selectProvider', providerId: pid, baseUrl, customReasoningModel: ($('customReasoningInput')?.value || '').trim(), customAutocompleteModel: ($('customAutocompleteInput')?.value || '').trim() });
+        }
+        function saveProviderModels() {
+            pm({ type: 'saveProviderModels', reasoningModel: ($('customReasoningInput')?.value || '').trim(), autocompleteModel: ($('customAutocompleteInput')?.value || '').trim() });
+        }
+        function saveKey() { const val = $('apiKeyInput').value; if (val) pm({ type: 'saveKey', value: val }); }
+        function changeModel() { const m = $('modelSelector').value; $('cockpitModelSelect').value = m; pm({ type: 'changeModel', model: m, purpose: 'reasoningModel' }); }
+        function openBilling() { pm({ type: 'openBilling' }); }
 
         // ==========================================
         // ACTION PILOT CLIENT CONTROLLERS
@@ -2499,7 +2697,7 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
         let currentEditorContext = { fileName: '', isBsl: false, lineCount: 0, hasSelection: false, selectedText: '' };
 
         function getCockpitTaskMode() {
-            const el = document.getElementById('cockpitTaskMode');
+            const el = $('cockpitTaskMode');
             return el && el.value === 'code' ? 'code' : 'query';
         }
 
@@ -2516,7 +2714,7 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                 btnSpan.dataset.i18n = btnKey;
                 btnSpan.textContent = t(btnKey);
             }
-            const input = document.getElementById('cockpitPromptInput');
+            const input = $('cockpitPromptInput');
             if (input) {
                 const phKey = refining
                     ? 'Например: добавь отбор по организации и группировку по складу'
@@ -2536,16 +2734,16 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
         function resetCockpitRefine() {
             cockpitRefineState = null;
             syncCockpitRefineUI();
-            const input = document.getElementById('cockpitPromptInput');
+            const input = $('cockpitPromptInput');
             try { input?.focus({ preventScroll: true }); } catch (_) {}
         }
 
         function updateEditorContextUI(ctx) {
             currentEditorContext = ctx || {};
-            const dot = document.getElementById('pilotContextDot');
-            const fileEl = document.getElementById('pilotContextFile');
-            const selEl = document.getElementById('pilotContextSel');
-            const banner = document.getElementById('editorContextBanner');
+            const dot = $('pilotContextDot');
+            const fileEl = $('pilotContextFile');
+            const selEl = $('pilotContextSel');
+            const banner = $('editorContextBanner');
             const hasBslContext = Boolean(ctx && ctx.fileName && ctx.isBsl);
             if (!fileEl || !selEl || !banner) return;
 
@@ -2584,9 +2782,9 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
         }
 
         function updateContextActions(hasBslContext) {
-            document.querySelectorAll('button[data-action="insertCodeFrom"]').forEach(btn => {
+            qa('button[data-action="insertCodeFrom"]').forEach(btn => {
                 const targetId = btn.dataset.target || '';
-                const box = targetId && document.getElementById(targetId);
+                const box = targetId && $(targetId);
                 btn.disabled = !box?.dataset.targetName;
                 if (box?.dataset.targetName) {
                     setLocalizedText(btn, 'Применить в {name}', { name: box.dataset.targetName });
@@ -2594,19 +2792,19 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                     setLocalizedText(btn, btn.dataset.defaultLabel);
                 }
             });
-            document.querySelectorAll('button[data-action="insertBspSnippet"]').forEach(btn => { btn.disabled = !hasBslContext; });
+            qa('button[data-action="insertBspSnippet"]').forEach(btn => { btn.disabled = !hasBslContext; });
             const isStreaming = Boolean(currentCockpitPreview.streaming);
             const apply = document.querySelector('button[data-action="insertCockpitCode"]');
             if (apply) apply.disabled = isStreaming || !currentCockpitPreview.targetName || currentCockpitPreview.sourceCurrent === false;
-            const reviewAction = document.getElementById('reviewPreview');
+            const reviewAction = $('reviewPreview');
             if (reviewAction) { reviewAction.hidden = isStreaming || currentCockpitPreview.reviewAvailable !== true; reviewAction.disabled = isStreaming || currentCockpitPreview.sourceCurrent === false; }
-            const validationAction = document.getElementById('queryValidation');
+            const validationAction = $('queryValidation');
             if (validationAction) {
-                document.getElementById('queryValidationSlot').hidden = isStreaming || currentCockpitPreview.comparisonAvailable !== true;
+                $('queryValidationSlot').hidden = isStreaming || currentCockpitPreview.comparisonAvailable !== true;
                 validationAction.disabled = isStreaming || currentCockpitPreview.sourceCurrent === false;
             }
-            const studio = document.getElementById('cockpitOutputStudio');
-            const badge = document.getElementById('cockpitBadge');
+            const studio = $('cockpitOutputStudio');
+            const badge = $('cockpitBadge');
             const isStale = !isStreaming && Boolean(currentCockpitCode) && currentCockpitPreview.sourceCurrent === false;
             if (studio) {
                 studio.classList.toggle('is-streaming', isStreaming);
@@ -2618,7 +2816,7 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                 if (isStreaming) setLocalizedText(badge, 'Генерация…');
                 else if (isStale) setLocalizedText(badge, 'Черновик (устарел)');
             }
-            const target = document.getElementById('cockpitTarget');
+            const target = $('cockpitTarget');
             if (target) {
                 if (!isStreaming && currentCockpitPreview.sourceCurrent === false) {
                     setLocalizedText(target, 'Исходный контекст изменился. Черновик можно открыть или скопировать; для вставки повторите генерацию.');
@@ -2631,12 +2829,12 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
         }
 
         function refreshEditorContext() {
-            vscode.postMessage({ type: 'getEditorContext' });
+            pm({ type: 'getEditorContext' });
             showToast('✓ Контекст редактора обновлен');
         }
 
         function fillCockpitPrompt(promptKey) {
-            const input = document.getElementById('cockpitPromptInput');
+            const input = $('cockpitPromptInput');
             if (!input || !promptKey) return;
             input.value = t(promptKey);
             autoResizeComposer();
@@ -2646,10 +2844,10 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
         function showInCockpitStudio(code, badgeText, metaText, preview = {}) {
             currentCockpitPreview = preview;
             currentCockpitCode = code || '';
-            const studio = document.getElementById('cockpitOutputStudio');
-            const badge = document.getElementById('cockpitBadge');
-            const meta = document.getElementById('cockpitMeta');
-            const pre = document.getElementById('cockpitCodePre');
+            const studio = $('cockpitOutputStudio');
+            const badge = $('cockpitBadge');
+            const meta = $('cockpitMeta');
+            const pre = $('cockpitCodePre');
             if (!studio) return;
 
             const isStale = preview.sourceCurrent === false;
@@ -2693,7 +2891,7 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
         }
 
         function resetCockpitPromptStatus(onlyError) {
-            const status = document.getElementById('cockpitPromptStatus');
+            const status = $('cockpitPromptStatus');
             if (status && (!onlyError || status.dataset.state === 'error')) {
                 status.textContent = '';
                 status.dataset.state = '';
@@ -2703,10 +2901,10 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
         }
 
         function showCockpitStream(text) {
-            const studio = document.getElementById('cockpitOutputStudio');
-            const badge = document.getElementById('cockpitBadge');
-            const meta = document.getElementById('cockpitMeta');
-            const pre = document.getElementById('cockpitCodePre');
+            const studio = $('cockpitOutputStudio');
+            const badge = $('cockpitBadge');
+            const meta = $('cockpitMeta');
+            const pre = $('cockpitCodePre');
             if (!studio) return;
             resetCockpitPromptStatus(true);
 
@@ -2737,9 +2935,9 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
             setElementVisible(studio, true, 'block');
             const apply = document.querySelector('button[data-action="insertCockpitCode"]');
             if (apply) apply.disabled = true;
-            const reviewAction = document.getElementById('reviewPreview');
+            const reviewAction = $('reviewPreview');
             if (reviewAction) reviewAction.hidden = true;
-            const valSlot = document.getElementById('queryValidationSlot');
+            const valSlot = $('queryValidationSlot');
             if (valSlot) valSlot.hidden = true;
         }
 
@@ -2750,24 +2948,24 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                 showToast('Откройте BSL-модуль перед вставкой кода');
                 return;
             }
-            vscode.postMessage({ type: 'insertCode', previewId: currentCockpitPreview.previewId });
+            pm({ type: 'insertCode', previewId: currentCockpitPreview.previewId });
         }
 
         function copyCockpitCode() {
             if (!currentCockpitCode) return;
-            vscode.postMessage({ type: 'copyToClipboard', text: currentCockpitCode });
+            pm({ type: 'copyToClipboard', text: currentCockpitCode });
             if (navigator.clipboard) { navigator.clipboard.writeText(currentCockpitCode); }
             showToast('✓ Код скопирован в буфер обмена!');
         }
 
         function reviewCockpitCode() {
             if (currentCockpitPreview.reviewAvailable !== true || currentCockpitPreview.sourceCurrent === false) return;
-            vscode.postMessage({ type: 'reviewPreview', previewId: currentCockpitPreview.previewId });
+            pm({ type: 'reviewPreview', previewId: currentCockpitPreview.previewId });
         }
 
         function openQueryValidation() {
             if (currentCockpitPreview.comparisonAvailable !== true || currentCockpitPreview.sourceCurrent === false) return;
-            vscode.postMessage({ type: 'openValidationMenu', previewId: currentCockpitPreview.previewId });
+            pm({ type: 'openValidationMenu', previewId: currentCockpitPreview.previewId });
         }
 
         function clearCockpitOutput(preserveStatus) {
@@ -2775,8 +2973,8 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
             currentCockpitPreview = {};
             cockpitRefineState = null;
             previousCockpitState = null;
-            const studio = document.getElementById('cockpitOutputStudio');
-            const badge = document.getElementById('cockpitBadge');
+            const studio = $('cockpitOutputStudio');
+            const badge = $('cockpitBadge');
             if (studio) { studio.classList.remove('is-stale'); studio.classList.remove('is-streaming'); }
             if (badge) { badge.classList.remove('is-stale'); badge.classList.remove('is-streaming'); }
             setElementVisible('cockpitOutputStudio', false);
@@ -2786,18 +2984,25 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
         }
 
         function syncModelSelection(val) {
-            const mainSel = document.getElementById('modelSelector');
+            if (activeIsCustomEndpoint) {
+                const rEl = $('customReasoningInput');
+                if (rEl) rEl.value = val;
+                pm({ type: 'changeModel', model: val, purpose: 'reasoningModel' });
+                showToast(t('✓ Выбрана модель: {model}', { model: val }));
+                return;
+            }
+            const mainSel = $('modelSelector');
             if (mainSel && mainSel.value !== val) {
                 mainSel.value = val;
                 changeModel();
             } else {
-                vscode.postMessage({ type: 'changeModel', model: val, purpose:'reasoningModel' });
+                pm({ type: 'changeModel', model: val, purpose:'reasoningModel' });
                 showToast(t('✓ Выбрана модель: {model}', { model: val }));
             }
         }
 
         function autoResizeComposer() {
-            const input = document.getElementById('cockpitPromptInput');
+            const input = $('cockpitPromptInput');
             if (!input) return;
             input.style.height = 'auto';
             const nextHeight = Math.min(220, Math.max(80, input.scrollHeight));
@@ -2805,18 +3010,18 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
         }
 
         function setQueryBusy(busy) {
-            const sendBtn = document.getElementById('btnSendCockpitPrompt');
+            const sendBtn = $('btnSendCockpitPrompt');
             if (sendBtn) sendBtn.disabled = busy;
             setElementVisible('btnSendCockpitPrompt', !busy, 'inline-flex');
-            document.querySelectorAll('.ai-task-action').forEach(btn => { btn.disabled = busy; });
+            qa('.ai-task-action').forEach(btn => { btn.disabled = busy; });
             setElementVisible('cancelAiTask', busy, 'inline-flex');
-            document.getElementById('cockpitPromptInput').setAttribute('aria-busy', String(busy));
+            $('cockpitPromptInput').setAttribute('aria-busy', String(busy));
         }
 
         function runCockpitPrompt() {
-            const input = document.getElementById('cockpitPromptInput');
-            const send = document.getElementById('btnSendCockpitPrompt');
-            const status = document.getElementById('cockpitPromptStatus');
+            const input = $('cockpitPromptInput');
+            const send = $('btnSendCockpitPrompt');
+            const status = $('cockpitPromptStatus');
             if (send && send.disabled) return;
             if (!input || !input.value.trim()) {
                 showToast('Введите описание задачи');
@@ -2834,14 +3039,14 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                     metaText: 'Проверьте по конфигурации',
                     preview: currentCockpitPreview
                 };
-                vscode.postMessage({ type: 'generateQuery', intent: promptText, refinePreviewId: cockpitRefineState.previewId, taskKind: activeKind });
+                pm({ type: 'generateQuery', intent: promptText, refinePreviewId: cockpitRefineState.previewId, taskKind: activeKind });
                 if (status) {
                     setLocalizedText(status, 'Дорабатываем черновик…');
                     status.dataset.state = 'loading';
                 }
             } else {
                 previousCockpitState = null;
-                vscode.postMessage({ type: 'generateQuery', intent: promptText, taskKind });
+                pm({ type: 'generateQuery', intent: promptText, taskKind });
                 if (status) {
                     setLocalizedText(status, taskKind === 'code' ? 'Генерируем BSL-код по стандартам 1С…' : 'Формируем пакет запроса по стандартам ИТС…');
                     status.dataset.state = 'loading';
@@ -2859,7 +3064,7 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                 case 'selectSubTool':
                     selectSubTool(target.dataset.tool, target.dataset.returnTo ? { returnTo: target.dataset.returnTo } : undefined);
                     break;
-                case 'cancelTask': vscode.postMessage({ type: 'cancelTask' }); break;
+                case 'cancelTask': pm({ type: 'cancelTask' }); break;
                 case 'resetCockpitRefine': resetCockpitRefine(); break;
                 case 'navigateBackFromTool': navigateBackFromTool(); break;
                 case 'refreshEditorContext': refreshEditorContext(); break;
@@ -2868,7 +3073,7 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                 case 'insertCockpitCode': insertCockpitCode(); break;
                 case 'copyCockpitCode': copyCockpitCode(); break;
                 case 'clearCockpitOutput': clearCockpitOutput(); break;
-                case 'openCockpitResult': vscode.postMessage({ type: 'openResult', previewId: currentCockpitPreview.previewId }); break;
+                case 'openCockpitResult': pm({ type: 'openResult', previewId: currentCockpitPreview.previewId }); break;
                 case 'reviewCockpitCode': reviewCockpitCode(); break;
                 case 'openQueryValidation': openQueryValidation(); break;
                 case 'clearToolSearch': clearToolSearch(); break;
@@ -2880,41 +3085,43 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                 case 'insertBspSnippet': insertBspSnippet(target.dataset.code || ''); break;
                 case 'copySnippet': copySnippet(target.dataset.code || ''); break;
                 case 'generateExt': generateExt(); break;
-                case 'checkCfeUpgrade': vscode.postMessage({ type: 'checkCfeUpgrade' }); break;
+                case 'checkCfeUpgrade': pm({ type: 'checkCfeUpgrade' }); break;
                 case 'generateFormBtn': generateFormBtn(); break;
                 case 'auditActiveFile': auditActiveFile(); break;
-                case 'reviewGitDiff': vscode.postMessage({ type: 'reviewGitDiff', useAi: false }); break;
-                case 'reviewGitDiffAi': vscode.postMessage({ type: 'reviewGitDiff', useAi: true }); break;
+                case 'reviewGitDiff': pm({ type: 'reviewGitDiff', useAi: false }); break;
+                case 'reviewGitDiffAi': pm({ type: 'reviewGitDiff', useAi: true }); break;
                 case 'reviewExplainFix': {
-                    const fixId = document.getElementById('explainOutput')?.dataset.fixPreviewId;
-                    if (fixId) vscode.postMessage({ type: 'reviewPreview', previewId: fixId });
+                    const fixId = $('explainOutput')?.dataset.fixPreviewId;
+                    if (fixId) pm({ type: 'reviewPreview', previewId: fixId });
                     break;
                 }
                 case 'applyExplainFix': {
-                    const fixId = document.getElementById('explainOutput')?.dataset.fixPreviewId;
-                    if (fixId) vscode.postMessage({ type: 'insertCode', previewId: fixId });
+                    const fixId = $('explainOutput')?.dataset.fixPreviewId;
+                    if (fixId) pm({ type: 'insertCode', previewId: fixId });
                     break;
                 }
                 case 'explainSnippet': explainSnippet(target.dataset.selection === 'true'); break;
                 case 'auditSnippet': auditSnippet(); break;
-                case 'openAuditSettings': vscode.postMessage({ type: 'openAuditSettings' }); break;
+                case 'openAuditSettings': pm({ type: 'openAuditSettings' }); break;
                 case 'generateBdd': generateBdd(target.dataset.openEditor === 'true'); break;
                 case 'analyzeTechLog': analyzeTechLog(); break;
-                case 'analyzeTechLogFile': vscode.postMessage({ type: 'analyzeTechLogFile' }); break;
-                case 'generateLogCfg': vscode.postMessage({ type: 'generateLogCfg' }); break;
+                case 'analyzeTechLogFile': pm({ type: 'analyzeTechLogFile' }); break;
+                case 'generateLogCfg': pm({ type: 'generateLogCfg' }); break;
                 case 'scanMetadata': scanMetadata(); break;
                 case 'openWorkspaceFile': openWorkspaceFile(target.dataset.file || ''); break;
                 case 'checkSidecar': checkSidecar(); break;
                 case 'toggleSettingsKeyVisibility': toggleSettingsKeyVisibility(); break;
                 case 'saveKey': saveKey(); break;
+                case 'saveProviderConfig': saveProviderConfig(); break;
+                case 'saveProviderModels': saveProviderModels(); break;
                 case 'openBilling': openBilling(); break;
                 case 'openAuthSplash': openAuthSplash(); break;
                 case 'requestDeleteKey': requestDeleteKey(); break;
-                case 'openExtensionSettings': vscode.postMessage({ type: 'openExtensionSettings' }); break;
-                case 'openGatewaySettings': vscode.postMessage({ type: 'openGatewaySettings' }); break;
-                case 'openCustomModelSettings': vscode.postMessage({ type: 'openCustomModelSettings' }); break;
-                case 'manageRunnerProfile': vscode.postMessage({ type: 'manageRunnerProfile' }); break;
-                case 'openProductLink': vscode.postMessage({ type: 'openProductLink', link: target.dataset.link }); break;
+                case 'openExtensionSettings': pm({ type: 'openExtensionSettings' }); break;
+                case 'openGatewaySettings': pm({ type: 'openGatewaySettings' }); break;
+                case 'openCustomModelSettings': pm({ type: 'openCustomModelSettings' }); break;
+                case 'manageRunnerProfile': pm({ type: 'manageRunnerProfile' }); break;
+                case 'openProductLink': pm({ type: 'openProductLink', link: target.dataset.link }); break;
                 case 'openResultFrom': openResultFrom(target.dataset.target); break;
                 case 'insertCodeFrom': insertCodeFrom(target.dataset.target); break;
                 case 'copyCodeFrom': copyCodeFrom(target.dataset.target); break;
@@ -2931,8 +3138,9 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                 case 'changeExtDirective': changeExtDirective(); break;
                 case 'syncModelSelection': syncModelSelection(target.value); break;
                 case 'changeModel': changeModel(); break;
+                case 'changeProviderPreset': changeProviderPreset(); break;
                 case 'changeAutocompleteModel':
-                    vscode.postMessage({ type: 'changeModel', purpose: 'autocompleteModel', model: target.value });
+                    pm({ type: 'changeModel', purpose: 'autocompleteModel', model: target.value });
                     break;
             }
         });
@@ -2947,35 +3155,41 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
         });
 
         document.addEventListener('keydown', event => {
-            if ((event.ctrlKey || event.metaKey) && event.key === 'Enter' && document.activeElement === document.getElementById('cockpitPromptInput')) {
+            if ((event.ctrlKey || event.metaKey) && event.key === 'Enter' && document.activeElement === $('cockpitPromptInput')) {
                 event.preventDefault();
                 runCockpitPrompt();
-            } else if ((event.ctrlKey || event.metaKey) && event.key === 'Enter' && document.activeElement === document.getElementById('refactorInput')) {
+            } else if ((event.ctrlKey || event.metaKey) && event.key === 'Enter' && document.activeElement === $('refactorInput')) {
                 event.preventDefault();
                 refactorQuery();
-            } else if (event.key === 'Enter' && document.activeElement === document.getElementById('apiKeyInput')) {
+            } else if (event.key === 'Enter' && document.activeElement === $('apiKeyInput')) {
                 event.preventDefault();
                 saveKey();
+            } else if (event.key === 'Enter' && document.activeElement === $('providerBaseUrlInput')) {
+                event.preventDefault();
+                saveProviderConfig();
+            } else if (event.key === 'Enter' && (document.activeElement === $('customReasoningInput') || document.activeElement === $('customAutocompleteInput'))) {
+                event.preventDefault();
+                saveProviderModels();
             }
         });
 
         function clearResult(boxId, actionsId) {
-            const box = document.getElementById(boxId);
+            const box = $(boxId);
             setElementVisible(box, false);
             box.textContent = ''; box.dataset.previewId = ''; box.dataset.targetName = '';
             if (actionsId) setElementVisible(actionsId, false);
         }
-        function reviewCodeFrom(id) { const box = document.getElementById(id); if (box?.dataset.previewId) vscode.postMessage({type:'reviewPreview', previewId:box.dataset.previewId}); }
-        function openResultFrom(id) { vscode.postMessage({type:'openResult',previewId:document.getElementById(id).dataset.previewId}); }
+        function reviewCodeFrom(id) { const box = $(id); if (box?.dataset.previewId) pm({type:'reviewPreview', previewId:box.dataset.previewId}); }
+        function openResultFrom(id) { pm({type:'openResult',previewId:$(id).dataset.previewId}); }
         function explainSnippet(selectionOnly = false) {
-            const code = selectionOnly ? currentEditorContext.selectedText || '' : document.getElementById('auditSnippetInput').value || currentEditorContext.selectedText || '';
+            const code = selectionOnly ? currentEditorContext.selectedText || '' : $('auditSnippetInput').value || currentEditorContext.selectedText || '';
             setElementVisible('explainResultSection', true, 'block');
             setElementVisible('openExplanation', false);
-            const explainBox = document.getElementById('explainOutput');
+            const explainBox = $('explainOutput');
             explainBox.dataset.previewId = '';
             setLocalizedText(explainBox, 'Анализируем фрагмент…');
             setElementVisible(explainBox, true, 'block');
-            vscode.postMessage({type:'explainSelection',code});
+            pm({type:'explainSelection',code});
         }
 
         // Host Message Listener
@@ -2984,19 +3198,19 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
             const results = {refactorResult:['refactorOutput','refactorActions'],batchResult:['batchOutput','batchActions'],extensionResult:['extOutput','extActions'],formBtnResult:['btnFormOutput','btnFormActions'],bddResult:['bddOutput','bddActions']};
             const result = results[message.type];
             if (result) {
-                const box = document.getElementById(result[0]);
+                const box = $(result[0]);
                 box.dataset.previewId = message.previewId || '';
                 box.dataset.targetName = message.targetName || '';
                 if (message.error) { clearResult(result[0],result[1]); box.textContent = message.error; setElementVisible(box, true, 'block'); clearCockpitOutput(); }
             }
             if (message.type === 'modelsChanged') {
-                document.getElementById('modelSelector').value = message.reasoningModel;
-                document.getElementById('cockpitModelSelect').value = message.reasoningModel;
-                document.getElementById('autocompleteModelSelector').value = message.autocompleteModel;
+                $('modelSelector').value = message.reasoningModel;
+                $('cockpitModelSelect').value = message.reasoningModel;
+                $('autocompleteModelSelector').value = message.autocompleteModel;
             } else if (message.type === 'taskState') {
                 setQueryBusy(message.busy);
             } else if (message.type === 'taskProgress') {
-                const status = document.getElementById('cockpitPromptStatus');
+                const status = $('cockpitPromptStatus');
                 if (status) {
                     setLocalizedText(status, message.message || '');
                     status.dataset.state = 'busy';
@@ -3004,10 +3218,10 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
             } else if (message.type === 'navigateTool') {
                 selectSubTool(message.tool);
                 if (message.selectedText) {
-                    if (message.tool === 'queries-refactor') document.getElementById('refactorInput').value = message.selectedText;
+                    if (message.tool === 'queries-refactor') $('refactorInput').value = message.selectedText;
                     if (message.tool === 'audit') {
-                        document.getElementById('auditSnippetInput').value = message.selectedText;
-                        if (!message.explain) document.getElementById('auditSnippetDetails').open = true;
+                        $('auditSnippetInput').value = message.selectedText;
+                        if (!message.explain) $('auditSnippetDetails').open = true;
                     }
                     if (message.tool === 'extensions') {
                         const headerMatch = message.selectedText.match(/(?:^|\\n)\\s*(?:(?:Асинх|Async)\\s+)?(Процедура|Функция|Procedure|Function)\\s+([А-Яа-яЁёA-Za-z0-9_]+)\\s*\\(/i);
@@ -3030,12 +3244,12 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                                     }
                                 }
                             }
-                            document.getElementById('extMethod').value = headerMatch[2];
-                            document.getElementById('extParams').value = paramsRaw;
+                            $('extMethod').value = headerMatch[2];
+                            $('extParams').value = paramsRaw;
                             const kLow = headerMatch[1].toLowerCase();
-                            document.getElementById('extKind').value = (kLow === 'функция' || kLow === 'function') ? 'function' : 'procedure';
+                            $('extKind').value = (kLow === 'функция' || kLow === 'function') ? 'function' : 'procedure';
                         }
-                        const origBox = document.getElementById('extOriginalCode');
+                        const origBox = $('extOriginalCode');
                         if (origBox && /(?:КонецПроцедуры|КонецФункции|EndProcedure|EndFunction)/i.test(message.selectedText)) {
                             origBox.value = message.selectedText;
                         }
@@ -3043,7 +3257,7 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                 }
                 if (message.explain) explainSnippet();
             } else if (message.type === 'explainResult') {
-                const box = document.getElementById('explainOutput');
+                const box = $('explainOutput');
                 setElementVisible(box, true, 'block');
                 if (!message.error && typeof message.reportHtml === 'string') box.innerHTML = message.reportHtml;
                 else box.textContent = message.error || [message.message, message.report].filter(Boolean).join(NL + NL);
@@ -3066,21 +3280,21 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                 }
                 if (currentCockpitPreview && currentCockpitPreview.previewId === message.previewId) {
                     currentCockpitPreview = { ...currentCockpitPreview, sourceCurrent: false };
-                    const studio = document.getElementById('cockpitOutputStudio');
-                    const badge = document.getElementById('cockpitBadge');
+                    const studio = $('cockpitOutputStudio');
+                    const badge = $('cockpitBadge');
                     if (studio) studio.classList.add('is-stale');
                     if (badge) {
                         badge.classList.add('is-stale');
                         setLocalizedText(badge, 'Черновик (устарел)');
                     }
                 }
-                const explainBox = document.getElementById('explainOutput');
+                const explainBox = $('explainOutput');
                 if (explainBox && explainBox.dataset.fixPreviewId === message.previewId) {
                     explainBox.dataset.fixPreviewId = '';
                     setElementVisible('reviewExplainFix', false);
                     setElementVisible('applyExplainFix', false);
                 }
-                document.querySelectorAll('#refactorOutput, #batchOutput, #extOutput').forEach(box => {
+                qa('#refactorOutput, #batchOutput, #extOutput').forEach(box => {
                     if (box.dataset.previewId === message.previewId) {
                         box.dataset.previewId = '';
                         box.dataset.targetName = '';
@@ -3095,8 +3309,8 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                     && currentCockpitPreview.targetVersion !== message.version
                     && (!message.fileName || !currentCockpitPreview.targetName || currentCockpitPreview.targetName === message.fileName)) {
                     currentCockpitPreview = { ...currentCockpitPreview, sourceCurrent: false };
-                    const studio = document.getElementById('cockpitOutputStudio');
-                    const badge = document.getElementById('cockpitBadge');
+                    const studio = $('cockpitOutputStudio');
+                    const badge = $('cockpitBadge');
                     if (studio) studio.classList.add('is-stale');
                     if (badge) {
                         badge.classList.add('is-stale');
@@ -3105,7 +3319,7 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                 }
             } else if (message.type === 'toast' && message.message) {
                 showToast(message.message);
-                const splashBtn = document.getElementById('authSplashSaveBtn');
+                const splashBtn = $('authSplashSaveBtn');
                 if (splashBtn) splashBtn.disabled = false;
             } else if (message.type === 'taskStream') {
                 if (message.target === 'query') {
@@ -3115,14 +3329,14 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                     setElementVisible('openExplanation', false);
                     setElementVisible('reviewExplainFix', false);
                     setElementVisible('applyExplainFix', false);
-                    const box = document.getElementById('explainOutput');
+                    const box = $('explainOutput');
                     if (box) {
                         box.dataset.fixPreviewId = '';
                         box.textContent = message.text || '';
                         setElementVisible(box, true, 'block');
                     }
                 } else if (message.target === 'bdd') {
-                    const box = document.getElementById('bddOutput');
+                    const box = $('bddOutput');
                     if (box) {
                         setElementVisible(box, true, 'block');
                         box.textContent = message.text || '';
@@ -3130,11 +3344,11 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                 }
             } else if (message.type === 'queryResult') {
                 setQueryBusy(false);
-                const studio = document.getElementById('cockpitOutputStudio');
-                const badge = document.getElementById('cockpitBadge');
+                const studio = $('cockpitOutputStudio');
+                const badge = $('cockpitBadge');
                 if (studio) studio.classList.remove('is-streaming');
                 if (badge) badge.classList.remove('is-streaming');
-                const cockpitStatus = document.getElementById('cockpitPromptStatus');
+                const cockpitStatus = $('cockpitPromptStatus');
                 if (cockpitStatus) {
                     setLocalizedText(cockpitStatus, message.error || message.message || 'Готово. Проверьте результат перед вставкой.');
                     cockpitStatus.dataset.state = message.error || message.sourceCurrent === false ? 'error' : 'success';
@@ -3163,8 +3377,8 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                     clearCockpitOutput(true);
                 }
             } else if (message.type === 'refactorResult') {
-                document.getElementById('refactorStatus').innerText = '';
-                const box = document.getElementById('refactorOutput');
+                $('refactorStatus').innerText = '';
+                const box = $('refactorOutput');
                 setElementVisible(box, true, 'block');
                 if (message.error) {
                     box.innerText = message.error;
@@ -3178,7 +3392,7 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                     else clearCockpitOutput();
                 }
             } else if (message.type === 'batchResult') {
-                const box = document.getElementById('batchOutput');
+                const box = $('batchOutput');
                 if (box) {
                     setElementVisible(box, true, 'block');
                     box.innerText = message.error || message.code || '';
@@ -3188,7 +3402,7 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                     showInCockpitStudio(message.code, 'Шаблон контроля дефицита', 'Проверьте схему и параметры', message);
                 }
             } else if (message.type === 'extensionResult') {
-                const box = document.getElementById('extOutput');
+                const box = $('extOutput');
                 const isApplyableCode = Boolean(message.code && !message.reportOnly);
                 setElementVisible(box, true, 'block');
                 box.innerText = message.error || message.code || '';
@@ -3197,14 +3411,14 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                     showInCockpitStudio(message.code, 'BSL-шаблон перехвата', '', message);
                 }
             } else if (message.type === 'formBtnResult') {
-                const box = document.getElementById('btnFormOutput');
+                const box = $('btnFormOutput');
                 if (box) {
                     setElementVisible(box, true, 'block');
                     box.innerText = message.error || message.code || '';
                     setElementVisible('btnFormActions', Boolean(message.code), 'flex');
                 }
             } else if (message.type === 'auditResult') {
-                const container = document.getElementById('auditOutputContainer');
+                const container = $('auditOutputContainer');
                 container.innerHTML = '';
 
                 if (message.issues && message.issues.length) {
@@ -3238,18 +3452,18 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                     container.appendChild(okBox);
                 }
             } else if (message.type === 'bddResult') {
-                document.getElementById('bddStatus').textContent = message.error || message.message || '';
-                const box = document.getElementById('bddOutput');
+                $('bddStatus').textContent = message.error || message.message || '';
+                const box = $('bddOutput');
                 setElementVisible(box, true, 'block');
                 box.innerText = message.error || message.feature || '';
                 setElementVisible('bddActions', Boolean(message.feature), 'flex');
             } else if (message.type === 'techLogResult') {
-                document.getElementById('techlogStatus').innerText = '';
-                const box = document.getElementById('techlogOutput');
+                $('techlogStatus').innerText = '';
+                const box = $('techlogOutput');
                 setElementVisible(box, true, 'block');
                 box.innerText = message.report || '';
             } else if (message.type === 'metadataResult') {
-                const box = document.getElementById('metadataSummaryBox');
+                const box = $('metadataSummaryBox');
                 const available = !message.error && message.objectsCount > 0;
                 if (message.error || message.summary) {
                     box.innerText = message.error || message.summary;
@@ -3257,7 +3471,7 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                     setLocalizedText(box, 'Обнаружено объектов: {count}', { count: message.objectsCount });
                 }
                 box.classList.toggle('empty-state-box', !available);
-                const metaHeader = document.getElementById('metadataHeaderLabel');
+                const metaHeader = $('metadataHeaderLabel');
                 if (message.error) {
                     setLocalizedText(metaHeader, 'Ошибка чтения метаданных');
                 } else if (available) {
@@ -3265,10 +3479,10 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                 } else {
                     setLocalizedText(metaHeader, 'Метаданные не найдены');
                 }
-                document.getElementById('metadataStatusDot').className = 'status-dot ' + (available ? 'online' : 'idle');
+                $('metadataStatusDot').className = 'status-dot ' + (available ? 'online' : 'idle');
                 if (Array.isArray(message.projectBspMethods)) updateProjectBspMethods(message.projectBspMethods);
             } else if (message.type === 'sidecarStatus') {
-                const ind = document.getElementById('sidecarStatusIndicator');
+                const ind = $('sidecarStatusIndicator');
                 if (ind) {
                     ind.innerHTML = '';
                     const badge = document.createElement('span');
@@ -3290,12 +3504,12 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
         });
         // Register listeners before the handshake: the host may answer immediately.
         updateContextActions(false);
-        const cockpitPromptEl = document.getElementById('cockpitPromptInput');
+        const cockpitPromptEl = $('cockpitPromptInput');
         if (cockpitPromptEl) {
             cockpitPromptEl.addEventListener('input', autoResizeComposer);
             autoResizeComposer();
         }
-        const deleteKeyEl = document.getElementById('btnDeleteKey');
+        const deleteKeyEl = $('btnDeleteKey');
         if (deleteKeyEl) {
             deleteKeyEl.addEventListener('blur', () => {
                 setTimeout(() => {
@@ -3303,18 +3517,24 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                 }, 150);
             });
         }
-        const autoModel = document.getElementById('autocompleteModelSelector');
-        autoModel.innerHTML = document.getElementById('modelSelector').innerHTML;
+        const autoModel = $('autocompleteModelSelector');
+        autoModel.innerHTML = $('modelSelector').innerHTML;
         autoModel.value = '${autocompleteModel}';
-        const mainModel = document.getElementById('modelSelector');
-        const cockpitModel = document.getElementById('cockpitModelSelect');
+        const mainModel = $('modelSelector');
+        const cockpitModel = $('cockpitModelSelect');
         cockpitModel.innerHTML = mainModel.innerHTML;
         cockpitModel.value = mainModel.value;
+        if (activeIsCustomEndpoint) {
+            const initPid = '${activeProvider.id}';
+            const initDef = providerDefaults[initPid] || [];
+            syncCockpitModelsUi(true, '${escapeHtml(customReasoning)}', initDef[4] || []);
+        }
+        renderLanguageMenus();
         initUiLanguage();
-        document.getElementById('cockpitModelSelect').setAttribute('aria-label', t('Модель генерации запроса'));
-        document.getElementById('modelSelector').setAttribute('aria-label', t('Рабочая модель AI'));
-        document.getElementById('apiKeyInput').setAttribute('aria-label', t('API-ключ NormaHub'));
-        vscode.postMessage({ type: 'webviewReady' });`);
+        $('cockpitModelSelect').setAttribute('aria-label', t('Модель генерации запроса'));
+        $('modelSelector').setAttribute('aria-label', t('Рабочая модель AI'));
+        $('apiKeyInput').setAttribute('aria-label', t('API-ключ NormaHub'));
+        pm({ type: 'webviewReady' });`);
 
         return `<!DOCTYPE html>
 <html lang="${this._language}">
@@ -3325,7 +3545,7 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
     <title>${translateText('NormaHub · Помощник 1С', this._language)}</title>
     <style nonce="${cspNonce}">${compactedStyles}</style>
 </head>
-<body class="theme-espresso${!apiKey ? ' auth-splash-active' : ''}">
+<body class="theme-espresso${!hasInitialAccess ? ' auth-splash-active' : ''}">
 ${bodyMarkup}
 <script nonce="${cspNonce}">
 ${mainScript}

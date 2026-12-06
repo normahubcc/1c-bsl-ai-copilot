@@ -473,5 +473,19 @@
   "Вставьте Процедуру/Функцию типового модуля или оставьте пустым, если она открыта в редакторе...": "Lipiți Procedure/Function din modulul standard sau lăsați gol dacă este deschis în editor...",
   "Проверить обновление CFE": "Verifică actualizare CFE",
   "Открыть лог / папку ТЖ": "Deschide fișier / folder Tech Log",
-  "Шаблон logcfg.xml": "Șablon logcfg.xml"
+  "Шаблон logcfg.xml": "Șablon logcfg.xml",
+  "Провайдер ИИ:": "Furnizor AI:",
+  "Свой OpenAI API": "API OpenAI propriu",
+  "URL шлюза OpenAI API:": "URL endpoint API OpenAI:",
+  "Применить": "Aplică",
+  "Вход в один клик доступен только через normahub.cc. Для других провайдеров используйте API-ключ.": "Autentificarea cu un clic este disponibilă doar prin normahub.cc. Pentru alți furnizori folosiți o cheie API.",
+  "Настройки провайдера сохранены": "Setările furnizorului au fost salvate",
+  "Модели провайдера сохранены": "Modelele furnizorului au fost salvate",
+  "Баланс провайдера исчерпан (HTTP 402)": "Soldul furnizorului este epuizat (HTTP 402)",
+  "Не удалось связаться с AI-шлюзом.": "Nu s-a putut contacta gateway-ul AI.",
+  "Введите корректный идентификатор модели.": "Introduceți un ID de model valid.",
+  "Введите API-ключ для {provider} ({placeholder})": "Introduceți cheia API pentru {provider} ({placeholder})",
+  "$(key) Настроить API-ключ ({provider})": "$(key) Configurați cheia API ({provider})",
+  "$(plug) Сменить AI-провайдера (NormaHub / OpenAI / Gemini / …)": "$(plug) Schimbați furnizorul AI (NormaHub / OpenAI / Gemini / …)",
+  "$(hubot) 1С Copilot: {provider}": "$(hubot) 1C Copilot: {provider}"
 }

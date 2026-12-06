@@ -5,7 +5,7 @@ export function safeGatewayCode(value: unknown): string | undefined {
 
 export function safeGatewayRequestId(value: unknown): string | undefined {
     const text = Array.isArray(value) ? value[0] : value;
-    return typeof text === 'string' && /^[A-Za-z0-9._-]{1,128}$/.test(text) && !/(?:nr_hub_|ovsxat_|sk-)/i.test(text) ? text : undefined;
+    return typeof text === 'string' && /^[A-Za-z0-9._-]{1,128}$/.test(text) && !/(?:nr_hub_|ovsxat_|sk-|AIza)/i.test(text) ? text : undefined;
 }
 
 export class NormaHubHttpError extends Error {

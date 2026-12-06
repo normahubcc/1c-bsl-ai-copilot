@@ -460,6 +460,11 @@ export const WEBVIEW_ACTIVE_KEYS: readonly string[] = [
     'Проверить обновление CFE',
     'Открыть лог / папку ТЖ',
     'Шаблон logcfg.xml',
+    'Провайдер ИИ:',
+    'Свой OpenAI API',
+    'URL шлюза OpenAI API:',
+    'Применить',
+    'Вход в один клик доступен только через normahub.cc. Для других провайдеров используйте API-ключ.',
 ];
 
 export interface WebviewLocaleBundle {
