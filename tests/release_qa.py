@@ -42,6 +42,7 @@ def main() -> None:
             "extension/package.nls.json",
             "extension/package.nls.ru.json",
             "extension/dist/extension.js",
+            "extension/dist/webview.css",
             "extension/dist/mcp-server.js",
             "extension/dist/toolbox-cli.js",
             "extension/dist/runner-cli.js",

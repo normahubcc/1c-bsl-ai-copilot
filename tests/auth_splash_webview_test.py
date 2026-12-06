@@ -31,8 +31,12 @@ def generate_unauthorized_html():
     const provider = new NormaHub1CSidebarProvider({}, {});
     provider._view = {
         webview: {
-            cspSource: '',
-            asWebviewUri: file => `data:image/png;base64,${fs.readFileSync(file).toString('base64')}`,
+            cspSource: 'data:',
+            asWebviewUri: file => {
+                const p = String(file);
+                const mime = p.endsWith('.css') ? 'text/css' : p.endsWith('.svg') ? 'image/svg+xml' : 'image/png';
+                return `data:${mime};base64,${fs.readFileSync(p).toString('base64')}`;
+            },
         },
     };
     process.stdout.write(provider._getHtmlForWebview('', undefined, 'gpt-6.1-sol'));

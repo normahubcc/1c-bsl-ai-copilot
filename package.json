@@ -47,8 +47,8 @@
   ],
   "main": "./dist/extension.js",
   "scripts": {
-    "vscode:prepublish": "npm run build",
-    "compile": "tsc -p ./",
+    "vscode:prepublish": "npm run compile && npm run build",
+    "compile": "tsc -p ./ && node scripts/build_webview_assets.js",
     "build": "npx esbuild ./src/extension.ts --bundle --outfile=dist/extension.js --external:vscode --format=cjs --platform=node --minify --charset=utf8 && npx esbuild ./src/mcp/server.ts --bundle --outfile=dist/mcp-server.js --format=cjs --platform=node --charset=utf8 && npm run build:core && npm run build:verification && npm run build:runner",
     "package": "python3 build_vsix.py",
     "qa:release": "npm run compile && npm run build && npm run package && python3 tests/release_qa.py",

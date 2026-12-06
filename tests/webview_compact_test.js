@@ -55,7 +55,7 @@ const { compactCss, compactHtmlMarkup, compactInlineScript } = require('../out/s
     assert.ok(result.includes('line1\n            line2'), 'Multiline template literal indentation must stay intact');
 }
 
-// 4. Generated Webview HTML stays strictly under 280 KB (well under 320 KB gate) with zero unsafe-inline
+// 4. Generated Webview HTML externalizes CSS into dist/webview.css, stays well below 250 KB, and enforces strict CSP
 {
     const api = {
         workspace: { textDocuments: [], workspaceFolders: [], getConfiguration: () => ({ get: (_k, d) => d }) },
@@ -70,14 +70,18 @@ const { compactCss, compactHtmlMarkup, compactInlineScript } = require('../out/s
     const provider = new NormaHub1CSidebarProvider({ fsPath: path.resolve(__dirname, '..') }, {});
     provider._view = {
         webview: {
-            cspSource: "'self'",
-            asWebviewUri: file => `data:image/png;base64,${fs.readFileSync(file).toString('base64')}`,
+            cspSource: "'self' https://vscode-webview.local",
+            asWebviewUri: file => `https://vscode-webview.local/${path.relative(path.resolve(__dirname, '..'), String(file)).replace(/\\/g, '/')}`,
         },
     };
     const html = provider._getHtmlForWebview('FAKE_TEST_KEY_NEVER_USE', { status: 'active' }, 'gpt-6.1-sol');
     const bytes = Buffer.byteLength(html, 'utf8');
-    assert.ok(bytes < 280 * 1024, `Expected compacted Webview HTML < 280 KB, got ${bytes} bytes`);
+    const cssBytes = fs.statSync(path.resolve(__dirname, '..', 'dist', 'webview.css')).size;
+    assert.ok(html.includes('<link rel="stylesheet" href="https://vscode-webview.local/dist/webview.css">'), 'External stylesheet link must be rendered');
+    assert.ok(!html.includes('<style nonce='), 'Inline <style> must not be emitted when asWebviewUri is available');
+    assert.ok(cssBytes > 1024 && cssBytes <= 100 * 1024, `Expected dist/webview.css <= 100 KiB, got ${cssBytes}`);
+    assert.ok(bytes < 250 * 1024, `Expected externalized Webview HTML < 250 KB, got ${bytes} bytes`);
     assert.ok(!html.includes("'unsafe-inline'"), 'Webview CSP must not contain unsafe-inline');
-    assert.match(html, /style-src 'nonce-[^']+'; script-src 'nonce-[^']+';/);
-    console.log(`Webview compaction passed: ${bytes} bytes (${(bytes / 1024).toFixed(1)} KB), strict nonce CSP.`);
+    assert.match(html, /style-src 'nonce-[^']+'[^;]*; script-src 'nonce-[^']+';/);
+    console.log(`Webview compaction passed: HTML ${bytes} bytes (${(bytes / 1024).toFixed(1)} KB), CSS ${cssBytes} bytes, strict CSP.`);
 }
