@@ -505,9 +505,11 @@ async function runTests() {
 
     // 9. MetadataScanner epoch binding, in-flight coalescing, freeze, and formatForPrompt WeakMap cache
     {
-        const root = fs.mkdtempSync(path.join(os.tmpdir(), 'bsl-meta-cache-'));
+        const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'bsl-meta-cache-')));
         const origReaddirSync = fs.readdirSync;
         const origReaddirAsync = fs.promises.readdir;
+        const normPath = p => (process.platform === 'win32' ? String(p).toLowerCase() : String(p));
+        const normRoot = normPath(root);
         try {
             fs.mkdirSync(path.join(root, 'Catalogs', 'Номенклатура'), { recursive: true });
             fs.writeFileSync(path.join(root, 'Configuration.xml'), '<MetaDataObject><Configuration><Properties><Name>УТ11</Name></Properties></Configuration></MetaDataObject>');
@@ -516,11 +518,11 @@ async function runTests() {
 
             let dirReads = 0;
             fs.readdirSync = function (target, ...rest) {
-                if (typeof target === 'string' && target.startsWith(root)) dirReads += 1;
+                if (typeof target === 'string' && normPath(target).startsWith(normRoot)) dirReads += 1;
                 return origReaddirSync.call(this, target, ...rest);
             };
             fs.promises.readdir = async function (target, ...rest) {
-                if (typeof target === 'string' && target.startsWith(root)) dirReads += 1;
+                if (typeof target === 'string' && normPath(target).startsWith(normRoot)) dirReads += 1;
                 return origReaddirAsync.call(this, target, ...rest);
             };
 

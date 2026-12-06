@@ -10,7 +10,7 @@ HTML = Path(os.getenv("AUTH_SPLASH_TEST_HTML", str(Path(tempfile.gettempdir()) /
 SCREENSHOT_DIR = Path(
     os.getenv(
         "AUTH_SPLASH_SCREENSHOT_DIR",
-        "/home/user/.gemini/antigravity/brain/56d8747b-b38f-4c88-8574-b84224ec22d1/scratch",
+        str(Path(tempfile.gettempdir()) / "copilot-auth-splash"),
     )
 )
 
