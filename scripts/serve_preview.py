@@ -52,11 +52,11 @@ class ReusableThreadingServer(socketserver.ThreadingTCPServer):
 
 if __name__ == "__main__":
     with ReusableThreadingServer(("0.0.0.0", PORT), WebviewHandler) as httpd:
-        print(f"=======================================================")
-        print(f" 1C BSL AI COPILOT — ИНТЕРАКТИВНЫЙ UI ПРЕДПРОСМОТР")
+        print("=======================================================")
+        print(" 1C BSL AI COPILOT — ИНТЕРАКТИВНЫЙ UI ПРЕДПРОСМОТР")
         print(f" URL: http://localhost:{PORT}")
-        print(f" Статус: Сервер запущен, готов к тестированию в браузере")
-        print(f"=======================================================")
+        print(" Статус: Сервер запущен, готов к тестированию в браузере")
+        print("=======================================================")
         try:
             httpd.serve_forever()
         except KeyboardInterrupt:

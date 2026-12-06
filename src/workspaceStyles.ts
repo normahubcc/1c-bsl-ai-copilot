@@ -687,6 +687,10 @@ button.pilot-starter-chip:hover {
     order: 3;
     flex-shrink: 0;
 }
+#tab-ai-overview > .cockpit-audit-row {
+    order: 3;
+    flex-shrink: 0;
+}
 #tab-ai-overview > .pilot-prompt-card {
     order: 4;
     margin-top: auto;

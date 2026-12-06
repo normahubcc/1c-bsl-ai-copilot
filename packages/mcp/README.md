@@ -1,17 +1,19 @@
 # 1C Copilot (BSL, AI & MCP): local MCP tools 0.1.0
 
-Thirteen local tools over stdio for 1C:Enterprise BSL. No NormaHub API key or cloud inference is required. Node.js 18+ is required.
+Thirteen local read-only tools over stdio for 1C:Enterprise BSL (`@normahub/1c-copilot-mcp`). No API key or cloud inference is required. Node.js 18+ is required.
 
-**Prepared package, not a publication claim.** The proposed npm scope `@normahub` and registry namespace must be confirmed by the release owner before publication. Until then install the reviewed local `.tgz` or use the server shipped in the VSIX. Registry metadata is a submission draft.
+> Pre-publication release candidate note: publish `@normahub/1c-copilot-mcp` from a reviewed tag (or install the verified tarball shipped alongside the GitHub release) once registry ownership is confirmed.
 
-## Install the reviewed tarball
+## Install from npm or local tarball
 
 ```bash
+npm install -g @normahub/1c-copilot-mcp
+# or install from the reviewed release tarball:
 npm install --ignore-scripts /absolute/path/normahub-1c-copilot-mcp-0.1.0.tgz
 node node_modules/@normahub/1c-copilot-mcp/bin/mcp-server-1c.js
 ```
 
-For an MCP client, use an absolute script path:
+MCP client configuration example:
 
 ```json
 {
@@ -26,8 +28,6 @@ For an MCP client, use an absolute script path:
 
 Tools: `1c_scan_metadata`, `1c_audit_standards`, `1c_build_batch_query`, `1c_inspect_query`, `1c_refactor_query`, `1c_inspect_skd`, `1c_generate_extension`, `1c_analyze_cfe_upgrade`, `1c_bsp_search`, `1c_generate_bdd_feature`, `1c_analyze_tech_log`, `1c_generate_logcfg`, `1c_review_git_diff`.
 
-The scanner reads an explicitly supplied local workspace path; only expose project directories you are authorized to use. No arbitrary BSL execution is implemented. Local templates and lexical findings are unverified: query inspection reports `syntaxChecked: false`; Vanessa output is a draft. Refactoring supports a limited SELECT shape and can return unchanged input with a reason. Clients must preserve that refusal.
+The scanner reads only paths inside the workspace boundary (Path-Jail + `.normahubignore`), handles Cyrillic paths and CRLF files, and executes no arbitrary BSL. Query inspection sets `syntaxChecked: false` and Vanessa features are editable drafts.
 
-No server-side tenant, sandbox, approval, full ERP validation or cloud model is provided. The local process has the filesystem permissions granted by its host. Keep credentials and customer code out of public bug reports.
-
-Source/license/support: https://github.com/normahubcc/1c-bsl-ai-copilot . MIT. Use a minimal anonymized example and include client/Node/package versions when reporting errors.
+Source/license/support: [normahubcc/1c-bsl-ai-copilot](https://github.com/normahubcc/1c-bsl-ai-copilot) · MIT License.
