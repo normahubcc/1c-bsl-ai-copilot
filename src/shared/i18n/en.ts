@@ -353,6 +353,7 @@ export const ENGLISH: Record<string, string> = {
     'Ключ не требуется (loopback)': 'No key required (loopback)',
     'Объект': 'Object',
     'История': 'History',
+    'Инженерный ИИ-ассистент BSL, конструкторы запросов и контроль стандартов ИТС': 'Engineering BSL AI assistant, query builders, and ITS standards auditing',
     ...FEEDBACK_ENGLISH,
     ...NATIVE_ENGLISH,
     ...LOG_ENGLISH,
