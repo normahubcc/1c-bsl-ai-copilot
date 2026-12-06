@@ -1,146 +1,110 @@
 # 1C Copilot (BSL, AI & MCP) — NormaHub
 
-**0.1.0 — первый релиз чистой линейки `0.x → 1.0` для VS Code и Cursor (`normahub.1c-copilot`).** Расширение помогает писать и проверять BSL: локальные инструменты (аудит ИТС, Git Diff Review по `.1c-copilot-rules.md`, анализ СКД и CFE-обновлений, потоковый ТЖ и `logcfg.xml`, шаблоны, гибридный поиск по БСП/проекту и 13 stdio MCP tools) работают без API-ключа, облачный или локальный BYOM AI готовит черновики запросов, произвольного BSL-кода, объяснений с diff-исправлениями, код-ревью и сценариев Vanessa. Разработчик просматривает результат и проверяет его в своей тестовой 1С.
+**`0.1.0` — production release for VS Code and Cursor (`normahub.1c-copilot` · MCP `@normahub/1c-copilot-mcp`).** Local 1C:Enterprise / BSL tooling (ITS & SKD audit, Git Diff review, CFE `&ИзменениеИКонтроль` & upgrade analyzer, streaming Tech Log parser, BSP 3.1 + project search, Vanessa BDD drafts and **13 read-only stdio MCP tools**) works completely offline without an API key, while AI helpers generate reviewable query & BSL drafts via **NormaHub** or any **OpenAI-compatible provider** (**OpenAI / ChatGPT**, **Google Gemini**, **DeepSeek**, **OpenRouter**, **Ollama**, **LM Studio**).
 
-[VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=normahub.1c-copilot) · [Open VSX](https://open-vsx.org/extension/normahub/1c-copilot) · [GitHub Releases](https://github.com/normahubcc/1c-bsl-ai-copilot/releases) · [Поддержка](https://github.com/normahubcc/1c-bsl-ai-copilot/issues)
+[VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=normahub.1c-copilot) · [Open VSX](https://open-vsx.org/extension/normahub/1c-copilot) · [GitHub Releases](https://github.com/normahubcc/1c-bsl-ai-copilot/releases) · [Support / Issues](https://github.com/normahubcc/1c-bsl-ai-copilot/issues) · [Русская документация](#возможности-и-настройка)
 
-Установите актуальный пакет из VS Code Marketplace, Open VSX или проверенный `.vsix` из GitHub Releases.
+## Visual Preview
 
-## Первый результат без API-ключа
+| Auth Splash (NormaHub + 3rd-party path) | AI Cockpit DX (Draft v2 + ITS Fix + `@` mentions) |
+| --- | --- |
+| ![Auth Splash — 1-click NormaHub sign-in, manual key, third-party providers](https://raw.githubusercontent.com/normahubcc/1c-bsl-ai-copilot/main/docs/media/0.1.0/01-auth-splash.png) | ![AI Cockpit — Query draft v2, local ITS post-check and 1-click fix](https://raw.githubusercontent.com/normahubcc/1c-bsl-ai-copilot/main/docs/media/0.1.0/02-cockpit-dx.png) |
+
+| 1C Tools Catalog (AI + Local) | Provider Settings (BYOM & Key Isolation) |
+| --- | --- |
+| ![1C Tools Catalog — Query generator, deficit check, CFE extensions, BSP, Tech Log](https://raw.githubusercontent.com/normahubcc/1c-bsl-ai-copilot/main/docs/media/0.1.0/03-tools-catalog.png) | ![Provider Settings — OpenAI, Gemini, DeepSeek, OpenRouter, Ollama, LM Studio](https://raw.githubusercontent.com/normahubcc/1c-bsl-ai-copilot/main/docs/media/0.1.0/04-providers-settings.png) |
+
+## English Quick Start
+
+1. Install **`normahub.1c-copilot`** from VS Code Marketplace, Open VSX, or a verified `.vsix` from GitHub Releases.
+2. Open any trusted local `.bsl`, `.1c`, or `.os` file (or XML/EDT dump with `Configuration.xml` / `metadata.json`). Local ITS diagnostics, Quick Fixes, Git Diff review (`.1c-copilot-rules.md`), SKD/CFE inspection, BSP search, streaming Tech Log parsing, and **13 stdio MCP tools** work immediately with no key.
+3. Choose any of the **14 Tier 1 UI languages** (`RU`, `KK`, `BE`, `UK`, `UZ`, `KY`, `AZ`, `HY`, `KA`, `RO`, `EN`, `DE`, `PL`, `VI`) from the panel header picker.
+4. For cloud or local AI:
+   - **NormaHub 1-click auth (exclusive to `normahub.cc`):** click **Sign in via NormaHub** on the Auth Splash (or paste `nr_hub_...` in **Settings**). Auth callbacks verify a one-time `state` with TTL and prompt before persisting.
+   - **Third-party OpenAI-compatible providers (API key / URL, no third-party OAuth):** click **Other provider: OpenAI, Gemini, DeepSeek, Ollama…** on Auth Splash or choose a preset in **Settings** (**OpenAI**, **Google Gemini**, **DeepSeek**, **OpenRouter**, **Ollama**, **LM Studio**, or custom gateway). Keys are isolated per origin in VS Code `SecretStorage`, and mismatched key prefixes (`nr_hub_*` vs `sk-*` / `AIza*` / `sk-or-v1-*`) offer 1-click provider switching.
+5. Use **`Ctrl+Alt+K`** (`Cmd+Alt+K` on macOS) to edit a BSL selection or enclosing procedure via diff preview, type **`@Type.Name`** in the AI composer for metadata autocomplete & Targeted RAG prioritization, review local ITS post-check hints right under every generated draft with 1-click **Fix ITS issues**, revisit prior generations in **Draft History** (`normahub1c.draftHistoryLimit`), or launch the **Managed Python Sidecar** without a separate Node.js install (`ELECTRON_RUN_AS_NODE=1`).
+
+Review [privacy](https://normahub.cc/privacy) and [terms](https://normahub.cc/terms). AI output is always an unverified draft: verify generated queries and BSL code in your own 1C test environment before production deployment. Linux VS Code and Cursor are the qualified test environments; Windows, macOS, binary `.epf`, live EDT bridges and paid third-party cloud keys require separate validation.
+
+---
+
+## Возможности и настройка
+
+### Первый результат без API-ключа
 
 1. Установите расширение и откройте локальный `.bsl`, `.1c` или `.os` в доверенной рабочей области.
-2. Вставьте собственный небольшой фрагмент, например:
+2. Откройте любой BSL-фрагмент и запустите **Инструменты 1С → Проверить и объяснить BSL** или используйте встроенные Quick Fix прямо в редакторе (`ITS-PERF-001`, `ITS-LOCK-001`, `ITS-UI-003`, `ITS-BSP-001`, подавление `// normahub-disable-next-line`).
+3. Для генерации с учётом реальной конфигурации откройте XML/EDT-выгрузку (`Configuration.xml` / `.mdo`) или добавьте `metadata.json` и выполните **Сканировать метаданные**.
 
-   ```bsl
-   Для Каждого Стр Из Товары Цикл
-       Результат = Запрос.Выполнить();
-   КонецЦикла;
-   ```
+Переключатель языка в заголовке открывает меню с поиском по **14 языкам Tier 1** (`RU`, `KK`, `BE`, `UK`, `UZ`, `KY`, `AZ`, `HY`, `KA`, `RO`, `EN`, `DE`, `PL`, `VI`) и сохраняет выбор. Идентификаторы BSL, метаданные и код остаются нетронутыми.
 
-3. Выделите код, откройте **Инструменты 1С → Проверить и объяснить BSL** и запустите локальную проверку. Замечание о запросе в цикле — эвристика: необходимость переноса зависит от поведения кода.
-4. Для запросов по реальной схеме добавьте XML/EDT-выгрузку или собственный `metadata.json` и выполните **Сканировать метаданные**. Без схемы расширение показывает её отсутствие.
+### Подключение AI (NormaHub, OpenAI, Gemini, Ollama, BYOM)
 
-Переключатель языка в заголовке открывает меню с поиском по **14 языкам Tier 1** (RU, KK, BE, UK, UZ, KY, AZ, HY, KA, RO, EN, DE, PL, VI) и сохраняет выбор. Код, имена метаданных и пользовательский текст сохраняются. Названия команд VS Code следуют локали IDE.
+Авторизация в один клик (**Войти через NormaHub**) реализована **исключительно для [NormaHub](https://normahub.cc)** (одноразовый `state` с TTL и подтверждение внешнего URI-возврата перед сохранением ключа). Для сторонних OpenAI-совместимых провайдеров (**OpenAI / ChatGPT**, **Google Gemini** `/v1beta/openai`, **DeepSeek**, **OpenRouter**, локальных **Ollama** / **LM Studio** и **Свой OpenAI API**) браузерная OAuth-авторизация не используется — нажмите **«Другой провайдер: OpenAI, Gemini, DeepSeek, Ollama…»** на стартовом экране или выберите пресет в **Настройках** (`normahub1c.baseUrl`).
 
-## Подключение AI (NormaHub, OpenAI, Gemini, BYOM)
+- **Изоляция ключей и защита префикса:** ключи хранятся раздельно по origin шлюза в VS Code `SecretStorage` (`normahub1c.apiKey` и `normahub1c.providerKey.<origin>`). Ключи `nr_hub_*` никогда не передаются на сторонние домены и публичный HTTP. При вставке несовместимого префикса ключа (`nr_hub_*` против `sk-*` / `AIza*` / `sk-or-v1-*`) панель предупреждает о несоответствии и предлагает подключить нужного провайдера в 1 клик.
+- **Reasoning-aware транспорт:** для `o1` / `o3` / `o4` / `gpt-5` автоматически передаётся `max_completion_tokens` (без `temperature`); для Gemini автоматически нормализуется префикс `models/`; для inline в **Ollama** и **`deepseek-v4.1-flash-1017`** передаётся `reasoning_effort: 'none'`; служебные блоки `<think>...</think>` отфильтровываются в Webview-потоке и Sidecar; проверка `/models` имеет таймаут `12 с` с подсказкой по корпоративному прокси.
+- **Корпоративный контур:** клиентский обратимый DLP-скраббер (`dlpEnabled`, `dlpRedactPii`, маскирует пароли, `nr_hub_*`, `sk-*`, `AIza*`, токены и ПДн), `.normahubignore` / `.copilotignore`, прокси `CONNECT` (`proxyUrl` / `HTTP(S)_PROXY`), собственный PEM CA (`caCertPath`), `allowInsecurePrivateHttp`, `airGappedOnly` и `allowedEndpoints`, защита от DNS-rebinding и IMDS SSRF.
 
-Авторизация в один клик (**Войти через NormaHub**) доступна **только через [NormaHub](https://normahub.cc)**; при возврате из браузера ключ автоматически привязывается к `https://api.normahub.cc/v1`. Для сторонних OpenAI-совместимых провайдеров (**OpenAI / ChatGPT**, **Google Gemini** через `/v1beta/openai`, **DeepSeek**, **OpenRouter**, локальных **Ollama** / **LM Studio** или корпоративного шлюза) браузерная OAuth-авторизация не используется — выберите пресет в **Настройках** (или задайте `normahub1c.baseUrl`) и введите API-ключ соответствующего провайдера.
+### Ежедневные DX-сценарии в Cockpit и редакторе
 
-Ключи хранятся изолированно по origin шлюза в VS Code `SecretStorage` (`normahub1c.apiKey` для NormaHub и `normahub1c.providerKey.<origin>` для сторонних эндпоинтов), поэтому ключ `nr_hub_*` никогда не передаётся во внешние провайдеры. Альтернативный источник для NormaHub и loopback-шлюзов — `NORMAHUB_API_KEY` в окружении IDE. Не помещайте ключи в настройки проекта и Git. Статус «Ключ принят» подтверждает запрос списка моделей `/models`, а не баланс или доступность конкретного inference. Для моделей OpenAI `o1` / `o3` / `o4` / `gpt-5` автоматически передаётся `max_completion_tokens` (без `temperature`), а для Gemini автоматически нормализуется префикс `models/`.
-
-AI получает задачу, фрагмент BSL, релевантные метаданные (Targeted RAG) и сигнатуры соседних открытых модулей с учётом `.normahubignore` / `.copilotignore` и клиентского DLP-скраббера (`normahub1c.dlpEnabled`, маскирует пароли, `nr_hub_*`, `sk-*`, `AIza*`, токены и опционально ПДн `dlpRedactPii`). По умолчанию используется шлюз `https://api.normahub.cc/v1`; через настройки `normahub1c.baseUrl`, `customAutocompleteModel`, `customReasoningModel` (`customModel`), `proxyUrl` / `HTTP(S)_PROXY`, `caCertPath`, `allowInsecurePrivateHttp`, `airGappedOnly`, `allowedEndpoints` и `auditLogEnabled` поддерживаются корпоративные прокси с TLS-инспекцией, внутренние шлюзы OpenAI-compatible и локальный loopback HTTP (`127.0.0.1`, `localhost`, `[::1]` для Ollama и LM Studio, с блокировкой `file://` и `169.254.169.254`). При работе через NormaHub применяются [политика данных](https://normahub.cc/privacy) и [условия сервиса](https://normahub.cc/terms). Политика предусматривает хранение зашифрованного содержимого запросов для обработки и разбора спорных ситуаций; режим нулевого хранения не заявляется. Передавайте только материалы, на которые у вас есть право и разрешение владельца проекта.
-
-Локальное расширение распространяется по MIT. Облачные запросы оплачиваются по фактическим токенам; актуальная модель и цена доступны в кабинете NormaHub. Локальные проверки, шаблоны и MCP не требуют платного inference.
-
-## Что доступно
-
-| Сценарий | Результат и его проверка |
-| --- | --- |
-| Запрос по описанию | Потоковая SSE-генерация AI-черновика BSL → итеративная доработка по предыдущему черновику (`v1 → v2…`) → preview → diff → применить один раз к захваченному исходнику. Изменение или переоткрытие исходника блокирует применение и сбросит цепочку |
-| Объяснение BSL | Потоковое AI-объяснение выделения, явно вставленного фрагмента или замечания ИТС (по Quick Fix в редакторе); бизнес-смысл проверяет разработчик |
-| BSL inline | Ghost text, отмена устаревшего запроса, ограничения контекста и консервативная нормализация. После принятия нет нового автоматического запроса до следующего ввода |
-| Аудит и инспекция запроса | Локальные лексические замечания; `syntaxChecked: false`. Дополняют BSL Language Server и проверку 1С |
-| Контроль дефицита | Локальный шаблон по явно выбранным измерениям и ресурсу; поддерживаются сопоставления полей и поля шапки. Проведение, блокировки и собственные движения добавляет разработчик |
-| Преобразование запроса | Поддерживаемый SELECT с одним виртуальным JOIN → пакет. Сложные формы отклоняются с причиной; требуется проверить семантику и индекс результата |
-| БСП и перехваты | Поиск по встроенному каталогу и шаблоны BSL-методов. Готовый `.cfe` не создаётся |
-| Vanessa | Каркас из требования и реальных шагов библиотеки либо отдельный AI-черновик. Неизвестные AI-шаги превращаются в TODO-комментарии. Выполнение `.feature` не подтверждено |
-| Технологический журнал | Локальный разбор поддерживаемых TLOCK/TTIMEOUT/TDEADLOCK/DBMSSQL; другие форматы обозначаются явно |
-| Проверка выбранного SELECT | Мастер независимых ожидаемых строк/параметров → внешний операторский runner → подписанный результат. Подпись выбранного запроса не означает проверку всего BSL или бизнес-approval |
-
-Внешний runner настраивается отдельно; операторские `dist/runner-cli.js` и `dist/verification-cli.js` включены в VSIX. Профиль собственной изолированной среды и ключ подписи в поставку не входят. [Workflow и ограничения](https://github.com/normahubcc/1c-bsl-ai-copilot/blob/main/docs/EXTENSION_WORKFLOWS.md).
-
-## Retry и сообщения об отказах
-
-Генерация запроса, объяснение и AI-BDD допускают **не более двух HTTP-попыток**. Временные 5xx и явный rate limit повторяются с задержкой и учётом `Retry-After`. Ключ, баланс, бюджет, запрет модели, некорректный или обрезанный ответ не вызывают повтор. Перед повтором заново проверяются отмена, доверие и исходный контекст.
-
-`normahub1c.retryUncertainRequests` по умолчанию включён: после таймаута или обрыва возможна одна дополнительная попытка. В панели появляется сообщение; **обе попытки могут тарифицироваться**, поскольку клиент не может установить, выполнил ли провайдер первую. Выключите настройку, чтобы не повторять такие неопределённые запросы. Inline всегда делает одну попытку. Отмена после отправки также не гарантирует отмену списания upstream.
-
-Срок одной попытки длинной задачи — 60 с, общий срок с повтором — 125 с. Inline использует `requestTimeoutMs`. Настройки не являются гарантией фактического upstream-расхода. В ошибке показываются безопасные HTTP/code, число попыток и Request ID, если шлюз его передал; ключ и сырой ответ провайдера не выводятся.
-
-## Настройки
-
-| Параметр `normahub1c.*` | По умолчанию | Назначение |
+| Функция / Команда | Горячая клавиша | Описание |
 | --- | --- | --- |
-| `baseUrl` | `https://api.normahub.cc/v1` | URL OpenAI-совместимого шлюза (HTTPS и loopback HTTP для Ollama/LM Studio) |
-| `customModel` / `customAutocompleteModel` / `customReasoningModel` | `""` | Раздельные кастомные модели для inline и генерации/ревью на BYOM-шлюзах |
-| `dlpEnabled` / `dlpRedactPii` / `ignoredPaths` | `true` / `false` / `[]` | Клиентская DLP-очистка паролей/токенов/ПДн и исключения `.normahubignore` / `.copilotignore` |
-| `proxyUrl` / `caCertPath` / `allowInsecurePrivateHttp` / `airGappedOnly` / `allowedEndpoints` / `auditLogEnabled` | `""` / `""` / `false` / `false` / `[]` / `false` | Корпоративный прокси, собственный CA, частный HTTP LAN, режим Air-Gap и аудит-метаданные |
-| `reasoningModel` | `gpt-6.1-sol` | Запросы, объяснения, AI-BDD |
-| `autocompleteModel` | `deepseek-v4.1-flash-1017` | Независимая модель inline |
-| `enableInlineCompletion` | `true` | Автодополнение; можно выключить для ручной работы |
-| `retryUncertainRequests` | `true` | Один повтор длинной задачи после потерянного ответа |
-| `debounceMs` | `250` | Задержка перед inline, мс |
-| `requestTimeoutMs` | `25000` | Предельное ожидание одной inline-попытки, мс |
-| `maxCompletionLines` / `maxCompletionChars` | `20` / `1000` | Слишком длинные подсказки отбрасываются |
-| `contextBudgetChars` | `200000` | Верхняя граница inline-контекста; больший контекст может стоить дороже |
-| `completionDebug` | `false` | Output: длительности, количества и классы ошибок без кода и ключа |
-| `auditDisabledRules` | `[]` | Отключение неприменимых локальных правил |
+| Пост-проверка ИТС черновика + **Исправить замечания ИТС** | — | Автоматически прогоняет сгенерированный черновик запроса или BSL-кода через `StandardsChecker` / `QueryBuilder` (с учётом `auditDisabledRules`) и запускает уточнение по найденным замечаниям в 1 клик |
+| `normahub1c.editSelectionWithAi` | `Ctrl+Alt+K` / `Cmd+Alt+K` | Изменяет выделенный фрагмент (или окружающую процедуру/функцию BSL при пустом выделении) через diff preview и точечную замену диапазона |
+| `@Тип.Имя` в промпте Cockpit | `@` в поле ввода | Автодополнение объектов из метаданных проекта (`#mentionMenu`) с клавиатурной навигацией (`ArrowUp`/`ArrowDown`/`Enter`) и приоритетным включением в Targeted RAG |
+| История AI-черновиков (`normahub1c.showDraftHistory`) | Кнопка в шапке / статус-меню | Хранит последние генерации на проект в `workspaceState` (лимит `normahub1c.draftHistoryLimit`: `0..100`, по умолчанию `20`) с открытием в редакторе или очисткой |
+| Генерация / Перехват CFE / БСП / ИТС / Vanessa / ТЖ | `Ctrl+Alt+Q`, `E`, `B`, `I`, `V`, `T` | Основные команды редактора (подменю **Инструменты 1С**) с захватом версии документа и защитой от устаревшего применения |
 
-Поддерживаемые модели: `deepseek-v4.1-flash-1017`, `gpt-6.1-sol`, `gpt-6-sol`. Старый alias `deepseek-v4.1-flash` разрешается в 1017. Наличие в селекторе не гарантирует доступ ключу.
+### Таблица инструментов (Локально и AI)
 
-## Метаданные и применение
+| Инструмент / Сценарий | Что делает и какие границы действуют |
+| --- | --- |
+| AI-помощник (Запрос 1С / Код BSL) | Потоковый SSE с JSON-fallback, итеративная доработка `v1 → v2…`, пост-проверка ИТС, `@`-упоминания метаданных, diff → однократная вставка |
+| Объяснить и исправить BSL | Потоковое AI-объяснение выделения или срабатывания ИТС (Quick Fix) с применяемым diff-исправлением |
+| Inline Ghost Text (`BSLInlineCompletionProvider`) | Независимая модель `autocompleteModel`, debounce, отмена устаревших запросов, консервативная BSL-нормализация |
+| Локальный аудит, СКД и Git Diff Review | `StandardsChecker` + `QueryBuilder` (`syntaxChecked: false`) + `inspectSkdSchema` + мост к BSL LS + локальный и AI анализ `git diff` с командными правилами `.1c-copilot-rules.md` |
+| Расширения CFE и БСП 3.1 | Перехваты `&Вместо`/`&Перед`/`&После`/`&ИзменениеИКонтроль`, 2/3-way анализ конфликтов обновления CFE и гибридный поиск по 40 методам БСП + `CommonModules` проекта |
+| Потоковый Технологический журнал (ТЖ) | Потоковый разбор без загрузки ГБ в RAM (`TLOCK`/`TTIMEOUT`/`TDEADLOCK`/`DBMSSQL`/`DBPOSTGRS`), граф ожиданий `WaitConnections ↔ t:connectID`, Топ-N и генератор `logcfg.xml` |
+| Vanessa BDD | Каркас сценария по требованию и шагам библиотеки или AI-черновик; неподтверждённые шаги помечаются `TODO` |
+| Signed Query Runner | Операторские `dist/runner-cli.js` и `dist/verification-cli.js` в комплекте VSIX; подпись выбранного `SELECT` не заменяет тестирование в ИБ 1С |
 
-`metadata.json` содержит `name`, необязательную `version` и массив `objects`. У объекта: `kind`, `name`, необязательные `fields` и `tabularSections`; у поля: `name`, необязательный `type`. Поддерживаются документы, справочники, регистры накопления/сведений, планы видов характеристик и перечисления. Повторное сканирование перечитывает файл; inline-кэш отслеживает JSON и сохранённые XML/EDT.
+### Таймауты, повторы и настройка моделей
 
-Preview привязан к URI, версии и времени жизни документа, включая несохранённый текст. После изменения метаданных или исходника создайте новый черновик; старый можно открыть отдельно. Перед apply состояние проверяется повторно. Локальная генерация, ответ AI, синтаксический контроль и исполненный бизнес-тест имеют разные статусы.
+- **Длинные AI-задачи** делают не более двух HTTP-попыток:
+  - Стандартные модели (`deepseek-v4.1-flash-1017`, `gpt-6.1-sol`, `gpt-6-sol` и др.): **60 с** на попытку, **125 с** общий бюджет операции.
+  - Модели с рассуждениями (`isReasoningCapableModel`: `o1`/`o3`/`o4`/`gpt-5`, `gemini-2.5-pro`/`gemini-3`, `deepseek-reasoner`/`r1`/`qwq`/`qwen3`/`-thinking`): **120 с** на попытку, **245 с** общий бюджет операции.
+- Повтор при таймауте или обрыве (`normahub1c.retryUncertainRequests`, включено по умолчанию) выполняется не более одного раза и только до начала стриминга; **обе попытки могут тарифицироваться** провайдером. Ошибки ключа, баланса (HTTP 402), запрещённой модели и отмена не повторяются. Inline всегда делает ровно 1 попытку (`requestTimeoutMs`).
 
-Команды доступны через Command Palette с префиксом **1C**, пошаговый Welcome Walkthrough и подменю **Инструменты 1С** в контекстном меню BSL. `Ctrl+Alt+Q` (`Cmd+Alt+Q` на macOS) открывает генерацию запроса, `Ctrl+Alt+E` — перехват, `Ctrl+Alt+B` — БСП. Ручной inline вызов: команда **Trigger Inline Suggestion**.
+### Настройки расширения (`normahub1c.*`)
 
-## Установка и обновление VSIX
+| Параметр | По умолчанию | Назначение |
+| --- | --- | --- |
+| `baseUrl` | `https://api.normahub.cc/v1` | URL OpenAI-совместимого шлюза (HTTPS и loopback HTTP для Ollama / LM Studio) |
+| `customModel` / `customAutocompleteModel` / `customReasoningModel` | `""` | Раздельные кастомные модели для inline и генерации/ревью на сторонних шлюзах |
+| `reasoningModel` / `autocompleteModel` | `gpt-6.1-sol` / `deepseek-v4.1-flash-1017` | Встроенные модели для задач и inline-автодополнения |
+| `draftHistoryLimit` | `20` (`0..100`) | Максимум последних AI-черновиков, хранимых на проект (`0` отключает запись) |
+| `dlpEnabled` / `dlpRedactPii` / `ignoredPaths` | `true` / `false` / `[]` | Клиентская DLP-маскировка секретов/ПДн и исключения `.normahubignore` / `.copilotignore` |
+| `proxyUrl` / `caCertPath` / `allowInsecurePrivateHttp` / `airGappedOnly` / `allowedEndpoints` / `auditLogEnabled` | `""` / `""` / `false` / `false` / `[]` / `false` | Корпоративный прокси, PEM CA, частный HTTP LAN, режим Air-Gap и аудит-метаданные без кода |
+| `enableInlineCompletion` / `debounceMs` / `requestTimeoutMs` | `true` / `250` / `25000` | Управление inline ghost-подсказками |
+| `retryUncertainRequests` | `true` | Один повтор длинной задачи при неопределённом таймауте/обрыве до старта стрима |
+| `maxCompletionLines` / `maxCompletionChars` / `contextBudgetChars` | `20` / `1000` / `200000` | Ограничения подсказок и бюджета контекста |
+| `completionDebug` / `auditDisabledRules` | `false` / `[]` | Санитизированная диагностика inline в Output и отключение правил ИТС |
 
-Скачайте нужную версию из GitHub Release, сверьте SHA-256 с `SHA256SUMS` и установите:
+### Управляемый Python Sidecar и 13 MCP-инструментов
 
-```bash
-code --install-extension /путь/1c-copilot-0.1.0.vsix
-cursor --install-extension /путь/1c-copilot-0.1.0.vsix
-```
+- **Автономный stdio MCP (`@normahub/1c-copilot-mcp`):** 13 read-only инструментов (`1c_scan_metadata`, `1c_audit_standards`, `1c_build_batch_query`, `1c_inspect_query`, `1c_refactor_query`, `1c_inspect_skd`, `1c_generate_extension`, `1c_analyze_cfe_upgrade`, `1c_bsp_search`, `1c_generate_bdd_feature`, `1c_analyze_tech_log`, `1c_generate_logcfg`, `1c_review_git_diff`) включены в VSIX (`bin/mcp-server-1c.js`) и доступны как отдельный npm-пакет (требуется Node.js 18+). Поддерживаются Path-Jail, `.normahubignore`, кириллические пути с пробелами/скобками и файлы с `CRLF`.
+- **Управляемый Sidecar (`127.0.0.1:18833`):** запускается прямо из вкладки **Sidecar** или палитры команд (`normahub1c.startSidecar`, `normahub1c.stopSidecar`, `normahub1c.copySidecarToken`). Требуется только Python 3.10+ — отдельная установка Node.js не нужна, так как `ManagedSidecarLauncher` передаёт встроенный runtime IDE через `NORMAHUB_NODE=process.execPath` и `ELECTRON_RUN_AS_NODE=1`. Токен `SIDECAR_AUTH_TOKEN` автоматически сохраняется в `SecretStorage` (`SIDECAR_REQUIRE_AUTH=1`), логи OutputChannel очищаются DLP-скраббером, при смене провайдера Sidecar перезапускается автоматически и корректно завершается при выгрузке расширения (`deactivate()`). Ручной запуск для Конфигуратора / TurboConf: `python3 -m sidecar.main daemon`.
+- [EPF](epf/README.md) и [TurboConf](turboconf/README.md) — экспериментальные исходники (готовый бинарный `.epf` в комплект не входит).
 
-При обновлении сохраните открытые документы и перезагрузите окно IDE. Проверьте номер в Extensions. Настройки и SecretStorage не требуют переноса. Для возврата установите сохранённый предыдущий VSIX через **Extensions → Install from VSIX**. Не удаляйте профиль IDE ради переустановки.
-
-## Среды и границы поддержки
-
-API manifest: VS Code `^1.85.0`; это нижняя граница API, а не испытание каждой версии. Практические проверки ведутся в выделенных Linux-профилях VS Code/Cursor; точные версии, SHA и результаты публикуются в release evidence. Windows, macOS, Remote SSH/WSL, Windsurf и VSCodium требуют собственной квалификации. Restricted Mode и virtual workspaces в manifest отключены. Нужен локальный XML/EDT-проект для контекста.
-
-AI может ошибиться в периоде, NULL, дублях, суммировании или именах объектов. Inline может запаздывать или быть отброшен. Фиксированный SLA и экономия времени не заявляются. Собственная учебная Linux 1С подтверждает только отдельные SELECT/fixtures: произвольные ERP, РЛС, конкурентное проведение, формы, полный BSL и Vanessa ей не подтверждаются. Корпоративные tenant/IAM/approval и бюджеты команд описаны в плане будущего продукта.
-
-## MCP и Sidecar
-
-Тринадцать локальных MCP tools включены в VSIX и используют то же ядро, что панель. Для клиента с поддержкой stdio:
-
-```json
-{
-  "mcpServers": {
-    "1c-copilot": {
-      "command": "node",
-      "args": ["<путь-к-установленному-расширению>/bin/mcp-server-1c.js"]
-    }
-  }
-}
-```
-
-Требуется Node.js 18+. Tools: `1c_scan_metadata`, `1c_audit_standards`, `1c_build_batch_query`, `1c_inspect_query`, `1c_refactor_query`, `1c_generate_extension`, `1c_bsp_search`, `1c_generate_bdd_feature`, `1c_analyze_tech_log`, `1c_review_git_diff`, `1c_inspect_skd`, `1c_analyze_cfe_upgrade`, `1c_generate_logcfg`. Это локальные инструменты; inference в MCP не встроен.
-
-Sidecar: Python 3.10+ и Node.js; запуск `python3 sidecar/main.py daemon`. HTTP: `127.0.0.1:18833`; `/health` проверяет демон. `SIDECAR_AUTH_TOKEN` защищает REST и обязателен при удалённом bind. Clipboard включается отдельно флагом `--with-clipboard`. `/v1/complete` читает ключ из окружения Sidecar; `SIDECAR_RETRY_UNCERTAIN=false` отключает неопределённый retry. Не включайте clipboard для чужих или секретных данных. [Документация Sidecar](https://github.com/normahubcc/1c-bsl-ai-copilot/tree/main/sidecar).
-
-[EPF](epf/README.md) и [TurboConf](turboconf/README.md) — экспериментальные исходники для ручной настройки; готовой `.epf` и подтверждённой Windows-интеграции в поставке нет.
-
-## Разработка и отчёт об ошибке
+### Сборка, проверка и упаковка из исходников
 
 ```bash
 npm ci
 npm run lint
 npm test
 npm run build
-python3 build_vsix.py
-python3 tests/release_qa.py
+npm run qa:release
 ```
 
-Упаковщик сохраняет старые VSIX и отказывает при существующем имени. Проверки реальной IDE, разрешённого платного API и изолированной 1С идут отдельно от unit/controlled tests. [Порядок выпуска](https://github.com/normahubcc/1c-bsl-ai-copilot/blob/main/MARKETPLACE_GUIDE.md).
-
-В [Issue](https://github.com/normahubcc/1c-bsl-ai-copilot/issues) приложите версию расширения/IDE/ОС, шаги, ожидаемый и фактический результат, безопасный код ошибки и Request ID. Не публикуйте ключ, код клиента, данные базы, private runner keys и сырые техжурналы. Уязвимости сообщайте через [GitHub Private Vulnerability Reporting](https://github.com/normahubcc/1c-bsl-ai-copilot/security/advisories/new), если маршрут доступен владельцу репозитория.
-
-## English quick start
-
-Install the VSIX in VS Code or Cursor, open a trusted local BSL workspace, follow the 3-step Welcome Walkthrough or right-click **1C Tools** context submenu, and pick any of the **14 Tier 1 interface languages** from the header language menu. Local audit, Git Diff review, query templates, BSP search and thirteen stdio MCP tools work without a key. For cloud or local AI, either sign in via **NormaHub** (1-click browser sign-in stays exclusive to `normahub.cc`) or choose an OpenAI-compatible provider in **Settings** (**OpenAI / ChatGPT**, **Google Gemini**, **DeepSeek**, **OpenRouter**, **Ollama**, **LM Studio**, or a custom OpenAI-compatible gateway) with its API key (stored isolated per gateway origin in VS Code `SecretStorage`, with `max_completion_tokens` handling for `o1`/`o3`/`o4`/`gpt-5` and `models/` normalization for Gemini). Review the [privacy policy](https://normahub.cc/privacy), [terms](https://normahub.cc/terms), and configure proxy/CA, `airGappedOnly`, DLP (`AIza*`/`sk-*`/`nr_hub_*` scrubbing) and `.normahubignore` settings as required. Code/context is sent to the configured gateway/provider. AI output is an unverified draft. Long tasks make at most two attempts; uncertain retries can be disabled and both attempts may be billed. Inline makes one attempt. Review the preview and test in your own isolated 1C environment before applying generated code. Linux VS Code/Cursor are the qualification environments; other OS/editors need separate evidence.
-
-License: **MIT**.
+Лицензия: **MIT**.
