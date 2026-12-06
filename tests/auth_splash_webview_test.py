@@ -169,7 +169,7 @@ def run():
         }"""), "Official Norma logo image failed to load in splash emblem"
 
         emblem_box_360 = page.locator("#authSplashEmblem").bounding_box()
-        assert abs(emblem_box_360["width"] - 72) <= 1 and abs(emblem_box_360["height"] - 72) <= 1, emblem_box_360
+        assert abs(emblem_box_360["width"] - 86) <= 1 and abs(emblem_box_360["height"] - 86) <= 1, emblem_box_360
 
         page.wait_for_timeout(120)
         assert canvas_non_empty(page, "authSplashBgCanvas") > 20, "Dot-wave background canvas did not paint in dark theme"
@@ -222,7 +222,7 @@ def run():
         page.set_viewport_size({"width": 220, "height": 700})
         page.wait_for_timeout(100)
         emblem_box_220 = page.locator("#authSplashEmblem").bounding_box()
-        assert abs(emblem_box_220["width"] - 60) <= 1 and abs(emblem_box_220["height"] - 60) <= 1, emblem_box_220
+        assert abs(emblem_box_220["width"] - 72) <= 1 and abs(emblem_box_220["height"] - 72) <= 1, emblem_box_220
         page.screenshot(path=str(SCREENSHOT_DIR / "auth-splash-dark-220.png"))
         page.set_viewport_size({"width": 360, "height": 760})
         page.wait_for_timeout(60)
