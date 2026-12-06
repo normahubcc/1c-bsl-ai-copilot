@@ -1589,6 +1589,34 @@ body.theme-warm-sand select.settings-pref-select:hover { background-color: var(-
 }
 .settings-provider-box { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 10px; }
 .settings-provider-label { margin: 0; font-size: var(--fs-xs); color: var(--text-muted); }
+.settings-key-mismatch {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: 8px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    border: 1px solid rgba(248, 113, 113, 0.36);
+    background: rgba(248, 113, 113, 0.08);
+    font-size: var(--fs-xs);
+    line-height: 1.4;
+    color: var(--danger);
+}
+.settings-key-mismatch-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.settings-key-mismatch-btn {
+    min-height: 28px;
+    padding: 4px 10px;
+    border-radius: 7px;
+    border: 1px solid var(--border);
+    background: var(--bg-soft);
+    color: var(--text-primary);
+    font-family: inherit;
+    font-size: var(--fs-xs);
+    font-weight: 600;
+    cursor: pointer;
+}
+.settings-key-mismatch-btn:hover { background: var(--bg-hover); }
+.settings-key-mismatch.is-hidden { display: none; }
 input.settings-text-input {
     flex: 1 1 120px;
     width: 100%;

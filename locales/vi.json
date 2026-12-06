@@ -487,5 +487,10 @@
   "Введите API-ключ для {provider} ({placeholder})": "Nhập API key cho {provider} ({placeholder})",
   "$(key) Настроить API-ключ ({provider})": "$(key) Cấu hình API key ({provider})",
   "$(plug) Сменить AI-провайдера (NormaHub / OpenAI / Gemini / …)": "$(plug) Đổi nhà cung cấp AI (NormaHub / OpenAI / Gemini / …)",
-  "$(hubot) 1С Copilot: {provider}": "$(hubot) 1C Copilot: {provider}"
+  "$(hubot) 1С Copilot: {provider}": "$(hubot) 1C Copilot: {provider}",
+  "Другой провайдер: OpenAI, Gemini, DeepSeek, Ollama…": "Nhà cung cấp khác: OpenAI, Gemini, DeepSeek, Ollama…",
+  "Это не ключ NormaHub (nr_hub_…). Похоже на ключ {provider} — подключите его как отдельного провайдера.": "Đây không phải khóa NormaHub (nr_hub_…). Trông giống khóa {provider} — hãy kết nối như một nhà cung cấp riêng.",
+  "Ключ NormaHub начинается с nr_hub_. Для другого провайдера выберите его в Настройках.": "Khóa NormaHub bắt đầu bằng nr_hub_. Với nhà cung cấp khác, hãy chọn trong Cài đặt.",
+  "Ключ NormaHub работает только с api.normahub.cc.": "Khóa NormaHub chỉ hoạt động với api.normahub.cc.",
+  "Подключить как {provider}": "Kết nối bằng {provider}"
 }

@@ -290,12 +290,24 @@ async function showStatusMenu(context: vscode.ExtensionContext, sidebarProvider?
             ? (isDefaultEndpoint ? 'Ключ принят; баланс не проверен' : (allowsKeyless ? `Локальный BYOM (${host})` : `Ключ принят (${host})`))
             : (cachedInfo?.error || 'Проверка подключения...');
 
-    const items = [
-        {
+    const provider = detectProviderPreset(baseUrl);
+    const firstItem = isDefaultEndpoint
+        ? {
             label: `$(credit-card) Личный кабинет и баланс (normahub.cc)`,
             detail: `Шлюз: ${statusText}. Управление токенами на normahub.cc.`,
             action: 'billing'
-        },
+        }
+        : {
+            label: translateText('$(server) Провайдер: {name} ({host})', extensionUiLanguage, {
+                name: provider.name,
+                host,
+            }),
+            detail: statusText,
+            action: 'providerSettings'
+        };
+
+    const items = [
+        firstItem,
 
         {
             label: `$(symbol-namespace) Подготовить перехват для расширения (&Вместо / &Перед / &После)`,
@@ -313,15 +325,15 @@ async function showStatusMenu(context: vscode.ExtensionContext, sidebarProvider?
             action: 'bsp'
         },
         {
-            label: `$(key) Настроить API-ключ (${detectProviderPreset(baseUrl).shortLabel})`,
+            label: `$(key) Настроить API-ключ (${provider.shortLabel})`,
             detail: apiKey ? `Активен ключ ${apiKey.slice(0, 6)}...` : 'Ключ не задан',
             action: 'setKey'
         },
-        {
+        ...(isDefaultEndpoint ? [{
             label: `$(plug) Сменить AI-провайдера (NormaHub / OpenAI / Gemini / …)`,
-            detail: `${detectProviderPreset(baseUrl).name} · ${host}`,
+            detail: `${provider.name} · ${host}`,
             action: 'providerSettings'
-        },
+        }] : []),
         {
             label: `$(symbol-structure) Обновить метаданные конфигурации`,
             detail: `Повторно сканировать Configuration.xml в проекте`,

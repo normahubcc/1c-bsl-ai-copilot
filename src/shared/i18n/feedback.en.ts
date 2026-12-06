@@ -375,6 +375,7 @@ export const FEEDBACK_ENGLISH: Record<string, string> = {
     'Код ответа шлюза: {status}': 'Gateway response: HTTP {status}',
     'Таймаут соединения со шлюзом': 'Gateway connection timed out',
     'Таймаут соединения со шлюзом. Проверьте сеть, VPN или normahub1c.proxyUrl.': 'Gateway connection timed out. Check your network, VPN, or normahub1c.proxyUrl.',
+    '$(server) Провайдер: {name} ({host})': '$(server) Provider: {name} ({host})',
     'Ответ шлюза превышает допустимый размер.': 'The gateway response exceeds the size limit.',
     'Ответ модели обрезан лимитом токенов. Сократите задачу.': 'The answer was truncated by the token limit. Shorten the task.',
     'Модель израсходовала лимит ответа преимущественно на рассуждение. Сократите контекст или задачу и повторите запрос.': 'The model spent most of its answer budget on reasoning. Shorten the context or task and retry.',
