@@ -178,7 +178,7 @@ export const authSplashStyles = `
             transition: transform 120ms ease, box-shadow 160ms ease, background-color 140ms ease;
         }
         .auth-splash-primary-btn:hover {
-            background-color: #6D28D9;
+            background-color: var(--btn-primary-hover);
             background-image: none;
             box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.20), 0 2px 4px rgba(0, 0, 0, 0.48), 0 10px 26px -6px rgba(124, 58, 237, 0.62);
         }
@@ -190,25 +190,10 @@ export const authSplashStyles = `
             outline: 2px solid #C4B5FD;
             outline-offset: 2px;
         }
-        body.theme-warm-sand .auth-splash-primary-btn {
-            background-color: #6D28D9;
-            background-image: none;
-            border: none;
-            color: #FFFFFF;
-            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 1px 2px rgba(31, 27, 41, 0.18), 0 8px 18px -6px rgba(109, 40, 217, 0.36);
-        }
-        body.theme-warm-sand .auth-splash-primary-btn:hover {
-            background-color: #5B21B6;
-            background-image: none;
-            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.20), 0 2px 4px rgba(31, 27, 41, 0.20), 0 10px 22px -6px rgba(91, 33, 182, 0.46);
-        }
         .auth-splash-primary-btn svg {
             width: 14px;
             height: 14px;
             flex-shrink: 0;
-        }
-        .auth-splash-primary-btn .auth-btn-lead {
-            opacity: 0.9;
         }
         .auth-splash-primary-btn .auth-btn-arrow {
             transition: transform 150ms ease;
@@ -634,7 +619,7 @@ export function authSplashMarkup(_normahubLogoUri: string, initialHasKey: boolea
         <div class="auth-splash-dock">
             <div class="auth-splash-actions">
                 <button id="authSignInBtn" class="auth-splash-primary-btn" type="button">
-                    <span data-i18n="Войти через NormaHub">Войти через NormaHub</span>
+                    <span data-i18n="Войти через Norma">Войти через Norma</span>
                     <svg class="auth-btn-arrow" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                         <path d="M6.2 3.8H3.8v8.4h8.4V9.8M9.2 2.8h4v4M13 3 7.5 8.5"/>
                     </svg>
@@ -658,7 +643,7 @@ export function authSplashMarkup(_normahubLogoUri: string, initialHasKey: boolea
 
                     <div id="authManualKeyBox" class="auth-manual-box is-hidden">
                         <div class="auth-provider-pills" id="authSplashProviderPills">
-                            <button type="button" class="auth-provider-pill is-active" data-splash-provider="normahub" data-i18n-preserve>NormaHub</button>
+                            <button type="button" class="auth-provider-pill is-active" data-splash-provider="normahub" data-i18n-preserve>Norma</button>
                             <button type="button" class="auth-provider-pill" data-splash-provider="openai" data-i18n-preserve>OpenAI</button>
                             <button type="button" class="auth-provider-pill" data-splash-provider="gemini" data-i18n-preserve>Gemini</button>
                             <button type="button" class="auth-provider-pill" data-splash-provider="deepseek" data-i18n-preserve>DeepSeek</button>
@@ -671,8 +656,8 @@ export function authSplashMarkup(_normahubLogoUri: string, initialHasKey: boolea
                         </div>
                         <div class="auth-key-row">
                             <div class="auth-key-shell">
-                                <label class="sr-only" for="authSplashKeyInput"><span data-i18n="API-ключ NormaHub">API-ключ NormaHub</span></label>
-                                <input id="authSplashKeyInput" type="password" class="auth-splash-input" autocomplete="off" spellcheck="false" placeholder="Вставьте ключ nr_hub_…" data-i18n-placeholder="Вставьте ключ nr_hub_…" aria-label="API-ключ NormaHub" data-i18n-aria-label="API-ключ NormaHub">
+                                <label class="sr-only" for="authSplashKeyInput"><span data-i18n="API-ключ Norma">API-ключ Norma</span></label>
+                                <input id="authSplashKeyInput" type="password" class="auth-splash-input" autocomplete="off" spellcheck="false" placeholder="Вставьте ключ nr_hub_…" data-i18n-placeholder="Вставьте ключ nr_hub_…" aria-label="API-ключ Norma" data-i18n-aria-label="API-ключ Norma">
                                 <button id="authSplashEyeBtn" class="auth-key-eye-btn" type="button" aria-label="Показать API-ключ" title="Показать API-ключ" data-i18n-aria-label="Показать API-ключ" data-i18n-title="Показать API-ключ">
                                     <svg class="eye-open" aria-hidden="true"><use href="#i-eye"/></svg>
                                     <svg class="eye-closed is-hidden" aria-hidden="true"><use href="#i-eye-off"/></svg>
@@ -1390,7 +1375,7 @@ export function authSplashScript(initialHasKey: boolean): string {
             if (typeof providerDefaults !== 'undefined' && providerDefaults[id] && providerDefaults[id][5]) {
                 return providerDefaults[id][5];
             }
-            const fallbacks = { normahub: 'NormaHub', openai: 'OpenAI', gemini: 'Gemini', deepseek: 'DeepSeek', openrouter: 'OpenRouter' };
+            const fallbacks = { normahub: 'Norma', openai: 'OpenAI', gemini: 'Gemini', deepseek: 'DeepSeek', openrouter: 'OpenRouter' };
             return fallbacks[id] || id;
         }
 
@@ -1473,13 +1458,13 @@ export function authSplashScript(initialHasKey: boolean): string {
                 if (suggested.length > 0) {
                     const providerLabel = suggested.map(providerShortLabelForUi).join(' / ');
                     const errText = typeof t === 'function'
-                        ? t('Это не ключ NormaHub (nr_hub_…). Похоже на ключ {provider} — подключите его как отдельного провайдера.', { provider: providerLabel })
-                        : ('Это не ключ NormaHub (nr_hub_…). Похоже на ключ ' + providerLabel + ' — подключите его как отдельного провайдера.');
+                        ? t('Это не ключ Norma (nr_hub_…). Похоже на ключ {provider} — подключите его как отдельного провайдера.', { provider: providerLabel })
+                        : ('Это не ключ Norma (nr_hub_…). Похоже на ключ ' + providerLabel + ' — подключите его как отдельного провайдера.');
                     setSplashKeyMismatch(errText, suggested, rawValue);
                 } else {
                     const errText = typeof t === 'function'
-                        ? t('Ключ NormaHub начинается с nr_hub_. Для другого провайдера выберите его в Настройках.')
-                        : 'Ключ NormaHub начинается с nr_hub_. Для другого провайдера выберите его в Настройках.';
+                        ? t('Ключ Norma начинается с nr_hub_. Для другого провайдера выберите его в Настройках.')
+                        : 'Ключ Norma начинается с nr_hub_. Для другого провайдера выберите его в Настройках.';
                     setSplashKeyMismatch(errText, [], '');
                 }
                 input?.focus();

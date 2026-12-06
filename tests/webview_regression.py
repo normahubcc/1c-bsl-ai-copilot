@@ -481,7 +481,7 @@ def run_regression():
         # Host key/provider mismatch banner inside #tab-settings (zero inline [style])
         page.fill("#apiKeyInput", "sk-proj-settings-mismatch-1234")
         send({"type": "keyProviderMismatch", "suggested": ["openai", "deepseek"],
-              "message": "Это не ключ NormaHub (nr_hub_…). Похоже на ключ OpenAI / DeepSeek — подключите его как отдельного провайдера.",
+              "message": "Это не ключ Norma (nr_hub_…). Похоже на ключ OpenAI / DeepSeek — подключите его как отдельного провайдера.",
               "source": "settings"})
         expect(page.locator("#settingsKeyMismatchBox")).to_be_visible()
         expect(page.locator("#settingsKeyMismatchActions .settings-key-mismatch-btn")).to_have_count(2)
@@ -506,6 +506,72 @@ def run_regression():
         expect(page.locator("#customModelsBox")).to_be_hidden()
         expect(page.locator("#btnOpenBilling")).to_be_visible()
         expect(page.locator("#apiKeyInput")).to_have_attribute("placeholder", "Вставьте ключ вида nr_hub_...")
+
+        # Regressions: language picker vs Settings hitbox, Settings <select> single-line clipping, official Norma logo, new models & auth CTA rename
+        picker_safety = page.evaluate("""() => {
+            const picker = document.getElementById('uiLanguagePicker');
+            const sel = document.getElementById('uiLanguageSelector');
+            const settingsBtn = document.getElementById('cat-btn-settings');
+            const pRect = picker.getBoundingClientRect();
+            const sRect = sel.getBoundingClientRect();
+            const bRect = settingsBtn.getBoundingClientRect();
+            const hitPoints = [
+                [bRect.left + bRect.width * 0.5, bRect.top + 1],
+                [bRect.left + bRect.width * 0.5, bRect.top + bRect.height * 0.5],
+                [pRect.left + pRect.width * 0.5, bRect.top - 2],
+            ].map(([x, y]) => {
+                const el = document.elementFromPoint(x, y);
+                return el ? (el.id || el.className) : '';
+            });
+            return {
+                pickerOverflow: getComputedStyle(picker).overflow,
+                selWithinPicker: sRect.bottom <= pRect.bottom + 1 && sRect.right <= pRect.right + 1,
+                hitPoints,
+            };
+        }""")
+        assert picker_safety["pickerOverflow"] == "hidden", picker_safety
+        assert picker_safety["selWithinPicker"], picker_safety
+        assert not any("uiLanguage" in h for h in picker_safety["hitPoints"]), picker_safety
+
+        settings_select_check = page.evaluate("""() => {
+            const ids = ['providerPresetSelect', 'modelSelector', 'autocompleteModelSelector'];
+            return ids.map(id => {
+                const el = document.getElementById(id);
+                const cs = getComputedStyle(el);
+                return {
+                    id,
+                    whiteSpace: cs.whiteSpace,
+                    overflow: cs.overflow,
+                    wordWrap: cs.wordWrap,
+                    scrollH: el.scrollHeight,
+                    clientH: el.clientHeight,
+                    options: [...el.options].map(o => ({ value: o.value, text: o.text })),
+                };
+            });
+        }""")
+        for item in settings_select_check:
+            assert item["whiteSpace"] == "nowrap", item
+            assert item["wordWrap"] == "normal", item
+            assert item["scrollH"] <= item["clientH"] + 1, item
+        assert settings_select_check[0]["options"][0]["text"] == "Norma (normahub.cc)", settings_select_check[0]
+        model_values = [o["value"] for o in settings_select_check[1]["options"]]
+        assert model_values == [
+            "deepseek-v4.1-flash-1017",
+            "gpt-6.2-sol",
+            "gpt-6.1-sol",
+            "gpt-6-sol",
+            "claude-opus-5-5",
+            "claude-sonnet-5-5",
+            "claude-fable-5-2",
+            "gemini-4-carbon",
+        ], model_values
+
+        logo_ok = page.evaluate("""() => {
+            const img = document.querySelector('.top-navbar .brand-badge img');
+            return img ? { complete: img.complete, w: img.naturalWidth, h: img.naturalHeight } : null;
+        }""")
+        assert logo_ok and logo_ok["complete"] and logo_ok["w"] > 0, logo_ok
+        expect(page.locator('button[data-action="openAuthSplash"]')).to_have_text("Авторизоваться через Norma")
 
         # P2-3 & P2-4: ARIA tablist/tabs, chip buttons, >=28px tap targets, no mouse-click focus trap on language picker
         tab_aria = page.evaluate("""() => {

@@ -1,7 +1,16 @@
 import type { AiProviderId } from './providers';
 import { isReasoningCapableModel } from './providers';
 
-export const SUPPORTED_MODELS = ['deepseek-v4.1-flash-1017', 'gpt-6.1-sol', 'gpt-6-sol'] as const;
+export const SUPPORTED_MODELS = [
+    'deepseek-v4.1-flash-1017',
+    'gpt-6.2-sol',
+    'gpt-6.1-sol',
+    'gpt-6-sol',
+    'claude-opus-5-5',
+    'claude-sonnet-5-5',
+    'claude-fable-5-2',
+    'gemini-4-carbon',
+] as const;
 export const DEFAULT_AUTOCOMPLETE_MODEL = SUPPORTED_MODELS[0];
 const LEGACY_DEEPSEEK_MODEL = 'deepseek-v4.1-flash';
 export type ModelPurpose = 'autocompleteModel' | 'reasoningModel';
@@ -114,6 +123,36 @@ export function buildChatCompletionBody(params: {
         ...body,
         ...providerCompletionControls(model, inlineMode ? 'inline' : 'default', providerId ?? 'normahub'),
     };
+}
+
+/** Return true for Norma models served exclusively via Anthropic-compatible `/v1/messages`. */
+export function usesNormaMessagesEndpoint(model: string, providerId: AiProviderId = 'normahub'): boolean {
+    return providerId === 'normahub' && String(model || '').trim().toLowerCase() === 'claude-opus-5-5';
+}
+
+/** Build an Anthropic `/v1/messages` JSON payload for Norma's Anthropic-only models (e.g. `claude-opus-5-5`). */
+export function buildAnthropicMessagesBody(params: {
+    model: string;
+    systemPrompt: string;
+    userPrompt: string;
+    temperature: number;
+    maxTokens: number;
+    streaming?: boolean;
+}): Record<string, unknown> {
+    const { model, systemPrompt, userPrompt, temperature, maxTokens, streaming } = params;
+    const body: Record<string, unknown> = {
+        model,
+        max_tokens: maxTokens,
+        messages: [{ role: 'user', content: userPrompt }],
+        temperature,
+    };
+    if (systemPrompt) {
+        body.system = systemPrompt;
+    }
+    if (streaming) {
+        body.stream = true;
+    }
+    return body;
 }
 
 const CUSTOM_MODEL_RE = /^[A-Za-z0-9._:/@-]{1,128}$/;

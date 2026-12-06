@@ -1,14 +1,14 @@
-# 1C Copilot (BSL, AI & MCP) — NormaHub
+# 1C Copilot (BSL, AI & MCP) — Norma
 
-**`0.1.0` — production release for VS Code and Cursor (`normahub.1c-copilot` · MCP `@normahub/1c-copilot-mcp`).** Local 1C:Enterprise / BSL tooling (ITS & SKD audit, Git Diff review, CFE `&ИзменениеИКонтроль` & upgrade analyzer, streaming Tech Log parser, BSP 3.1 + project search, Vanessa BDD drafts and **13 read-only stdio MCP tools**) works completely offline without an API key, while AI helpers generate reviewable query & BSL drafts via **NormaHub** or any **OpenAI-compatible provider** (**OpenAI / ChatGPT**, **Google Gemini**, **DeepSeek**, **OpenRouter**, **Ollama**, **LM Studio**).
+**`0.1.0` — production release for VS Code and Cursor (`normahub.1c-copilot` · MCP `@normahub/1c-copilot-mcp`).** Local 1C:Enterprise / BSL tooling (ITS & SKD audit, Git Diff review, CFE `&ИзменениеИКонтроль` & upgrade analyzer, streaming Tech Log parser, BSP 3.1 + project search, Vanessa BDD drafts and **13 read-only stdio MCP tools**) works completely offline without an API key, while AI helpers generate reviewable query & BSL drafts via **Norma** or any **OpenAI-compatible provider** (**OpenAI / ChatGPT**, **Google Gemini**, **DeepSeek**, **OpenRouter**, **Ollama**, **LM Studio**).
 
 [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=normahub.1c-copilot) · [Open VSX](https://open-vsx.org/extension/normahub/1c-copilot) · [GitHub Releases](https://github.com/normahubcc/1c-bsl-ai-copilot/releases) · [Support / Issues](https://github.com/normahubcc/1c-bsl-ai-copilot/issues) · [Русская документация](#возможности-и-настройка)
 
 ## Visual Preview
 
-| Auth Splash (NormaHub + 3rd-party path) | AI Cockpit DX (Draft v2 + ITS Fix + `@` mentions) |
+| Auth Splash (Norma + 3rd-party path) | AI Cockpit DX (Draft v2 + ITS Fix + `@` mentions) |
 | --- | --- |
-| ![Auth Splash — 1-click NormaHub sign-in, manual key, third-party providers](https://raw.githubusercontent.com/normahubcc/1c-bsl-ai-copilot/main/docs/media/0.1.0/01-auth-splash.png) | ![AI Cockpit — Query draft v2, local ITS post-check and 1-click fix](https://raw.githubusercontent.com/normahubcc/1c-bsl-ai-copilot/main/docs/media/0.1.0/02-cockpit-dx.png) |
+| ![Auth Splash — 1-click Norma sign-in, manual key, third-party providers](https://raw.githubusercontent.com/normahubcc/1c-bsl-ai-copilot/main/docs/media/0.1.0/01-auth-splash.png) | ![AI Cockpit — Query draft v2, local ITS post-check and 1-click fix](https://raw.githubusercontent.com/normahubcc/1c-bsl-ai-copilot/main/docs/media/0.1.0/02-cockpit-dx.png) |
 
 | 1C Tools Catalog (AI + Local) | Provider Settings (BYOM & Key Isolation) |
 | --- | --- |
@@ -20,8 +20,8 @@
 2. Open any trusted local `.bsl`, `.1c`, or `.os` file (or XML/EDT dump with `Configuration.xml` / `metadata.json`). Local ITS diagnostics, Quick Fixes, Git Diff review (`.1c-copilot-rules.md`), SKD/CFE inspection, BSP search, streaming Tech Log parsing, and **13 stdio MCP tools** work immediately with no key.
 3. Choose any of the **14 Tier 1 UI languages** (`RU`, `KK`, `BE`, `UK`, `UZ`, `KY`, `AZ`, `HY`, `KA`, `RO`, `EN`, `DE`, `PL`, `VI`) from the panel header picker.
 4. For cloud or local AI:
-   - **NormaHub 1-click auth (exclusive to `normahub.cc`):** click **Sign in via NormaHub** on the Auth Splash (or paste `nr_hub_...` in **Settings**). Auth callbacks verify a one-time `state` with TTL and prompt before persisting.
-   - **Third-party OpenAI-compatible providers (API key / URL, no third-party OAuth):** click **Other provider: OpenAI, Gemini, DeepSeek, Ollama…** on Auth Splash or choose a preset in **Settings** (**OpenAI**, **Google Gemini**, **DeepSeek**, **OpenRouter**, **Ollama**, **LM Studio**, or custom gateway). Keys are isolated per origin in VS Code `SecretStorage`, and mismatched key prefixes (`nr_hub_*` vs `sk-*` / `AIza*` / `sk-or-v1-*`) offer 1-click provider switching.
+   - **Norma 1-click auth (exclusive to `normahub.cc`):** click **Sign in with Norma** on the Auth Splash (or paste `nr_hub_...` in **Settings**). Auth callbacks verify a one-time `state` with TTL and prompt before persisting.
+   - **Third-party OpenAI-compatible providers (API key / URL, no third-party OAuth):** click **API key or custom provider** on Auth Splash or choose a preset in **Settings** (**OpenAI**, **Google Gemini**, **DeepSeek**, **OpenRouter**, **Ollama**, **LM Studio**, or custom gateway). Keys are isolated per origin in VS Code `SecretStorage`, and mismatched key prefixes (`nr_hub_*` vs `sk-*` / `AIza*` / `sk-or-v1-*`) offer 1-click provider switching.
 5. Use **`Ctrl+Alt+K`** (`Cmd+Alt+K` on macOS) to edit a BSL selection or enclosing procedure via diff preview, type **`@Type.Name`** in the AI composer for metadata autocomplete & Targeted RAG prioritization, review local ITS post-check hints right under every generated draft with 1-click **Fix ITS issues**, revisit prior generations in **Draft History** (`normahub1c.draftHistoryLimit`), or launch the **Managed Python Sidecar** without a separate Node.js install (`ELECTRON_RUN_AS_NODE=1`).
 
 Review [privacy](https://normahub.cc/privacy) and [terms](https://normahub.cc/terms). AI output is always an unverified draft: verify generated queries and BSL code in your own 1C test environment before production deployment. Linux VS Code and Cursor are the qualified test environments; Windows, macOS, binary `.epf`, live EDT bridges and paid third-party cloud keys require separate validation.
@@ -38,9 +38,9 @@ Review [privacy](https://normahub.cc/privacy) and [terms](https://normahub.cc/te
 
 Переключатель языка в заголовке открывает меню с поиском по **14 языкам Tier 1** (`RU`, `KK`, `BE`, `UK`, `UZ`, `KY`, `AZ`, `HY`, `KA`, `RO`, `EN`, `DE`, `PL`, `VI`) и сохраняет выбор. Идентификаторы BSL, метаданные и код остаются нетронутыми.
 
-### Подключение AI (NormaHub, OpenAI, Gemini, Ollama, BYOM)
+### Подключение AI (Norma, OpenAI, Gemini, Ollama, BYOM)
 
-Авторизация в один клик (**Войти через NormaHub**) реализована **исключительно для [NormaHub](https://normahub.cc)** (одноразовый `state` с TTL и подтверждение внешнего URI-возврата перед сохранением ключа). Для сторонних OpenAI-совместимых провайдеров (**OpenAI / ChatGPT**, **Google Gemini** `/v1beta/openai`, **DeepSeek**, **OpenRouter**, локальных **Ollama** / **LM Studio** и **Свой OpenAI API**) браузерная OAuth-авторизация не используется — нажмите **«Другой провайдер: OpenAI, Gemini, DeepSeek, Ollama…»** на стартовом экране или выберите пресет в **Настройках** (`normahub1c.baseUrl`).
+Авторизация в один клик (**Войти через Norma**) реализована **исключительно для [Norma](https://normahub.cc)** (одноразовый `state` с TTL и подтверждение внешнего URI-возврата перед сохранением ключа). Для сторонних OpenAI-совместимых провайдеров (**OpenAI / ChatGPT**, **Google Gemini** `/v1beta/openai`, **DeepSeek**, **OpenRouter**, локальных **Ollama** / **LM Studio** и **Свой OpenAI API**) браузерная OAuth-авторизация не используется — откройте **«API-ключ или свой провайдер»** на стартовом экране или выберите пресет в **Настройках** (`normahub1c.baseUrl`).
 
 - **Изоляция ключей и защита префикса:** ключи хранятся раздельно по origin шлюза в VS Code `SecretStorage` (`normahub1c.apiKey` и `normahub1c.providerKey.<origin>`). Ключи `nr_hub_*` никогда не передаются на сторонние домены и публичный HTTP. При вставке несовместимого префикса ключа (`nr_hub_*` против `sk-*` / `AIza*` / `sk-or-v1-*`) панель предупреждает о несоответствии и предлагает подключить нужного провайдера в 1 клик.
 - **Reasoning-aware транспорт:** для `o1` / `o3` / `o4` / `gpt-5` автоматически передаётся `max_completion_tokens` (без `temperature`); для Gemini автоматически нормализуется префикс `models/`; для inline в **Ollama** и **`deepseek-v4.1-flash-1017`** передаётся `reasoning_effort: 'none'`; служебные блоки `<think>...</think>` отфильтровываются в Webview-потоке и Sidecar; проверка `/models` имеет таймаут `12 с` с подсказкой по корпоративному прокси.

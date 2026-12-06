@@ -1,6 +1,6 @@
 {
   "name": "1c-copilot",
-  "displayName": "1C Copilot (BSL, AI & MCP) — NormaHub",
+  "displayName": "1C Copilot (BSL, AI & MCP) — Norma",
   "description": "%extension.description%",
   "version": "0.1.0",
   "publisher": "normahub",
@@ -371,7 +371,7 @@
       }
     ],
     "configuration": {
-      "title": "1C BSL AI Copilot (NormaHub)",
+      "title": "1C BSL AI Copilot (Norma)",
       "properties": {
         "normahub1c.baseUrl": {
           "type": "string",
@@ -390,13 +390,23 @@
           "default": "deepseek-v4.1-flash-1017",
           "enum": [
             "deepseek-v4.1-flash-1017",
+            "gpt-6.2-sol",
             "gpt-6.1-sol",
-            "gpt-6-sol"
+            "gpt-6-sol",
+            "claude-opus-5-5",
+            "claude-sonnet-5-5",
+            "claude-fable-5-2",
+            "gemini-4-carbon"
           ],
           "enumDescriptions": [
             "DeepSeek v4.1 Flash 1017",
+            "GPT-6.2 Sol",
             "GPT-6.1 Sol",
-            "GPT-6 Sol"
+            "GPT-6 Sol",
+            "Claude Opus 5.5",
+            "Claude Sonnet 5.5",
+            "Claude Fable 5.2",
+            "Gemini 4 Carbon"
           ],
           "description": "%setting.autocompleteModel%"
         },
@@ -405,13 +415,23 @@
           "default": "gpt-6.1-sol",
           "enum": [
             "deepseek-v4.1-flash-1017",
+            "gpt-6.2-sol",
             "gpt-6.1-sol",
-            "gpt-6-sol"
+            "gpt-6-sol",
+            "claude-opus-5-5",
+            "claude-sonnet-5-5",
+            "claude-fable-5-2",
+            "gemini-4-carbon"
           ],
           "enumDescriptions": [
             "DeepSeek v4.1 Flash 1017",
+            "GPT-6.2 Sol",
             "GPT-6.1 Sol",
-            "GPT-6 Sol"
+            "GPT-6 Sol",
+            "Claude Opus 5.5",
+            "Claude Sonnet 5.5",
+            "Claude Fable 5.2",
+            "Gemini 4 Carbon"
           ],
           "description": "%setting.reasoningModel%"
         },

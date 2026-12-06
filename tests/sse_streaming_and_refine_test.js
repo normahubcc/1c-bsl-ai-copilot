@@ -261,6 +261,39 @@ async function run() {
             }),
             err => NormaHubClient.isCancelledError(err)
         );
+
+        // 3e. Anthropic `/v1/messages` SSE streaming for `claude-opus-5-5`
+        let anthUrl = '';
+        let anthUsage = null;
+        https.request = (url, _opts, cb) => {
+            anthUrl = String(url);
+            const req = new EventEmitter();
+            req.write = () => {};
+            req.destroy = () => {};
+            req.end = () => process.nextTick(() => {
+                const res = new EventEmitter();
+                res.statusCode = 200;
+                res.headers = { 'content-type': 'text/event-stream' };
+                cb(res);
+                res.emit('data', 'event: message_start\ndata: {"type":"message_start","message":{"usage":{"input_tokens":15}}}\n\n');
+                res.emit('data', 'event: content_block_delta\ndata: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Запрос = "}}\n\n');
+                res.emit('data', 'event: content_block_delta\ndata: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Opus 5.5;"}}\n\n');
+                res.emit('data', 'event: message_delta\ndata: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":7}}\n\nevent: message_stop\ndata: {"type":"message_stop"}\n\n');
+                res.emit('end');
+            });
+            return req;
+        };
+        const anthDeltas = [];
+        const anthOut = await NormaHubClient.complete('nr_hub_sse', 'claude-opus-5-5', 'sys', 'usr', 0.1, 1000, {
+            onToken: d => anthDeltas.push(d),
+            onDiagnostics: diag => { anthUsage = diag; }
+        });
+        assert.ok(anthUrl.endsWith('/v1/messages'), anthUrl);
+        assert.equal(anthOut, 'Запрос = Opus 5.5;');
+        assert.deepEqual(anthDeltas, ['Запрос = ', 'Opus 5.5;']);
+        assert.equal(anthUsage.finishReason, 'stop');
+        assert.equal(anthUsage.promptTokens, 15);
+        assert.equal(anthUsage.completionTokens, 7);
     } finally {
         https.request = origHttpsReq;
         http.request = origHttpReq;

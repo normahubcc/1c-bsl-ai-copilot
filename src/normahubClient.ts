@@ -1,4 +1,4 @@
-import { buildChatCompletionBody } from './shared/config/models';
+import { buildAnthropicMessagesBody, buildChatCompletionBody, usesNormaMessagesEndpoint } from './shared/config/models';
 import { DEFAULT_NORMAHUB_BASE_URL, detectProviderPreset, extractAvailableModelIds } from './shared/config/providers';
 import { USER_AGENT } from './shared/config/version';
 import { createThinkStreamFilter, stripLeadingThinkBlock } from './shared/api/thinkFilter';
@@ -357,7 +357,7 @@ export class NormaHubClient {
                         balanceRub: 0,
                         currency: 'RUB',
                         status: 'unavailable',
-                        error: isDefaultEndpoint ? 'Не удалось связаться со шлюзом NormaHub.' : 'Не удалось связаться с AI-шлюзом.'
+                        error: isDefaultEndpoint ? 'Не удалось связаться со шлюзом Norma.' : 'Не удалось связаться с AI-шлюзом.'
                     });
                 });
                 req.on('timeout', () => {
@@ -406,14 +406,16 @@ export class NormaHubClient {
         const timeoutMs = options?.timeoutMs ?? 25000;
         const operationTimeoutMs = options?.retry?.operationTimeoutMs ?? timeoutMs;
         if (!Number.isFinite(timeoutMs) || timeoutMs <= 0 || !Number.isFinite(operationTimeoutMs) || operationTimeoutMs <= 0) {
-            throw new Error('Некорректный таймаут запроса к NormaHub.');
+            throw new Error('Некорректный таймаут запроса к Norma.');
         }
         const deadline = performance.now() + operationTimeoutMs;
         const { url: baseUrl, isLoopback, isTrustedPrivateHttp } = this.validateBaseUrl(this.getBaseUrl());
         if (!apiKey && !isLoopback && !isTrustedPrivateHttp) {
             throw new Error('API-ключ не задан.');
         }
-        const url = new URL(`${baseUrl}/chat/completions`);
+        const providerId = baseUrl === this.DEFAULT_BASE_URL ? 'normahub' : detectProviderPreset(baseUrl).id;
+        const useAnthropicMessages = usesNormaMessagesEndpoint(model, providerId);
+        const url = new URL(`${baseUrl}${useAnthropicMessages ? '/messages' : '/chat/completions'}`);
         const cfg = vscode.workspace?.getConfiguration?.('normahub1c');
         const dlpEnabled = options?.dlp?.enabled ?? (readProtectedSetting<boolean>(cfg, 'dlpEnabled', true) !== false);
         const dlpRedactPii = options?.dlp?.redactPii ?? (readProtectedSetting<boolean>(cfg, 'dlpRedactPii', false) === true);
@@ -447,24 +449,34 @@ export class NormaHubClient {
 
         const { ca, proxyUrl: configuredProxy } = this.readNetworkExtras();
         const proxyUrl = resolveProxyForTarget(url, configuredProxy, undefined, this.readEndpointPolicy().airGappedOnly);
-        const providerId = baseUrl === this.DEFAULT_BASE_URL ? 'normahub' : detectProviderPreset(baseUrl).id;
-        const payload = JSON.stringify(buildChatCompletionBody({
-            model,
-            systemPrompt: safeSystemPrompt,
-            userPrompt: safeUserPrompt,
-            temperature,
-            maxTokens,
-            streaming,
-            inlineMode: options?.inlineMode,
-            providerId,
-        }));
+        const payload = JSON.stringify(
+            useAnthropicMessages
+                ? buildAnthropicMessagesBody({
+                    model,
+                    systemPrompt: safeSystemPrompt,
+                    userPrompt: safeUserPrompt,
+                    temperature,
+                    maxTokens,
+                    streaming,
+                })
+                : buildChatCompletionBody({
+                    model,
+                    systemPrompt: safeSystemPrompt,
+                    userPrompt: safeUserPrompt,
+                    temperature,
+                    maxTokens,
+                    streaming,
+                    inlineMode: options?.inlineMode,
+                    providerId,
+                })
+        );
 
         let outcomeStatus: 'ok' | 'error' | 'cancelled' = 'error';
         try {
             for (let attempt = 1; attempt <= (options?.retry ? 2 : 1); attempt++) {
                 if (signal?.aborted) throw new CompletionCancelledError();
                 const remainingMs = deadline - performance.now();
-                if (remainingMs <= 0) throw new Error('Таймаут запроса к шлюзу NormaHub');
+                if (remainingMs <= 0) throw new Error('Таймаут запроса к шлюзу Norma');
                 try {
                     const rawResponse = await this.completeOnce(
                         apiKey,
@@ -475,7 +487,8 @@ export class NormaHubClient {
                         streaming,
                         attemptOptions,
                         ca,
-                        proxyUrl
+                        proxyUrl,
+                        useAnthropicMessages
                     );
                     const restored = restorer
                         ? restorer.flush(rawResponse)
@@ -500,7 +513,7 @@ export class NormaHubClient {
                     options.retry.beforeRetry?.();
                 }
             }
-            throw new Error('Запрос к NormaHub не завершён.');
+            throw new Error('Запрос к Norma не завершён.');
         } catch (err) {
             outcomeStatus = this.isCancelledError(err) ? 'cancelled' : 'error';
             throw err;
@@ -529,7 +542,8 @@ export class NormaHubClient {
         streaming: boolean,
         options?: CompletionRequestOptions,
         ca?: string[],
-        proxyUrl?: URL
+        proxyUrl?: URL,
+        useAnthropicMessages = false
     ): Promise<string> {
         const signal = options?.signal;
         return new Promise((resolve, reject) => {
@@ -573,8 +587,14 @@ export class NormaHubClient {
             if (streaming) {
                 headers['Accept'] = 'text/event-stream, application/json';
             }
+            if (useAnthropicMessages) {
+                headers['anthropic-version'] = '2023-06-01';
+            }
             if (shouldAttachApiKey(apiKey, url, isLoopbackHost(url.hostname))) {
                 headers['Authorization'] = `Bearer ${apiKey}`;
+                if (useAnthropicMessages) {
+                    headers['x-api-key'] = apiKey;
+                }
             }
 
             const onResponse = (res: http.IncomingMessage) => {
@@ -702,18 +722,27 @@ export class NormaHubClient {
                     if (isSuccess) {
                         try {
                             const parsed = JSON.parse(data);
-                            const finish = parsed.choices?.[0]?.finish_reason;
+                            const isAnthropicPayload = Array.isArray(parsed.content);
+                            const rawFinish = isAnthropicPayload ? parsed.stop_reason : parsed.choices?.[0]?.finish_reason;
+                            const finish = rawFinish === 'end_turn' ? 'stop' : (rawFinish === 'max_tokens' ? 'length' : rawFinish);
+                            const promptTokens = tokenCount(isAnthropicPayload ? parsed.usage?.input_tokens : parsed.usage?.prompt_tokens);
+                            const completionTokens = tokenCount(isAnthropicPayload ? parsed.usage?.output_tokens : parsed.usage?.completion_tokens);
+                            const reasoningTokens = tokenCount(parsed.usage?.completion_tokens_details?.reasoning_tokens);
                             const diagnostics: CompletionDiagnostics = Object.freeze({
                                 finishReason: finish === 'stop' || finish === 'length' ? finish : finish == null ? 'missing' : 'other',
                                 maxTokens,
-                                ...(tokenCount(parsed.usage?.prompt_tokens) !== undefined ? { promptTokens: tokenCount(parsed.usage.prompt_tokens) } : {}),
-                                ...(tokenCount(parsed.usage?.completion_tokens) !== undefined ? { completionTokens: tokenCount(parsed.usage.completion_tokens) } : {}),
-                                ...(tokenCount(parsed.usage?.completion_tokens_details?.reasoning_tokens) !== undefined
-                                    ? { reasoningTokens: tokenCount(parsed.usage.completion_tokens_details.reasoning_tokens) } : {})
+                                ...(promptTokens !== undefined ? { promptTokens } : {}),
+                                ...(completionTokens !== undefined ? { completionTokens } : {}),
+                                ...(reasoningTokens !== undefined ? { reasoningTokens } : {})
                             });
                             try { options?.onDiagnostics?.(diagnostics); } catch { /* Diagnostics cannot break inference. */ }
                             if (finish === 'length') throw new CompletionTruncatedError(diagnostics);
-                            const content = parsed.choices?.[0]?.message?.content || '';
+                            const content = isAnthropicPayload
+                                ? parsed.content
+                                    .filter((b: { type?: string; text?: unknown }) => b?.type === 'text' && typeof b.text === 'string')
+                                    .map((b: { text: string }) => b.text)
+                                    .join('')
+                                : (parsed.choices?.[0]?.message?.content || '');
                             if (typeof content !== 'string') throw new Error('Ожидался текстовый ответ модели');
                             if (options?.onToken && content.length > 0) {
                                 try { options.onToken(content, content); } catch { /* Listener errors cannot abort completion. */ }

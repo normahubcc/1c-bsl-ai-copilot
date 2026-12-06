@@ -122,6 +122,7 @@ def build_vsix():
         ("icon.png", "extension/icon.png"),
         ("media/1c-icon.svg", "extension/media/1c-icon.svg"),
         ("media/normahub-logo.png", "extension/media/normahub-logo.png"),
+        ("media/norma-logo-64.png", "extension/media/norma-logo-64.png"),
         ("media/walkthrough-local.md", "extension/media/walkthrough-local.md"),
         ("media/walkthrough-metadata.md", "extension/media/walkthrough-metadata.md"),
         ("media/walkthrough-connect.md", "extension/media/walkthrough-connect.md"),

@@ -321,7 +321,7 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
             const balanceDisplay = gatewayActive
                 ? (byom.isCustomEndpoint
                     ? 'Активен совместимый AI-шлюз'
-                    : 'Баланс и лимиты — в кабинете NormaHub')
+                    : 'Баланс и лимиты — в кабинете Norma')
                 : (insufficient
                     ? (byom.isCustomEndpoint ? 'Баланс провайдера исчерпан (HTTP 402)' : 'Баланс исчерпан на normahub.cc')
                     : (apiKey || byom.allowsKeyless ? (balanceInfo?.error || 'Ошибка ключа') : 'Ключ не настроен'));
@@ -488,16 +488,16 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                         const detected = detectKeyProvider(trimmedKey);
                         const suggested = Array.isArray(detected) ? [...detected] : (detected ? [detected] : []);
                         const errText = suggested.length > 0
-                            ? translateText('Это не ключ NormaHub (nr_hub_…). Похоже на ключ {provider} — подключите его как отдельного провайдера.', this._language, {
+                            ? translateText('Это не ключ Norma (nr_hub_…). Похоже на ключ {provider} — подключите его как отдельного провайдера.', this._language, {
                                 provider: suggested.map(id => getProviderPreset(id).shortLabel).join(' / '),
                             })
-                            : translateText('Ключ NormaHub начинается с nr_hub_. Для другого провайдера выберите его в Настройках.', this._language);
+                            : translateText('Ключ Norma начинается с nr_hub_. Для другого провайдера выберите его в Настройках.', this._language);
                         this._postMessage({ type: 'keyProviderMismatch', suggested, message: errText, source: keySource });
                         this._postMessage({ type: 'toast', message: errText });
                         break;
                     }
                     if (!isDefaultEndpoint && trimmedKey.startsWith('nr_hub_')) {
-                        const errText = translateText('Ключ NormaHub работает только с api.normahub.cc.', this._language);
+                        const errText = translateText('Ключ Norma работает только с api.normahub.cc.', this._language);
                         this._postMessage({ type: 'keyProviderMismatch', suggested: ['normahub'], message: errText, source: keySource });
                         this._postMessage({ type: 'toast', message: errText });
                         break;
@@ -1315,15 +1315,17 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
         }[char]!));
         const maskedKey = escapeHtml(apiKey ? `${apiKey.slice(0, 8)}...${apiKey.slice(-4)}` : 'Не задан');
         const normahubLogoUri = this._view?.webview.asWebviewUri && vscode.Uri?.joinPath
-            ? this._view.webview.asWebviewUri(vscode.Uri.joinPath(this._extensionUri, 'media', 'normahub-logo.png'))?.toString() || ''
+            ? this._view.webview.asWebviewUri(vscode.Uri.joinPath(this._extensionUri, 'media', 'norma-logo-64.png'))?.toString() || ''
             : '';
-        const brandBadge = `<span class="brand-badge" role="img" aria-label="NormaHub 1C"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 18.5V5.5l13 13V5.5"/><path class="brand-prompt" d="M8.6 14.2l1.6 1.3-1.6 1.3M11.8 16.8h2.4" stroke-width="2"/></svg></span>`;
+        const brandBadge = normahubLogoUri
+            ? `<span class="brand-badge brand-badge-logo" role="img" aria-label="Norma 1C"><img src="${escapeHtml(normahubLogoUri)}" alt="" width="26" height="26"/></span>`
+            : `<span class="brand-badge" role="img" aria-label="Norma 1C"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 18.5V5.5l13 13V5.5"/><path class="brand-prompt" d="M8.6 14.2l1.6 1.3-1.6 1.3M11.8 16.8h2.4" stroke-width="2"/></svg></span>`;
         const isGatewayActive = balance && balance.status === 'active';
         const isInsufficient = balance && balance.status === 'insufficient_funds';
         const isLimitReached = balance && balance.status === 'limit_reached';
         const isUnavailable = balance && balance.status === 'unavailable';
         const balanceDisplay = escapeHtml(isGatewayActive
-            ? 'Баланс и лимиты — в кабинете NormaHub'
+            ? 'Баланс и лимиты — в кабинете Norma'
             : (isInsufficient ? 'Баланс исчерпан на normahub.cc' : (apiKey ? (balance?.error || 'Проверяем подключение…') : 'Ключ не настроен')));
         const gatewayStatusLabel = escapeHtml(isGatewayActive
             ? 'Ключ принят'
@@ -1376,7 +1378,20 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
         const customReasoning = byomState.customReasoning;
         const customAuto = byomState.customAuto;
         const activeCustomModel = byomState.customModel;
-        const gatewaySectionTitle = isCustomEndpoint ? 'Шлюз ИИ (BYOM)' : 'Шлюз NormaHub';
+        const gatewaySectionTitle = isCustomEndpoint ? 'Шлюз ИИ (BYOM)' : 'Шлюз Norma';
+        const normaModelCatalog: ReadonlyArray<readonly [string, string]> = [
+            ['deepseek-v4.1-flash-1017', 'DeepSeek v4.1 Flash 1017'],
+            ['gpt-6.2-sol', 'GPT-6.2 Sol'],
+            ['gpt-6.1-sol', 'GPT-6.1 Sol'],
+            ['gpt-6-sol', 'GPT-6 Sol'],
+            ['claude-opus-5-5', 'Claude Opus 5.5'],
+            ['claude-sonnet-5-5', 'Claude Sonnet 5.5'],
+            ['claude-fable-5-2', 'Claude Fable 5.2'],
+            ['gemini-4-carbon', 'Gemini 4 Carbon'],
+        ];
+        const normaModelOptionsMarkup = normaModelCatalog
+            .map(([id, label]) => `<option value="${id}"${selectedModel === id ? ' selected' : ''}>${label}</option>`)
+            .join('');
         const providerOptionsMarkup = AI_PROVIDER_PRESETS
             .map(p => `<option value="${p.id}"${p.id === activeProvider.id ? ' selected' : ''}${p.id === 'custom' ? ' data-i18n="Свой OpenAI API"' : ''}>${escapeHtml(p.name)}</option>`)
             .join('');
@@ -1430,7 +1445,7 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
     <header class="top-navbar">
         <div class="brand-block">
             ${brandBadge}
-            <div class="brand-title"><span data-i18n="NormaHub · Помощник 1С">NormaHub · Помощник 1С</span></div>
+            <div class="brand-title"><span data-i18n="Norma · Помощник 1С">Norma · Помощник 1С</span></div>
         </div>
         <div class="header-badges">
             <label class="sr-only" for="uiLanguageSelector"><span data-i18n="Язык панели">Язык панели</span></label>
@@ -1530,11 +1545,7 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                         <option value="query" selected data-i18n="Режим: Запрос 1С">Режим: Запрос 1С</option>
                         <option value="code" data-i18n="Режим: Код BSL">Режим: Код BSL</option>
                     </select>
-                    <select id="cockpitModelSelect" class="pilot-model-select" data-change="syncModelSelection">
-                        <option value="deepseek-v4.1-flash-1017" ${selectedModel === 'deepseek-v4.1-flash-1017' ? 'selected' : ''} data-i18n="DeepSeek v4.1 Flash 1017 (быстро)">DeepSeek v4.1 Flash 1017 (быстро)</option>
-                        <option value="gpt-6.1-sol" ${selectedModel === 'gpt-6.1-sol' ? 'selected' : ''}>GPT-6.1 Sol</option>
-                        <option value="gpt-6-sol" ${selectedModel === 'gpt-6-sol' ? 'selected' : ''}>GPT-6 Sol</option>
-                    </select>
+                    <select id="cockpitModelSelect" class="pilot-model-select" data-change="syncModelSelection"></select>
                 </div>
                 <div class="pilot-composer-right">
                     <button id="btnSendCockpitPrompt" class="pilot-send-btn" type="button" data-action="runCockpitPrompt" title="Сгенерировать (Ctrl+Enter)" data-i18n-title="Сгенерировать (Ctrl+Enter)">
@@ -1968,7 +1979,7 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                     <div id="gatewayEndpointMeta" class="settings-endpoint-meta${isCustomEndpoint ? '' : ' is-hidden'}">${isCustomEndpoint ? `${escapeHtml('Шлюз:')} ${escapeHtml(byomBaseUrl)}${isLoopbackEndpoint ? ' (loopback)' : ''}` : ''}</div>
                     <div class="settings-key-meta"><span data-i18n="Текущий ключ:">Текущий ключ:</span> <span id="maskedApiKey" class="settings-key-value ${hasInitialKey ? 'is-mono' : 'is-muted'}">${maskedKey}</span></div>
                 </div>
-                <label class="sr-only" for="apiKeyInput"><span data-i18n="API-ключ NormaHub">API-ключ NormaHub</span></label>
+                <label class="sr-only" for="apiKeyInput"><span data-i18n="API-ключ Norma">API-ключ Norma</span></label>
                 <div class="settings-key-shell">
                     <div class="settings-key-field">
                         <input type="password" id="apiKeyInput" ${keyInputPlaceholderAttr}/>
@@ -1985,7 +1996,7 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                 </div>
                 <div class="settings-inline-actions">
                     <button id="btnOpenBilling" class="settings-text-action${isCustomEndpoint ? ' is-hidden' : ''}" type="button" data-action="openBilling"><span data-i18n="Баланс">Баланс</span></button>
-                    <button class="settings-text-action" type="button" data-action="openAuthSplash"><span data-i18n="Экран входа">Экран входа</span></button>
+                    <button class="settings-text-action" type="button" data-action="openAuthSplash"><span data-i18n="Авторизоваться через Norma">Авторизоваться через Norma</span></button>
                     <button id="btnDeleteKey" class="settings-text-action settings-text-action-danger${hasInitialKey ? '' : ' is-hidden'}" type="button" data-action="requestDeleteKey"><span data-i18n="Удалить ключ">Удалить ключ</span></button>
                 </div>
             </section>
@@ -1998,9 +2009,7 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                     <div class="settings-pref-row">
                         <label class="settings-pref-label" for="modelSelector"><span data-i18n="Генерация и объяснения:">Генерация и объяснения:</span></label>
                         <select id="modelSelector" class="settings-pref-select" data-change="changeModel">
-                            <option value="deepseek-v4.1-flash-1017" ${selectedModel === 'deepseek-v4.1-flash-1017' ? 'selected' : ''}>DeepSeek v4.1 Flash 1017</option>
-                            <option value="gpt-6.1-sol" ${selectedModel === 'gpt-6.1-sol' ? 'selected' : ''}>GPT-6.1 Sol</option>
-                            <option value="gpt-6-sol" ${selectedModel === 'gpt-6-sol' ? 'selected' : ''}>GPT-6 Sol</option>
+                            ${normaModelOptionsMarkup}
                         </select>
                     </div>
                     <div class="settings-pref-row">
@@ -2057,7 +2066,7 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
             <details id="settingsLegalDetails" class="settings-details">
                 <summary><span data-i18n="Данные, тарифы и поддержка">Данные, тарифы и поддержка</span></summary>
                 <div class="settings-details-body">
-                    <p class="form-hint"><span data-i18n="AI отправляет задачу, фрагмент BSL и ограниченный контекст проекта в NormaHub и его AI-провайдерам. Используйте только разрешённый код. Облачные запросы оплачиваются отдельно; отмена не гарантирует отмену списания.">AI отправляет задачу, фрагмент BSL и ограниченный контекст проекта в NormaHub и его AI-провайдерам. Используйте только разрешённый код. Облачные запросы оплачиваются отдельно; отмена не гарантирует отмену списания.</span></p>
+                    <p class="form-hint"><span data-i18n="AI отправляет задачу, фрагмент BSL и ограниченный контекст проекта в Norma и его AI-провайдерам. Используйте только разрешённый код. Облачные запросы оплачиваются отдельно; отмена не гарантирует отмену списания.">AI отправляет задачу, фрагмент BSL и ограниченный контекст проекта в Norma и его AI-провайдерам. Используйте только разрешённый код. Облачные запросы оплачиваются отдельно; отмена не гарантирует отмену списания.</span></p>
                     <p class="form-hint"><span data-i18n="Начните без ключа: откройте BSL и выберите локальный аудит или библиотеку БСП. После подключения ключа automatic inline включён согласно настройке; его можно отключить отдельно.">Начните без ключа: откройте BSL и выберите локальный аудит или библиотеку БСП. После подключения ключа automatic inline включён согласно настройке; его можно отключить отдельно.</span></p>
                     <p class="form-hint"><span data-i18n="Длинная AI-задача делает не более двух попыток. Повтор после таймаута или обрыва можно отключить в настройках; обе попытки могут тарифицироваться. Inline автоматически не повторяется.">Длинная AI-задача делает не более двух попыток. Повтор после таймаута или обрыва можно отключить в настройках; обе попытки могут тарифицироваться. Inline автоматически не повторяется.</span></p>
                     <div class="settings-links-row">
@@ -2255,7 +2264,7 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                     for (const id of suggested) { const opt = document.createElement('option'); opt.value = id; dl.appendChild(opt); }
                 }
                 syncCockpitModelsUi(cu, rVal, suggested);
-                if (gatewayTitle) setLocalizedText(gatewayTitle, cu ? 'Шлюз ИИ (BYOM)' : 'Шлюз NormaHub');
+                if (gatewayTitle) setLocalizedText(gatewayTitle, cu ? 'Шлюз ИИ (BYOM)' : 'Шлюз Norma');
                 if (endpointMeta) {
                     hid(endpointMeta, !cu || !message.baseUrl);
                     if (cu && message.baseUrl) setLocalizedText(endpointMeta, 'Шлюз: {url}', { url: message.baseUrl + ((message.isLoopback || message.isLoopbackEndpoint) ? ' (loopback)' : '') });
@@ -3643,7 +3652,7 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
         initUiLanguage();
         $('cockpitModelSelect').setAttribute('aria-label', t('Модель генерации запроса'));
         $('modelSelector').setAttribute('aria-label', t('Рабочая модель AI'));
-        $('apiKeyInput').setAttribute('aria-label', t('API-ключ NormaHub'));
+        $('apiKeyInput').setAttribute('aria-label', t('API-ключ Norma'));
         pm({ type: 'webviewReady' });`);
 
         return `<!DOCTYPE html>
@@ -3652,7 +3661,7 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
     <meta charset="UTF-8">
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${styleSrcDirective}; script-src 'nonce-${cspNonce}'; img-src ${cspSource} data: https:;">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>${translateText('NormaHub · Помощник 1С', this._language)}</title>
+    <title>${translateText('Norma · Помощник 1С', this._language)}</title>
     ${styleHeadTag}
 </head>
 <body class="theme-espresso${!hasInitialAccess ? ' auth-splash-active' : ''}">

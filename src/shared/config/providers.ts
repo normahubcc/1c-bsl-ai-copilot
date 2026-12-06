@@ -28,15 +28,24 @@ export const DEFAULT_NORMAHUB_BASE_URL = 'https://api.normahub.cc/v1';
 export const AI_PROVIDER_PRESETS: readonly AiProviderPreset[] = [
     {
         id: 'normahub',
-        name: 'NormaHub (normahub.cc)',
-        shortLabel: 'NormaHub',
+        name: 'Norma (normahub.cc)',
+        shortLabel: 'Norma',
         baseUrl: DEFAULT_NORMAHUB_BASE_URL,
         supportsOAuth: true,
         requiresApiKey: true,
         keyPlaceholder: 'nr_hub_...',
         defaultReasoningModel: 'gpt-6.1-sol',
         defaultAutocompleteModel: 'deepseek-v4.1-flash-1017',
-        suggestedModels: ['deepseek-v4.1-flash-1017', 'gpt-6.1-sol', 'gpt-6-sol'],
+        suggestedModels: [
+            'deepseek-v4.1-flash-1017',
+            'gpt-6.2-sol',
+            'gpt-6.1-sol',
+            'gpt-6-sol',
+            'claude-opus-5-5',
+            'claude-sonnet-5-5',
+            'claude-fable-5-2',
+            'gemini-4-carbon',
+        ],
     },
     {
         id: 'openai',

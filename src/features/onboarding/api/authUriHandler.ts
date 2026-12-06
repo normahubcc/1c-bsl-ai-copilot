@@ -26,23 +26,23 @@ export function registerNormahubAuthUriHandler(
             });
             if (!parsed) {
                 await vscode.window.showWarningMessage(
-                    translateText('Некорректные данные авторизации NormaHub.', language)
+                    translateText('Некорректные данные авторизации Norma.', language)
                 );
                 return;
             }
             if (parsed.state && !consumeNormahubAuthSession(parsed.state)) {
                 await vscode.window.showWarningMessage(
-                    translateText('Недействительный или устаревший параметр state авторизации NormaHub. Ключ не сохранён.', language)
+                    translateText('Недействительный или устаревший параметр state авторизации Norma. Ключ не сохранён.', language)
                 );
                 return;
             }
             const existingKey = await NormaHubClient.getNormahubApiKey(context);
             if (!parsed.state || Boolean(existingKey)) {
                 const promptKey = !parsed.state && existingKey
-                    ? 'Получен внешний запрос на замену API-ключа NormaHub ({key}) без подтверждённой сессии входа. Заменить текущий ключ?'
+                    ? 'Получен внешний запрос на замену API-ключа Norma ({key}) без подтверждённой сессии входа. Заменить текущий ключ?'
                     : !parsed.state
-                        ? 'Получен внешний запрос на сохранение API-ключа NormaHub ({key}) без подтверждённой сессии входа. Сохранить ключ?'
-                        : 'Заменить текущий API-ключ NormaHub на новый ({key})?';
+                        ? 'Получен внешний запрос на сохранение API-ключа Norma ({key}) без подтверждённой сессии входа. Сохранить ключ?'
+                        : 'Заменить текущий API-ключ Norma на новый ({key})?';
                 const confirmLabel = translateText('Сохранить ключ', language);
                 const decision = await vscode.window.showWarningMessage(
                     translateText(promptKey, language, { key: maskNormahubApiKey(parsed.apiKey) }),
@@ -62,7 +62,7 @@ export function registerNormahubAuthUriHandler(
             await onAuthorized();
             await vscode.commands.executeCommand('normahub1c.mainView.focus');
             await vscode.window.showInformationMessage(
-                translateText('Авторизация NormaHub выполнена. API-ключ сохранён в SecretStorage.', language)
+                translateText('Авторизация Norma выполнена. API-ключ сохранён в SecretStorage.', language)
             );
         },
     });
