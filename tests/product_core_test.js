@@ -271,6 +271,10 @@ async function run() {
   // 5d. Embedded query with leading comment is inspected & refactorQuery accepts * arithmetic while rejecting SELECT *
   const commentedQueryIssues = S.auditCode('Процедура Т()\nЗапрос = Новый Запрос;\nЗапрос.Текст = "// выборка цен\n|ВЫБРАТЬ *\n|ИЗ РегистрНакопления.Товары.Остатки()";\nКонецПроцедуры');
   assert.ok(commentedQueryIssues.some(i => i.rule === 'ITS-QUERY-003'), 'Embedded query with leading comment must be inspected');
+  const bareVtQuery = Q.inspectQuery('ВЫБРАТЬ Ост.Номенклатура ИЗ РегистрНакопления.ТоварыНаСкладах.Остатки КАК Ост ГДЕ Ост.Склад = &Склад');
+  assert.ok(bareVtQuery.issues.some(i => i.code === 'ITS-QUERY-003'), 'Parenless virtual table must trigger ITS-QUERY-003');
+  const paramVtQuery = Q.inspectQuery('ВЫБРАТЬ Ост.Номенклатура ИЗ РегистрНакопления.ТоварыНаСкладах.Остатки(&Дата, Склад = &Склад) КАК Ост');
+  assert.equal(paramVtQuery.issues.some(i => i.code === 'ITS-QUERY-003'), false, 'Parameterized virtual table must not trigger ITS-QUERY-003');
   const arithmeticPrice = priceQuery.replace('Цены.Цена', 'Цены.Цена * Н.Вес КАК Сумма');
   const arithRef = Q.refactorQuery(arithmeticPrice);
   assert.ok(arithRef.appliedOptimizations.length >= 1, 'Arithmetic multiplication * must be allowed in refactorQuery');

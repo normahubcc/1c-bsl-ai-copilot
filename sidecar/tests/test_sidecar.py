@@ -548,6 +548,86 @@ class TestSidecarHTTPServer(unittest.TestCase):
             self.assertEqual(captured_bodies[-1].get("temperature"), 0.1)
             self.assertNotIn("max_completion_tokens", captured_bodies[-1])
 
+    def test_dlp_parity_9_patterns_and_anthropic_messages_routing(self):
+        tg_token = "123456789:" + "A" * 35
+        samples = [
+            ('Строка = "Uid=sa;Pwd=""SuperSecret""Pass99""";";', ["SuperSecret", "Pass99"], None),
+            ('HTTP = Новый HTTPСоединение("api.corp.local", 443, "svc", "HttpPass!2026");', ["HttpPass!2026"], None),
+            ('БД = "postgresql://admin:PgSecret#42@db.corp.local:5432/erp";', ["PgSecret#42"], None),
+            ('ИННОрганизации = "7707083893";', ["7707083893"], None),
+            ('inner_val = "1234567890";', [], "1234567890"),
+            ('СНИЛС = "112-233-445 95";', ["112-233-445 95"], None),
+            ('Email = "chief.acc@corp-1c.ru";', ["chief.acc@corp-1c.ru"], None),
+            ('Тел = "+7 (999) 123-45-67";', ["123-45-67", "+7 (999) 123-45-67"], None),
+            ('Заг = "X-API-Key: VerySecretHeaderKey123";', ["VerySecretHeaderKey123"], None),
+            (f'Бот = "{tg_token}";', [tg_token], None),
+        ]
+        for line, secrets, untouched in samples:
+            _, scrubbed, mapping = _scrub_outbound_prompts("", line, redact_pii=True)
+            for s in secrets:
+                self.assertNotIn(s, scrubbed, msg=f"Leaked {s} in {scrubbed}")
+            if untouched:
+                self.assertIn(untouched, scrubbed)
+            self.assertEqual(_restore_redacted(scrubbed, mapping), line)
+
+        class _AnthropicResp:
+            def __init__(self, body_dict):
+                self._raw = json.dumps(body_dict).encode("utf-8")
+                self._pos = 0
+                self.length = len(self._raw)
+
+            def read1(self, n=-1):
+                if self._pos >= len(self._raw):
+                    return b""
+                chunk = self._raw[self._pos:self._pos + (len(self._raw) if n < 0 else n)]
+                self._pos += len(chunk)
+                self.length -= len(chunk)
+                return chunk
+
+            def read(self, n=-1):
+                return self.read1(n)
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+        captured = []
+
+        def fake_open_anthropic(req, timeout=60):
+            captured.append((req.full_url, {k.lower(): v for k, v in req.header_items()}, json.loads(req.data.decode("utf-8"))))
+            if captured[-1][2].get("max_tokens") == 99:
+                return _AnthropicResp({"stop_reason": "max_tokens", "content": [{"type": "text", "text": "Part"}]})
+            return _AnthropicResp({"stop_reason": "end_turn", "content": [{"type": "text", "text": "Возврат Х * 2;"}]})
+
+        with mock.patch("sidecar.core._open_gateway", side_effect=fake_open_anthropic):
+            res = SidecarCore.call_normahub_llm(
+                "nr_hub_fake_anthropic_test_1234",
+                "https://api.normahub.cc/v1",
+                "claude-opus-5-5",
+                "System BSL",
+                "User BSL",
+                max_tokens=1500,
+            )
+            self.assertEqual(res, "Возврат Х * 2;")
+            url, hdrs, body = captured[-1]
+            self.assertEqual(url, "https://api.normahub.cc/v1/messages")
+            self.assertEqual(hdrs.get("anthropic-version"), "2023-06-01")
+            self.assertEqual(hdrs.get("x-api-key"), "nr_hub_fake_anthropic_test_1234")
+            self.assertEqual(body.get("system"), "System BSL")
+            self.assertEqual(body.get("messages"), [{"role": "user", "content": "User BSL"}])
+
+            with self.assertRaises(RuntimeError):
+                SidecarCore.call_normahub_llm(
+                    "nr_hub_fake_anthropic_test_1234",
+                    "https://api.normahub.cc/v1",
+                    "claude-opus-5-5",
+                    "sys",
+                    "usr",
+                    max_tokens=99,
+                )
+
 
 if __name__ == "__main__":
     unittest.main()

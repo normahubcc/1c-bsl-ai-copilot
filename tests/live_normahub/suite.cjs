@@ -37,6 +37,15 @@ exports.run=async function(){
        const evt=JSON.parse(payload);sseEvents++;
        if(evt.model)record.responseModel=evt.model;
        if(evt.usage)record.usage=evt.usage;
+       if(evt.type==='message_start'){
+        if(evt.message?.model)record.responseModel=evt.message.model;
+        if(evt.message?.usage)record.usage=evt.message.usage;
+       }
+       if(evt.type==='content_block_delta'&&typeof evt.delta?.text==='string')content+=evt.delta.text;
+       if(evt.type==='message_delta'){
+        if(evt.delta?.stop_reason)record.finishReason=evt.delta.stop_reason;
+        if(evt.usage)record.usage=evt.usage;
+       }
        const choice=evt.choices?.[0];
        if(choice?.finish_reason)record.finishReason=choice.finish_reason;
        if(typeof choice?.delta?.content==='string')content+=choice.delta.content;
@@ -47,7 +56,17 @@ exports.run=async function(){
      record.rawContent=content||null;
      if(!sseEvents)record.invalidJson=true;
     }else{
-     try{const p=JSON.parse(data);record.responseModel=p.model??null;record.usage=p.usage??null;record.finishReason=p.choices?.[0]?.finish_reason??null;record.rawContent=p.choices?.[0]?.message?.content??null;if(p.error)record.gatewayError=safe(JSON.stringify(p.error)).slice(0,1000);}catch{record.invalidJson=true;}
+     try{
+      const p=JSON.parse(data);record.responseModel=p.model??null;record.usage=p.usage??null;
+      if(Array.isArray(p.content)){
+       record.finishReason=p.stop_reason??null;
+       record.rawContent=p.content.filter(b=>b?.type==='text'&&typeof b.text==='string').map(b=>b.text).join('')||null;
+      }else{
+       record.finishReason=p.choices?.[0]?.finish_reason??null;
+       record.rawContent=p.choices?.[0]?.message?.content??null;
+      }
+      if(p.error)record.gatewayError=safe(JSON.stringify(p.error)).slice(0,1000);
+     }catch{record.invalidJson=true;}
     }
    });callback(res);
   });

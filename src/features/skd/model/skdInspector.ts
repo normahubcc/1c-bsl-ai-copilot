@@ -174,9 +174,19 @@ export function inspectSkdSchema(input: {
         }
 
         // SKD-OPT-001: virtual table without composer {Filter} or condition &Param
-        const vtHeadRe = /(Регистр(?:Накопления|Сведений|Бухгалтерии|Расчета)\.[А-Яа-яЁёA-Za-z0-9_]+\.(ОстаткиИОбороты|Остатки|Обороты|СрезПоследних|СрезПервых|ОборотыДтКт|ДвиженияССубконто|БазовыеДанные|ДанныеГрафика|ФактическийПериодДействия))\s*\(/gi;
+        const vtHeadRe = /(Регистр(?:Накопления|Сведений|Бухгалтерии|Расчета)\.[А-Яа-яЁёA-Za-z0-9_]+\.(ОстаткиИОбороты|Остатки|Обороты|СрезПоследних|СрезПервых|ОборотыДтКт|ДвиженияССубконто|БазовыеДанные|ДанныеГрафика|ФактическийПериодДействия))(?![\wА-Яа-яЁё])(\s*\()?/gi;
         for (const vtMatch of ds.query.matchAll(vtHeadRe)) {
             const vtMethod = (vtMatch[2] || '').toLowerCase();
+            if (!vtMatch[3]) {
+                issues.push({
+                    code: 'SKD-OPT-001',
+                    severity: 'warning',
+                    dataSet: ds.name,
+                    message: `[Набор "${ds.name}"] Виртуальная таблица в СКД указана без скобок параметров и построительных фильтров {...}.`,
+                    recommendation: 'Добавьте скобки параметров и фигурные скобки {Поле КАК Поле} или явно пробросьте &Параметр условия в параметры виртуальной таблицы.',
+                });
+                break;
+            }
             const openIdx = (vtMatch.index ?? 0) + vtMatch[0].length - 1;
             let depth = 1;
             let cursor = openIdx + 1;

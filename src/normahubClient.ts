@@ -449,7 +449,7 @@ export class NormaHubClient {
 
         const { ca, proxyUrl: configuredProxy } = this.readNetworkExtras();
         const proxyUrl = resolveProxyForTarget(url, configuredProxy, undefined, this.readEndpointPolicy().airGappedOnly);
-        const payload = JSON.stringify(
+        const buildPayload = (useStream: boolean): string => JSON.stringify(
             useAnthropicMessages
                 ? buildAnthropicMessagesBody({
                     model,
@@ -457,7 +457,7 @@ export class NormaHubClient {
                     userPrompt: safeUserPrompt,
                     temperature,
                     maxTokens,
-                    streaming,
+                    streaming: useStream,
                 })
                 : buildChatCompletionBody({
                     model,
@@ -465,12 +465,13 @@ export class NormaHubClient {
                     userPrompt: safeUserPrompt,
                     temperature,
                     maxTokens,
-                    streaming,
+                    streaming: useStream,
                     inlineMode: options?.inlineMode,
                     providerId,
                 })
         );
 
+        let attemptStreaming = streaming;
         let outcomeStatus: 'ok' | 'error' | 'cancelled' = 'error';
         try {
             for (let attempt = 1; attempt <= (options?.retry ? 2 : 1); attempt++) {
@@ -481,10 +482,10 @@ export class NormaHubClient {
                     const rawResponse = await this.completeOnce(
                         apiKey,
                         url,
-                        payload,
+                        buildPayload(attemptStreaming),
                         maxTokens,
                         Math.min(timeoutMs, remainingMs),
-                        streaming,
+                        attemptStreaming,
                         attemptOptions,
                         ca,
                         proxyUrl,
@@ -502,6 +503,10 @@ export class NormaHubClient {
                     if (signal?.aborted) throw new CompletionCancelledError();
                     if (error instanceof NormaHubHttpError || error instanceof NormaHubTransportError) error.attempts = attempt;
                     if (attempt !== 1 || !options?.retry || !isRetryableGatewayFailure(error, options.retry.retryUncertain)) throw error;
+                    if (attemptStreaming && error instanceof NormaHubHttpError && (error.status === 502 || error.status === 503 || error.status === 504) && error.retryable) {
+                        // Upstream streaming adapter may fail before emitting tokens while non-streaming succeeds.
+                        attemptStreaming = false;
+                    }
                     const retryAfter = error instanceof NormaHubHttpError ? error.retryAfterMs : undefined;
                     const backoffMs = 500 + Math.floor(Math.random() * 250);
                     const delayMs = Math.max(backoffMs, retryAfter ?? 0);
