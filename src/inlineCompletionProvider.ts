@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { DEFAULT_AUTOCOMPLETE_MODEL, resolveEffectiveModel } from './shared/config/models';
+import { completionTokenBudget, DEFAULT_AUTOCOMPLETE_MODEL, resolveEffectiveModel } from './shared/config/models';
 import { detectProviderPreset } from './shared/config/providers';
 import { workspaceRoot } from './shared/config/workspace';
 import { isPathIgnoredForAi } from './shared/security/ignorePolicy';
@@ -308,7 +308,7 @@ export class BSLInlineCompletionProvider implements vscode.InlineCompletionItemP
                 systemPrompt,
                 userPrompt,
                 0.1,
-                800,
+                completionTokenBudget(model, 'inline'),
                 { signal: slot.abort.signal, timeoutMs: requestTimeoutMs, inlineMode: true, onDiagnostics: value => { responseDiagnostics = value; } }
             );
             networkMs = Date.now() - netStartedAt;

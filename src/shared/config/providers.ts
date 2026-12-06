@@ -206,3 +206,23 @@ export function extractAvailableModelIds(parsedBody: unknown, host: string, limi
     }
     return models;
 }
+
+const REASONING_MODEL_RE = /(?:^|\/)(?:o[134]|gpt-5|gemini-2\.5-pro|gemini-3)(?:$|[-._:])|(?:^|[-._:/])(?:deepseek-reasoner|deepseek-r1|r1|qwq|qwen3(?:\.\d+)?)(?:$|[-._:/])|-thinking(?:$|[-._:/])/i;
+
+/** Identify reasoning / thinking-capable models needing larger token budgets and timeouts. */
+export function isReasoningCapableModel(model: string): boolean {
+    const trimmed = String(model || '').trim();
+    if (!trimmed) return false;
+    return REASONING_MODEL_RE.test(trimmed);
+}
+
+/** Infer likely provider preset(s) from a pasted API key prefix (`sk-or-` checked before `sk-`). */
+export function detectKeyProvider(key: string): AiProviderId | readonly AiProviderId[] | null {
+    const trimmed = String(key || '').trim();
+    if (!trimmed) return null;
+    if (trimmed.startsWith('nr_hub_')) return 'normahub';
+    if (trimmed.startsWith('AIza')) return 'gemini';
+    if (trimmed.startsWith('sk-or-')) return 'openrouter';
+    if (trimmed.startsWith('sk-')) return ['openai', 'deepseek'];
+    return null;
+}

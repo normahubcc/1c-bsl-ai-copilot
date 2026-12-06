@@ -1,5 +1,7 @@
 import { buildChatCompletionBody } from './shared/config/models';
-import { DEFAULT_NORMAHUB_BASE_URL, extractAvailableModelIds } from './shared/config/providers';
+import { DEFAULT_NORMAHUB_BASE_URL, detectProviderPreset, extractAvailableModelIds } from './shared/config/providers';
+import { USER_AGENT } from './shared/config/version';
+import { createThinkStreamFilter, stripLeadingThinkBlock } from './shared/api/thinkFilter';
 import * as vscode from 'vscode';
 import * as http from 'http';
 import { performance } from 'perf_hooks';
@@ -25,6 +27,7 @@ export type { EndpointPolicyOptions, ValidatedEndpoint } from './shared/api/corp
 
 const SECRET_API_KEY = 'normahub1c.apiKey';
 const SECRET_PROVIDER_KEY_PREFIX = 'normahub1c.providerKey.';
+export const BALANCE_TIMEOUT_MS = 12000;
 
 /**
  * Rejection reason for requests cancelled via AbortSignal.
@@ -290,7 +293,7 @@ export class NormaHubClient {
         return new Promise((resolve) => {
             const url = targetUrl;
             const headers: Record<string, string> = {
-                'User-Agent': 'NormaHub-1C-Copilot/1.1'
+                'User-Agent': USER_AGENT
             };
             if (shouldAttachApiKey(apiKey, url, isLoopback)) {
                 headers['Authorization'] = `Bearer ${apiKey}`;
@@ -359,13 +362,13 @@ export class NormaHubClient {
                 });
                 req.on('timeout', () => {
                     req.destroy();
-                    finish({ balanceRub: 0, currency: 'RUB', status: 'unavailable', error: 'Таймаут соединения со шлюзом' });
+                    finish({ balanceRub: 0, currency: 'RUB', status: 'unavailable', error: 'Таймаут соединения со шлюзом. Проверьте сеть, VPN или normahub1c.proxyUrl.' });
                 });
                 if (!settled) {
                     deadlineTimer = setTimeout(() => {
-                        finish({ balanceRub: 0, currency: 'USD', status: 'unavailable', error: 'Таймаут соединения со шлюзом' });
+                        finish({ balanceRub: 0, currency: 'USD', status: 'unavailable', error: 'Таймаут соединения со шлюзом. Проверьте сеть, VPN или normahub1c.proxyUrl.' });
                         req.destroy();
-                    }, 5000);
+                    }, BALANCE_TIMEOUT_MS);
                 }
             };
 
@@ -373,7 +376,7 @@ export class NormaHubClient {
                 url,
                 method: 'GET',
                 headers,
-                timeoutMs: 5000,
+                timeoutMs: BALANCE_TIMEOUT_MS,
                 ca,
                 proxyUrl,
                 onRequest: attachRequestEvents,
@@ -423,8 +426,12 @@ export class NormaHubClient {
         const dlpSummary = dlpSession.summary();
 
         const streaming = typeof options?.onToken === 'function';
-        const restorer = streaming && restoreRedacted
-            ? dlpSession.createStreamRestorer(options!.onToken!)
+        const thinkFilter = streaming && options?.onToken
+            ? createThinkStreamFilter(options.onToken)
+            : undefined;
+        const dlpTarget = thinkFilter ? thinkFilter.onToken : options?.onToken;
+        const restorer = streaming && restoreRedacted && dlpTarget
+            ? dlpSession.createStreamRestorer(dlpTarget)
             : undefined;
         let lastDiagnostics: CompletionDiagnostics | undefined;
         const attemptOptions: CompletionRequestOptions | undefined = options
@@ -434,12 +441,13 @@ export class NormaHubClient {
                     lastDiagnostics = diagnostics;
                     options.onDiagnostics?.(diagnostics);
                 },
-                onToken: restorer ? restorer.onToken : options.onToken,
+                onToken: restorer ? restorer.onToken : (thinkFilter ? thinkFilter.onToken : options.onToken),
             }
             : undefined;
 
         const { ca, proxyUrl: configuredProxy } = this.readNetworkExtras();
         const proxyUrl = resolveProxyForTarget(url, configuredProxy, undefined, this.readEndpointPolicy().airGappedOnly);
+        const providerId = baseUrl === this.DEFAULT_BASE_URL ? 'normahub' : detectProviderPreset(baseUrl).id;
         const payload = JSON.stringify(buildChatCompletionBody({
             model,
             systemPrompt: safeSystemPrompt,
@@ -448,6 +456,7 @@ export class NormaHubClient {
             maxTokens,
             streaming,
             inlineMode: options?.inlineMode,
+            providerId,
         }));
 
         let outcomeStatus: 'ok' | 'error' | 'cancelled' = 'error';
@@ -468,9 +477,12 @@ export class NormaHubClient {
                         ca,
                         proxyUrl
                     );
-                    const finalResponse = restorer
+                    const restored = restorer
                         ? restorer.flush(rawResponse)
                         : (restoreRedacted ? dlpSession.restore(rawResponse) : rawResponse);
+                    const finalResponse = thinkFilter
+                        ? thinkFilter.flush(restored)
+                        : stripLeadingThinkBlock(restored);
                     outcomeStatus = 'ok';
                     return finalResponse;
                 } catch (error) {
@@ -555,7 +567,8 @@ export class NormaHubClient {
 
             const headers: Record<string, string | number> = {
                 'Content-Type': 'application/json',
-                'Content-Length': Buffer.byteLength(payload)
+                'Content-Length': Buffer.byteLength(payload),
+                'User-Agent': USER_AGENT,
             };
             if (streaming) {
                 headers['Accept'] = 'text/event-stream, application/json';

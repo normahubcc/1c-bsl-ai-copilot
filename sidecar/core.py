@@ -46,6 +46,8 @@ _KNOWN_TOKEN_RE = re.compile(
     r"|\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b)"
 )
 _OPENAI_REASONING_STYLE_RE = re.compile(r"^(?:openai/)?(?:o1|o3|o4|gpt-5)(?:$|[-._])", re.IGNORECASE)
+_LEADING_THINK_RE = re.compile(r"^\s*<think>[\s\S]*?</think>\s*", re.IGNORECASE)
+SIDECAR_USER_AGENT = "NormaHub-1C-Copilot-Sidecar/0.1.0"
 _SNILS_RE = re.compile(r"\b\d{3}-\d{3}-\d{3}[ -]\d{2}\b")
 _INN_RE = re.compile(
     r'((?:[А-Яа-яЁё0-9_]{0,32}(?:ИНН|инн|Инн)[А-Яа-яЁё0-9_]{0,32}|(?<![A-Za-z])(?:INN|Inn|inn)(?:_[A-Za-z0-9_]{1,32}|[A-Z][A-Za-z0-9_]{0,31})?|[A-Za-z0-9_]{1,32}_(?:INN|Inn|inn)(?:_[A-Za-z0-9_]{1,32})?)\s*[:=#>]?\s*(?:""|["\'«])?)(\d{10}|\d{12})(?!\d)'
@@ -446,7 +448,10 @@ class SidecarCore:
             payload_dict["reasoning_effort"] = reasoning_effort
         payload = json.dumps(payload_dict).encode("utf-8")
 
-        headers = {"Content-Type": "application/json"}
+        headers = {
+            "Content-Type": "application/json",
+            "User-Agent": SIDECAR_USER_AGENT,
+        }
         if api_key:
             headers["Authorization"] = f"Bearer {api_key}"
 
@@ -471,7 +476,11 @@ class SidecarCore:
                     result = choice["message"]["content"]
                     if not isinstance(result, str) or not result.strip():
                         raise ValueError("Модель вернула пустой ответ.")
-                    return _restore_redacted(result, dlp_map)
+                    restored = _restore_redacted(result, dlp_map)
+                    cleaned = _LEADING_THINK_RE.sub("", restored, count=1)
+                    if not cleaned.strip():
+                        raise ValueError("Модель вернула пустой ответ.")
+                    return cleaned
             except urllib.error.HTTPError as error:
                 code = _gateway_error_code(error, attempt_deadline)
                 delay = max(0.5 + random.random() * 0.25, _retry_after_seconds(error))
