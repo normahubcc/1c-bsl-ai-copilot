@@ -129,7 +129,7 @@ test('neighbor cache follows document identity and requested method limits',asyn
  assert.deepEqual(getNeighboringModules(active,{...DEFAULT_INLINE_CONTEXT_BUDGETS,maxNeighborModules:0}),[]);
 });
 test('saved object XML invalidates both scanner and inline context',async()=>{
- const root=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'bsl-watch-'))),watchers=[];
+ const root=(fs.realpathSync.native||fs.realpathSync)(fs.mkdtempSync(path.join(os.tmpdir(),'bsl-watch-'))),watchers=[];
  const lookup=api.workspace.getWorkspaceFolder;
  api.workspace.createFileSystemWatcher=pattern=>{
   const callbacks={};watchers.push({pattern,callbacks});
