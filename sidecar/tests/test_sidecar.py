@@ -2,6 +2,7 @@
 
 import json
 import io
+import os
 import socket
 import ssl
 import http.client
@@ -13,8 +14,8 @@ import unittest
 from unittest import mock
 
 from sidecar.config import SidecarConfig
-from sidecar.core import SidecarCore, _NoGatewayRedirect, _read_gateway_body
-from sidecar.server import ThreadingHTTPServer, SidecarHandler
+from sidecar.core import SidecarCore, _NoGatewayRedirect, _read_gateway_body, _scrub_outbound_prompts, _validate_base_url
+from sidecar.server import ThreadingHTTPServer, SidecarHandler, _safe_opt_int
 from sidecar.clipboard_watcher import ClipboardWatcher
 
 
@@ -57,23 +58,60 @@ class TestSidecarCore(unittest.TestCase):
         with self.assertRaises(ValueError):
             SidecarCore.build_batch_query("УстановкаЦен", "Товары", "ЦеныНоменклатуры", register_type="СрезПоследних", fields=["Номенклатура", "Цена"])
 
-    def test_call_normahub_llm_rejects_untrusted_host(self):
-        with self.assertRaises(ValueError) as ctx:
-            SidecarCore.call_normahub_llm(
-                api_key="secret",
-                base_url="https://evil-untrusted-server.com/v1",
-                model="deepseek-v4.1-flash",
+    def test_call_normahub_llm_allows_custom_https_byom(self):
+        success = json.dumps({"choices": [{"finish_reason": "stop", "message": {"content": "Готово"}}]}).encode()
+        with mock.patch("sidecar.core._open_gateway", return_value=io.BytesIO(success)) as open_url:
+            res = SidecarCore.call_normahub_llm(
+                api_key="byom-key",
+                base_url="https://llm.company.example/openai/v1/",
+                model="deepseek-v4.1-flash-1017",
                 system_prompt="test",
-                user_prompt="test"
+                user_prompt="test",
             )
-        self.assertIn("fixed NormaHub endpoint", str(ctx.exception))
+            self.assertEqual(res, "Готово")
+            req = open_url.call_args.args[0]
+            self.assertEqual(req.full_url, "https://llm.company.example/openai/v1/chat/completions")
+            self.assertEqual(req.headers.get("Authorization"), "Bearer byom-key")
 
-    def test_call_normahub_llm_rejects_local_endpoint(self):
+    def test_call_normahub_llm_allows_loopback_http_with_empty_key(self):
+        success = json.dumps({"choices": [{"finish_reason": "stop", "message": {"content": "Локально"}}]}).encode()
+        for url in ("http://127.0.0.1:11434/v1", "http://localhost:1234/v1", "http://[::1]:11434/v1"):
+            with mock.patch("sidecar.core._open_gateway", return_value=io.BytesIO(success)) as open_url:
+                res = SidecarCore.call_normahub_llm(
+                    api_key="",
+                    base_url=url,
+                    model="llama3.1",
+                    system_prompt="test",
+                    user_prompt="test",
+                )
+                self.assertEqual(res, "Локально")
+                req = open_url.call_args.args[0]
+                self.assertNotIn("Authorization", req.headers)
+
+    def test_call_normahub_llm_rejects_blocked_schemes_and_metadata_ip(self):
+        blocked = [
+            "file:///etc/passwd",
+            "ftp://example.com/v1",
+            "http://remote-plain-http.example.com/v1",
+            "http://169.254.169.254/latest/meta-data",
+            "https://169.254.169.254/v1",
+            "https://[::ffff:169.254.169.254]/v1",
+            "https://2852039166/v1",
+        ]
+        for bad_url in blocked:
+            with self.assertRaises(ValueError, msg=bad_url):
+                SidecarCore.call_normahub_llm(
+                    api_key="secret",
+                    base_url=bad_url,
+                    model="deepseek-v4.1-flash-1017",
+                    system_prompt="test",
+                    user_prompt="test",
+                )
         with self.assertRaises(ValueError):
             SidecarCore.call_normahub_llm(
-                api_key="secret",
-                base_url="http://127.0.0.1:8080/v1",
-                model="deepseek-v4.1-flash",
+                api_key="",
+                base_url="https://api.openai.com/v1",
+                model="gpt-4o",
                 system_prompt="test",
                 user_prompt="test",
             )
@@ -246,6 +284,7 @@ class TestSidecarHTTPServer(unittest.TestCase):
             data = json.loads(resp.read().decode("utf-8"))
             self.assertEqual(data["status"], "ok")
             self.assertEqual(data["service"], "1c-configurator-sidecar")
+            self.assertEqual(data["version"], "2.0.0")
 
     def test_audit_endpoint(self):
         url = f"http://127.0.0.1:{self.port}/v1/audit"
@@ -359,12 +398,99 @@ class TestSidecarHTTPServer(unittest.TestCase):
             urllib.request.urlopen(req)
         self.assertEqual(error.exception.code, 403)
 
+    def test_require_auth_blocks_empty_token(self):
+        SidecarHandler._auth_token = ""
+        SidecarHandler._require_auth = True
+        url = f"http://127.0.0.1:{self.port}/health"
+        try:
+            with self.assertRaises(urllib.error.HTTPError) as ctx:
+                urllib.request.urlopen(url)
+            self.assertEqual(ctx.exception.code, 401)
+        finally:
+            SidecarHandler._require_auth = False
+
+    def test_phase2_skd_cfe_and_logcfg(self):
+        cfg = SidecarCore.generate_logcfg(preset="locks", history_hours=12)
+        self.assertIn("TLOCK", cfg["xml"])
+        self.assertIn('history="12"', cfg["xml"])
+
+        skd = SidecarCore.inspect_skd(schema_xml='<DataCompositionSchema><dataSet xsi:type="DataSetQuery"><name>Данные</name><query>ВЫБРАТЬ * ИЗ РегистрНакопления.Товары.Остатки()</query></dataSet></DataCompositionSchema>')
+        self.assertTrue(skd["schemaRecognized"])
+        self.assertTrue(any(i["code"] == "SKD-OPT-001" for i in skd["issues"]))
+
+        upg = SidecarCore.analyze_cfe_upgrade(
+            extension_module_code='&ИзменениеИКонтроль("Тест")\nПроцедура Расш_Тест()\nКонецПроцедуры',
+            new_vendor_module_code='Процедура Другой() Экспорт\nКонецПроцедуры',
+        )
+        self.assertEqual(upg["criticalCount"], 1)
+        self.assertEqual(upg["conflicts"][0]["code"], "CFE-UPG-001")
+
     def test_unrecognized_and_fast_logs_are_not_incidents(self):
         for text in ("not a log", "00:01.000000-1,DBPOSTGR,1,Sql=SELECT 1"):
             result = SidecarCore.analyze_tech_log(text)
             self.assertEqual(result["diagnoses_count"], 0)
             self.assertNotIn("✅", result["report"])
 
+    def test_phase21_ssrf_dlp_runtime_auth_and_routes(self):
+        for bad_url in (
+            "https://[fd00:ec2::254]/v1",
+            "https://metadata.google.internal./v1",
+            "https://100.100.100.200/v1",
+            "https://0.0.0.0/v1",
+        ):
+            with self.assertRaises(ValueError):
+                _validate_base_url(bad_url)
+
+        with mock.patch.dict(os.environ, {"NORMAHUB_DLP_ENABLED": "1", "NORMAHUB_DLP_REDACT_PII": "1"}):
+            sys_p, usr_p, mapping = _scrub_outbound_prompts(
+                "",
+                'Pwd=""Secret""""Pass""; postgres://u:PgPwd99@pg/erp; ИНН = "7707083893"',
+            )
+            self.assertEqual(sys_p, "")
+            self.assertNotIn('Secret""""Pass', usr_p)
+            self.assertNotIn("PgPwd99", usr_p)
+            self.assertNotIn("7707083893", usr_p)
+            self.assertIn('Pwd=""<REDACTED_SECRET_', usr_p)
+            self.assertGreaterEqual(len(mapping), 3)
+
+        self.assertEqual(_safe_opt_int(None, 24), 24)
+        self.assertEqual(_safe_opt_int("12", 24), 12)
+        with self.assertRaises(ValueError):
+            _safe_opt_int("not-an-int", 24)
+
+        watcher = ClipboardWatcher(SidecarConfig())
+        clip_out = watcher.process_text("00:01.000000-2500000,DBPOSTGRS,1,Sql=SELECT 1\n00:02.000000-100,TLOCK,1")
+        self.assertIsNotNone(clip_out)
+        self.assertIn("DBPOSTGRS", clip_out)
+
+        with mock.patch.dict(os.environ, {"SIDECAR_REQUIRE_AUTH": "1"}):
+            SidecarHandler._auth_token = ""
+            SidecarHandler._require_auth = False
+            with self.assertRaises(urllib.error.HTTPError) as auth_err:
+                urllib.request.urlopen(f"http://127.0.0.1:{self.port}/health")
+            self.assertEqual(auth_err.exception.code, 401)
+
+        def post_json(path_str, body):
+            req = urllib.request.Request(
+                f"http://127.0.0.1:{self.port}{path_str}",
+                data=json.dumps(body).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req) as resp:
+                return resp.status, json.loads(resp.read().decode("utf-8"))
+
+        st1, d1 = post_json("/v1/query/inspect", {"queryText": "ВЫБРАТЬ Т.Ссылка ИЗ Документ.Заказ КАК Т"})
+        self.assertEqual(st1, 200)
+        self.assertTrue(d1["recognized"])
+
+        st2, d2 = post_json("/v1/bsp", {"query": "ЗначениеРеквизитаОбъекта"})
+        self.assertEqual(st2, 200)
+        self.assertGreaterEqual(len(d2.get("results", [])), 1)
+
+        st3, d3 = post_json("/v1/logcfg", {"preset": "slow_sql", "historyHours": None, "slowSqlMs": None})
+        self.assertEqual(st3, 200)
+        self.assertIn("DBPOSTGRS", d3["xml"])
 
 
 if __name__ == "__main__":

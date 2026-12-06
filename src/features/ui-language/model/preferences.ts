@@ -1,12 +1,16 @@
 import * as vscode from 'vscode';
-import { isUiLanguage, UiLanguage } from '../../../shared/i18n/translator';
+import {
+    detectUiLanguageFromIdeLocale,
+    isUiLanguage,
+    UiLanguage,
+} from '../../../shared/i18n/languages';
 
 export const UI_LANGUAGE_KEY = 'normahub1c.uiLanguage';
 
 export function preferredUiLanguage(context: vscode.ExtensionContext): UiLanguage {
     const stored = context.globalState?.get<string>(UI_LANGUAGE_KEY);
     if (isUiLanguage(stored)) return stored;
-    return (vscode.env?.language || 'ru').toLowerCase().startsWith('ru') ? 'ru' : 'en';
+    return detectUiLanguageFromIdeLocale(vscode.env?.language);
 }
 
 export async function saveUiLanguage(context: vscode.ExtensionContext, value: unknown): Promise<UiLanguage> {

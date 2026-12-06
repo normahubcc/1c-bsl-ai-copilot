@@ -72,7 +72,7 @@ export class McpServer1C {
                     },
                     serverInfo: {
                         name: '1c-bsl-ai-copilot-mcp',
-                        version: '1.1.0'
+                        version: '2.0.0'
                     }
                 });
                 break;
@@ -104,10 +104,17 @@ export class McpServer1C {
     }
 
     private getToolsList() {
+        const readOnlyLocalAnnotations = {
+            readOnlyHint: true,
+            destructiveHint: false,
+            idempotentHint: true,
+            openWorldHint: false
+        };
         return [
             {
                 name: '1c_audit_standards',
                 description: 'Аудит BSL-кода на соответствие стандартам разработки фирмы «1С» (ИТС) и БСП: поиск вызовов в циклах, отсутствия блокировок данных, модальных вызовов; ограниченный набор эвристик, без гарантии полноты ИТС.',
+                annotations: { ...readOnlyLocalAnnotations },
                 inputSchema: {
                     type: 'object',
                     properties: {
@@ -123,6 +130,7 @@ export class McpServer1C {
             {
                 name: '1c_build_batch_query',
                 description: 'Шаблон контроля дефицита по явно заданным полям: временные таблицы (ПОМЕСТИТЬ ВТ_), индексирование (ИНДЕКСИРОВАТЬ ПО), виртуальные таблицы с параметрами среза и МенеджерВременныхТаблиц.',
+                annotations: { ...readOnlyLocalAnnotations },
                 inputSchema: {
                     type: 'object',
                     properties: {
@@ -157,6 +165,7 @@ export class McpServer1C {
             {
                 name: '1c_inspect_query',
                 description: 'Локальные структурные проверки и подсказки производительности запроса 1С. syntaxChecked=false, isValid=null не подтверждает синтаксис; false означает найденную структурную ошибку.',
+                annotations: { ...readOnlyLocalAnnotations },
                 inputSchema: {
                     type: 'object',
                     properties: {
@@ -170,7 +179,8 @@ export class McpServer1C {
             },
             {
                 name: '1c_generate_extension',
-                description: 'BSL-шаблон перехвата метода для расширения конфигурации (cfe) без снятия конфигурации с поддержки (&Вместо, &Перед, &После).',
+                description: 'BSL-шаблон перехвата метода для расширения конфигурации (cfe) без снятия конфигурации с поддержки (&Вместо, &Перед, &После, &ИзменениеИКонтроль с исходником поставщика).',
+                annotations: { ...readOnlyLocalAnnotations },
                 inputSchema: {
                     type: 'object',
                     properties: {
@@ -180,7 +190,7 @@ export class McpServer1C {
                         },
                         directive: {
                             type: 'string',
-                            enum: ['Вместо', 'Перед', 'После'],
+                            enum: ['Вместо', 'Перед', 'После', 'ИзменениеИКонтроль'],
                             description: 'Директива расширения 1С'
                         },
                         moduleType: {
@@ -200,6 +210,23 @@ export class McpServer1C {
                         customLogic: {
                             type: 'string',
                             description: 'Пользовательская бизнес-логика для вставки в перехват'
+                        },
+                        originalMethodCode: {
+                            type: 'string',
+                            description: 'Исходный BSL-код типового метода поставщика (обязателен для &ИзменениеИКонтроль)'
+                        },
+                        removeSnippet: {
+                            type: 'string',
+                            description: 'Точный фрагмент типового метода для оборачивания в #Удаление/#КонецУдаления'
+                        },
+                        insertAfterSnippet: {
+                            type: 'string',
+                            description: 'Опорная строка в теле метода, после которой вставляется #Вставка'
+                        },
+                        compilationDirective: {
+                            type: 'string',
+                            enum: ['&НаКлиенте', '&НаСервере', '&НаКлиентеНаСервереБезКонтекста', '&НаСервереБезКонтекста'],
+                            description: 'Директива компиляции 1С для сгенерированного перехвата'
                         }
                     },
                     required: ['targetMethod', 'directive']
@@ -207,26 +234,63 @@ export class McpServer1C {
             },
             {
                 name: '1c_bsp_search',
-                description: 'Поиск стандартных методов Библиотеки Стандартных Подсистем (БСП) фирмы «1С» для исключения дублирования и тяжелых ручных вызовов.',
+                description: 'Гибридный поиск методов БСП 3.1 и экспортных процедур общих модулей проекта (CommonModules).',
+                annotations: { ...readOnlyLocalAnnotations },
                 inputSchema: {
                     type: 'object',
                     properties: {
                         query: {
                             type: 'string',
                             description: 'Поисковый запрос (например: "чтение реквизита", "длительные операции", "строки")'
+                        },
+                        workspacePath: {
+                            type: 'string',
+                            description: 'Опциональный путь к проекту 1С для включения общих модулей конфигурации'
                         }
                     }
                 }
             },
             {
                 name: '1c_scan_metadata',
-                description: 'Сканирование метаданных конфигурации 1С (Configuration.xml или проект EDT) для построения контекста справочников, документов и регистров.',
+                description: 'Сканирование метаданных конфигурации 1С (Configuration.xml или проект EDT) для построения контекста справочников, документов и регистров с Path-Jail и пагинацией.',
+                annotations: { ...readOnlyLocalAnnotations },
                 inputSchema: {
                     type: 'object',
                     properties: {
                         workspacePath: {
                             type: 'string',
                             description: 'Абсолютный путь к каталогу конфигурации 1С'
+                        },
+                        offset: {
+                            type: 'integer',
+                            minimum: 0,
+                            default: 0,
+                            description: 'Смещение для пагинации объектов метаданных (по умолчанию 0)'
+                        },
+                        limit: {
+                            type: 'integer',
+                            minimum: 1,
+                            maximum: 250,
+                            default: 100,
+                            description: 'Максимум объектов на странице (по умолчанию 100, макс 250)'
+                        },
+                        kind: {
+                            type: 'string',
+                            description: 'Фильтр по виду объекта (Справочник, Документ, РегистрНакопления, РегистрСведений, ПланВидовХарактеристик, Перечисление)'
+                        },
+                        query: {
+                            type: 'string',
+                            description: 'Фильтр по имени или синониму объекта метаданных'
+                        },
+                        compact: {
+                            type: 'boolean',
+                            default: true,
+                            description: 'Компактный формат (по умолчанию true): имя, вид и счётчики реквизитов/ТЧ без полного дампа полей'
+                        },
+                        forceRefresh: {
+                            type: 'boolean',
+                            default: false,
+                            description: 'Сбросить кеш метаданных перед сканированием конфигурации'
                         }
                     },
                     required: ['workspacePath']
@@ -235,6 +299,7 @@ export class McpServer1C {
             {
                 name: '1c_generate_bdd_feature',
                 description: 'Оформление .feature с полным требованием и явными шагами из библиотеки Vanessa. stepCount и executionVerified показывают состав черновика; исполнение не подтверждается.',
+                annotations: { ...readOnlyLocalAnnotations },
                 inputSchema: {
                     type: 'object',
                     properties: {
@@ -263,21 +328,36 @@ export class McpServer1C {
             },
             {
                 name: '1c_analyze_tech_log',
-                description: 'Локальный разбор поддерживаемых событий Технологического Журнала 1С (ТЖ): события TLOCK, TDEADLOCK, EXCP, SDBL/DBPOSTGR/DBMSSQL с локализацией в коде BSL и архитектурными рекомендациями High-Load.',
+                description: 'High-Load анализатор Технологического Журнала 1С (ТЖ): текст или потоковый разбор файлов/каталогов rphost_*.log с графом WaitConnections <-> t:connectID, Топ-N контекстов/SQL, таблицами _AccumRg* и planSQLText.',
+                annotations: { ...readOnlyLocalAnnotations },
                 inputSchema: {
                     type: 'object',
                     properties: {
                         rawLog: {
                             type: 'string',
                             description: 'Сырой текст фрагмента технологического журнала 1С'
+                        },
+                        logPath: {
+                            type: 'string',
+                            description: 'Путь к файлу или каталогу логов rphost_*.log для потокового анализа'
+                        },
+                        workspacePath: {
+                            type: 'string',
+                            description: 'Корневой каталог для ограничения Path-Jail при чтении logPath'
+                        },
+                        topN: {
+                            type: 'integer',
+                            minimum: 1,
+                            maximum: 20,
+                            description: 'Количество записей в Топ-N контекстов и SQL-шаблонов (по умолчанию 5)'
                         }
-                    },
-                    required: ['rawLog']
+                    }
                 }
             },
             {
                 name: '1c_refactor_query',
                 description: 'Подготовка пакета из одного SELECT с одним виртуальным JOIN. Сохраняет имена полей и семантику NULL; неподдерживаемый вход возвращает без изменений с reason. Выборка становится вторым результатом пакета.',
+                annotations: { ...readOnlyLocalAnnotations },
                 inputSchema: {
                     type: 'object',
                     properties: {
@@ -287,6 +367,113 @@ export class McpServer1C {
                         }
                     },
                     required: ['rawQuery']
+                }
+            },
+            {
+                name: '1c_review_git_diff',
+                description: 'Локальный аудит Git Diff модулей BSL (.bsl/.os) по стандартам ИТС, запросам и правилам команды (.1c-copilot-rules.md) с фильтрацией .normahubignore.',
+                annotations: { ...readOnlyLocalAnnotations },
+                inputSchema: {
+                    type: 'object',
+                    properties: {
+                        workspacePath: {
+                            type: 'string',
+                            description: 'Путь к Git-репозиторию конфигурации 1С'
+                        },
+                        diffText: {
+                            type: 'string',
+                            description: 'Готовый unified diff (альтернатива вызову git diff)'
+                        },
+                        staged: {
+                            type: 'boolean',
+                            description: 'Проверять только staged изменения (git diff --cached)'
+                        },
+                        baseRef: {
+                            type: 'string',
+                            description: 'Базовая ветка/коммит для сравнения (например origin/main)'
+                        },
+                        disabledRules: {
+                            type: 'array',
+                            items: { type: 'string' },
+                            description: 'Отключённые правила аудита.'
+                        }
+                    }
+                }
+            },
+            {
+                name: '1c_inspect_skd',
+                description: 'Анализ XML-схемы компоновки данных 1С СКД (DataCompositionSchema): аудит запросов всех наборов, параметров виртуальных таблиц, объектных связей в памяти и autoFillFields.',
+                annotations: { ...readOnlyLocalAnnotations },
+                inputSchema: {
+                    type: 'object',
+                    properties: {
+                        schemaXml: {
+                            type: 'string',
+                            description: 'XML-текст схемы СКД (DataCompositionSchema)'
+                        },
+                        schemaPath: {
+                            type: 'string',
+                            description: 'Путь к файлу XML схемы СКД'
+                        },
+                        workspacePath: {
+                            type: 'string',
+                            description: 'Путь к рабочей области для проверки Path-Jail'
+                        }
+                    }
+                }
+            },
+            {
+                name: '1c_analyze_cfe_upgrade',
+                description: 'Анализ конфликтов расширения конфигурации CFE при обновлении типовой конфигурации (проверка сигнатур, удалённых методов, #Удаление/#Вставка блоков и 3-way изменений под &Вместо).',
+                annotations: { ...readOnlyLocalAnnotations },
+                inputSchema: {
+                    type: 'object',
+                    properties: {
+                        extensionModuleCode: {
+                            type: 'string',
+                            description: 'BSL-код модуля расширения CFE'
+                        },
+                        newVendorModuleCode: {
+                            type: 'string',
+                            description: 'BSL-код соответствующего модуля нового типового релиза'
+                        },
+                        oldVendorModuleCode: {
+                            type: 'string',
+                            description: 'BSL-код модуля старого типового релиза для 3-way анализа &Вместо'
+                        }
+                    },
+                    required: ['extensionModuleCode', 'newVendorModuleCode']
+                }
+            },
+            {
+                name: '1c_generate_logcfg',
+                description: 'Генерация готового конфигурационного файла logcfg.xml технологического журнала 1С для расследования блокировок, медленного SQL и исключений.',
+                annotations: { ...readOnlyLocalAnnotations },
+                inputSchema: {
+                    type: 'object',
+                    properties: {
+                        preset: {
+                            type: 'string',
+                            enum: ['locks', 'slow_sql', 'exceptions', 'full_incident'],
+                            description: 'Профиль сбора событий ТЖ (по умолчанию full_incident)'
+                        },
+                        logDir: {
+                            type: 'string',
+                            description: 'Каталог сохранения логов на сервере 1С'
+                        },
+                        historyHours: {
+                            type: 'integer',
+                            minimum: 1,
+                            maximum: 168,
+                            description: 'Глубина хранения логов в часах (1..168, по умолчанию 24)'
+                        },
+                        slowSqlMs: {
+                            type: 'integer',
+                            minimum: 100,
+                            maximum: 600000,
+                            description: 'Порог медленных SQL/SDBL событий в миллисекундах (по умолчанию 1000)'
+                        }
+                    }
                 }
             }
         ];

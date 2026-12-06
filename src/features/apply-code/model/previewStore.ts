@@ -28,21 +28,86 @@ export interface PreviewTaskBinding {
     readonly isCurrent: () => boolean;
 }
 
-export function captureEditorTarget(replaceText?: string): EditorTarget | undefined {
+export interface PreviewRefinementMeta {
+    readonly iteration: number;
+    readonly history: readonly string[];
+    readonly refinable: boolean;
+}
+
+export type CaptureEditorTargetOptions =
+    | string
+    | {
+        readonly allowAnySelection?: boolean;
+        readonly explicitRange?: { readonly start: number; readonly end: number };
+    };
+
+export function captureEditorTarget(replaceTextOrOpts?: CaptureEditorTargetOptions): EditorTarget | undefined {
     const editor = vscode.window.activeTextEditor;
     if (!editor || !isBslDocument(editor.document)) return undefined;
     const document = editor.document;
     const lifecycleRevision = targetRevision(document.uri);
     const baseText = document.getText();
-    const selection = replaceText !== undefined && !editor.selection.isEmpty && document.getText(editor.selection) === replaceText
-        ? new vscode.Range(editor.selection.start, editor.selection.end) : undefined;
-    const start = document.offsetAt(selection?.start ?? editor.selection.active);
-    const end = selection ? document.offsetAt(selection.end) : start;
+    let selection: vscode.Range | undefined;
+    let start: number;
+    let end: number;
+
+    if (replaceTextOrOpts && typeof replaceTextOrOpts === 'object' && replaceTextOrOpts.explicitRange) {
+        const clampedStart = Math.max(0, Math.min(baseText.length, replaceTextOrOpts.explicitRange.start));
+        const clampedEnd = Math.max(clampedStart, Math.min(baseText.length, replaceTextOrOpts.explicitRange.end));
+        if (clampedEnd > clampedStart && typeof document.positionAt === 'function') {
+            selection = new vscode.Range(document.positionAt(clampedStart), document.positionAt(clampedEnd));
+        }
+        start = clampedStart;
+        end = clampedEnd;
+    } else if (replaceTextOrOpts && typeof replaceTextOrOpts === 'object' && replaceTextOrOpts.allowAnySelection) {
+        if (!editor.selection.isEmpty) {
+            const s = document.offsetAt(editor.selection.start);
+            const e = document.offsetAt(editor.selection.end);
+            if (e > s && e - s <= 16000) {
+                selection = new vscode.Range(editor.selection.start, editor.selection.end);
+                start = s;
+                end = e;
+            } else {
+                start = document.offsetAt(editor.selection.active);
+                end = start;
+            }
+        } else {
+            start = document.offsetAt(editor.selection.active);
+            end = start;
+        }
+    } else {
+        const replaceText = typeof replaceTextOrOpts === 'string' ? replaceTextOrOpts : undefined;
+        selection = replaceText !== undefined && !editor.selection.isEmpty && document.getText(editor.selection) === replaceText
+            ? new vscode.Range(editor.selection.start, editor.selection.end) : undefined;
+        start = document.offsetAt(selection?.start ?? editor.selection.active);
+        end = selection ? document.offsetAt(selection.end) : start;
+    }
+
     return Object.freeze({
         baseText: baseText.length <= 1024 * 1024 ? baseText : undefined, document: editor.document, uri: editor.document.uri, version: editor.document.version,
         lifecycleRevision,
-        position: editor.selection.active, name: editor.document.fileName.split(/[/\\]/).pop() || 'BSL',
+        position: selection?.start ?? editor.selection.active, name: editor.document.fileName.split(/[/\\]/).pop() || 'BSL',
         selection, source: snapshotDocument(document, lifecycleRevision), offsets: Object.freeze({ start, end })
+    });
+}
+
+export function captureRangeTarget(document: vscode.TextDocument, range: vscode.Range): EditorTarget | undefined {
+    if (!document || !isBslDocument(document) || (document as { isClosed?: boolean }).isClosed) return undefined;
+    const lifecycleRevision = targetRevision(document.uri);
+    const baseText = document.getText();
+    const start = document.offsetAt(range.start);
+    const end = document.offsetAt(range.end);
+    return Object.freeze({
+        baseText: baseText.length <= 1024 * 1024 ? baseText : undefined,
+        document,
+        uri: document.uri,
+        version: document.version,
+        lifecycleRevision,
+        position: range.start,
+        name: document.fileName.split(/[/\\]/).pop() || 'BSL',
+        selection: new vscode.Range(range.start, range.end),
+        source: snapshotDocument(document, lifecycleRevision),
+        offsets: Object.freeze({ start, end })
     });
 }
 
@@ -50,26 +115,40 @@ export function captureEditorTarget(replaceText?: string): EditorTarget | undefi
 export class PreviewStore {
     private nextId = 0;
     private applying = new Set<string>();
-    private records = new Map<string, { code: string; language: string; target?: EditorTarget; change?: SingleFileChange; binding?: PreviewTaskBinding }>();
+    private records = new Map<string, { code: string; language: string; target?: EditorTarget; change?: SingleFileChange; binding?: PreviewTaskBinding; meta?: PreviewRefinementMeta }>();
 
-    add(code: string, language = 'bsl', target?: EditorTarget, binding?: PreviewTaskBinding) {
+    add(code: string, language = 'bsl', target?: EditorTarget, binding?: PreviewTaskBinding, meta?: PreviewRefinementMeta) {
         if (binding && sha256Text(code) !== binding.contentHash) throw new Error('Содержимое результата изменилось. Повторите генерацию.');
         if (binding && target && binding.task.sourceSnapshotHash !== editorSnapshotHash(target.source)) throw new Error('Результат относится к другому исходному модулю. Повторите генерацию.');
         const change = language === 'bsl' && target ? createSingleFileChange(target.source, target.offsets, code, binding?.task.taskId) : undefined;
         const id = String(++this.nextId);
         const capturedBinding = binding ? Object.freeze({ task: binding.task, contentHash: binding.contentHash, isCurrent: binding.isCurrent }) : undefined;
-        this.records.set(id, { code, language, target, change, binding: capturedBinding });
+        const capturedMeta = meta ? Object.freeze({ iteration: meta.iteration, history: Object.freeze([...meta.history]), refinable: Boolean(meta.refinable) }) : undefined;
+        this.records.set(id, { code, language, target, change, binding: capturedBinding, meta: capturedMeta });
         if (this.records.size > 30) this.records.delete(this.records.keys().next().value!);
         return { reviewAvailable: !!change && typeof target?.baseText === 'string', previewId: id, targetName: target?.name, targetVersion: target?.version, replacesSelection: !!target?.selection,
             ...(change ? { changeSetId: change.changeSetId, baseSnapshotHash: change.baseSnapshotHash, candidateHash: change.contentHash } : {}),
             ...(binding ? { taskId: binding.task.taskId, candidateHash: binding.contentHash, sourceCurrent: binding.isCurrent(),
-                comparisonAvailable: binding.task.kind === 'query' && !!target } : {}), executionVerified: false };
+                comparisonAvailable: binding.task.kind === 'query' && !!target } : {}),
+            ...(capturedMeta?.refinable ? { refinable: true, iteration: capturedMeta.iteration } : {}),
+            executionVerified: false };
+    }
+
+    public getRefinementBase(id: string): { readonly code: string; readonly iteration: number; readonly history: readonly string[] } | undefined {
+        const record = this.records.get(id);
+        if (!record || record.language !== 'bsl' || !record.meta?.refinable) {
+            return undefined;
+        }
+        return {
+            code: record.code,
+            iteration: record.meta.iteration || 1,
+            history: [...record.meta.history]
+        };
     }
 
     captureReview(id: string) {
         const record = this.get(id), { target, change } = record;
         if (!target || !change || typeof target.baseText !== 'string') throw new Error('Для этого результата нет снимка изменения.');
-        if (target.baseText.length > 1024 * 1024) throw new Error('Модуль превышает лимит native diff 2 MiB.');
         const isCurrent = () => this.records.get(id) === record && vscode.workspace.isTrusted === true &&
             snapshotMatches(target.document, targetRevision(target.uri), target.source) && (!record.binding || record.binding.isCurrent());
         if (!isCurrent()) throw new Error('Исходный контекст изменился. Повторите генерацию.');

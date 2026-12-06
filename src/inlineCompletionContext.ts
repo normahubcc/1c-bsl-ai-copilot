@@ -1,10 +1,13 @@
 import * as vscode from 'vscode';
 import * as path from 'path';
 import { MetadataScanner } from './metadataScanner';
+import { ConfigurationMetadata } from './types';
 import { workspaceRoot as resolveWorkspaceRoot } from './shared/config/workspace';
 import { BSPHelper } from './bspHelper';
 import { exportedSignatures, moduleIdentity } from './shared/bsl/moduleContext';
 import { BSLTokenizer, BSLScopeAnalyzer, BSLScopeContext } from './bslTokenizer';
+import { isPathIgnoredForAi } from './shared/security/ignorePolicy';
+import { MetadataRagQuery } from './features/project-context/metadataRag';
 
 /**
  * Fast, deterministic context layer for inline completion (Prompt 3).
@@ -102,7 +105,8 @@ export function truncateCodePoints(text: string, maxChars: number, keep: 'head' 
 interface MetaCacheEntry {
     mtimeMs: string;
     trust: MetadataTrust;
-    /** Full untruncated summary; budgets apply at render time. */
+    metadata: ConfigurationMetadata;
+    /** Fallback formatted summary when RAG query is absent. */
     summary: string;
     objectCount: number;
     sourcePath: string;
@@ -129,7 +133,8 @@ const SYNTHETIC_BANNER =
 async function getTrustedMetadata(
     rootPath: string,
     budgets: InlineContextBudgets,
-    includeSyntheticFallback: boolean
+    includeSyntheticFallback: boolean,
+    ragQuery?: MetadataRagQuery
 ): Promise<TrustedMetadataContext> {
     const key = rootPath ? path.resolve(rootPath) : '';
     const mtimeMs = getConfigMtimeMs(rootPath);
@@ -138,7 +143,6 @@ async function getTrustedMetadata(
     let entry = cached && cached.mtimeMs === mtimeMs ? cached : undefined;
     if (!entry) {
         if (key && (!cached || cached.mtimeMs !== mtimeMs)) {
-            // Configuration source changed (or first sight): drop the raw scan cache.
             MetadataScanner.clearCache(rootPath);
         }
         const meta = await MetadataScanner.scanWorkspace(rootPath);
@@ -146,6 +150,7 @@ async function getTrustedMetadata(
         entry = {
             mtimeMs,
             trust,
+            metadata: meta,
             summary: MetadataScanner.formatForPrompt(meta),
             objectCount: meta.objects.length,
             sourcePath: meta.sourcePath || key,
@@ -154,9 +159,12 @@ async function getTrustedMetadata(
     }
 
     if (entry.trust === 'real') {
+        const rendered = ragQuery
+            ? MetadataScanner.formatRelevantForPrompt(entry.metadata, ragQuery, budgets.metadataChars)
+            : entry.summary;
         return {
             trust: 'real',
-            summary: truncateCodePoints(entry.summary, budgets.metadataChars, 'head'),
+            summary: truncateCodePoints(rendered, budgets.metadataChars, 'head'),
             objectCount: entry.objectCount,
             sourcePath: entry.sourcePath,
         };
@@ -231,6 +239,12 @@ export function getNeighboringModules(
             continue;
         }
         if (doc.isClosed) continue;
+        const neighborCfg = vscode.workspace.getConfiguration?.('normahub1c', doc.uri);
+        const extraIgnored = neighborCfg?.get<string[]>('ignoredPaths', []) || [];
+        const effectiveNeighborRoot = neighborRoot?.uri?.fsPath || activeRoot?.uri?.fsPath || '';
+        if (isPathIgnoredForAi(fileName || doc.uri.toString(), effectiveNeighborRoot, extraIgnored)) {
+            continue;
+        }
         const key = doc.uri.toString();
         seen.add(key);
         const cached = signatureCache.get(key);
@@ -320,8 +334,13 @@ export async function buildInlineCompletionContext(
         options?.workspaceRoot ??
         resolveWorkspaceRoot(document);
 
-    // Same window as before: 50 lines before, 15 lines after; budgets trim the tails.
-    const startLine = Math.max(0, position.line - 50);
+    const fullDocText = document.getText();
+    const tokens = BSLTokenizer.tokenizeCached(document.uri.toString(), document.version, fullDocText);
+    const scope = BSLScopeAnalyzer.analyzeScopeAtPosition(tokens, position.line + 1, position.character + 1);
+
+    // Capture full enclosing procedure/method body up to 250 lines (at least 50 lines); budgets trim tails.
+    const methodStartIdx = scope.currentMethod ? Math.max(0, scope.currentMethod.startLine - 4) : position.line - 50;
+    const startLine = Math.max(0, Math.min(position.line - 50, Math.max(position.line - 250, methodStartIdx)));
     const prefixRange = new vscode.Range(new vscode.Position(startLine, 0), position);
     const rawPrefix = document.getText(prefixRange);
 
@@ -331,12 +350,14 @@ export async function buildInlineCompletionContext(
         new vscode.Position(endLine, document.lineAt(endLine).text.length)
     );
     const rawSuffix = document.getText(suffixRange);
-    const fullDocText = document.getText();
 
-    const tokens = BSLTokenizer.tokenize(fullDocText);
-    const scope = BSLScopeAnalyzer.analyzeScopeAtPosition(tokens, position.line + 1, position.character + 1);
-
-    const metadata = await getTrustedMetadata(rootPath, budgets, !!options?.includeSyntheticFallback);
+    const activeIdentity = moduleIdentity(document.fileName || '');
+    const metadata = await getTrustedMetadata(rootPath, budgets, !!options?.includeSyntheticFallback, {
+        referencedMetadata: scope.referencedMetadata,
+        moduleIdentity: activeIdentity.moduleName,
+        codeWindow: rawPrefix,
+        maxFullObjects: 25,
+    });
     const neighbors = getNeighboringModules(document, budgets);
 
     // Deterministic total-budget enforcement. Priority (trimmed last):
@@ -399,6 +420,20 @@ export function renderInlineSystemPrompt(snapshot: InlineCompletionContextSnapsh
     const localVarsStr = scope.localVariables.length > 0 ? scope.localVariables.join(', ') : 'Не объявлены';
     const multiTab = snapshot.multiTabSection;
 
+    const docNorm = snapshot.documentUri.replace(/\\/g, '/');
+    const isClientOnlyModule = /(?:^|\/)(?:CommandModule|ManagedApplicationModule)\.bsl$/i.test(docNorm)
+        || (/CommonModules\/[^/]*?(?:Клиент|Client)[^/]*?\/(?:Ext\/)?Module\.bsl$/i.test(docNorm)
+            && !/(?:КлиентСервер|ClientServer|ВызовСервера|ServerCall)/i.test(docNorm));
+    const dirUpper = (scope.compilationDirective || '').toLowerCase();
+    const isCfeOnlyDirective = /^&(?:вместо|перед|после|изменениеиконтроль|around|before|after|changeandvalidate)$/i.test(dirUpper);
+    const effectiveDirective = (!scope.compilationDirective || isCfeOnlyDirective)
+        ? (isClientOnlyModule ? '&НаКлиенте' : 'Сервер')
+        : scope.compilationDirective;
+    const isPureClientCtx = /^&(?:наклиенте|atclient)$/i.test(effectiveDirective) && !/сервер|server/i.test(effectiveDirective);
+    const rule5 = isPureClientCtx
+        ? '5. В клиентском контексте НЕ используй серверные модули БСП (ОбщегоНазначения.ЗначениеРеквизитаОбъекта и т.п.) и объекты БД.'
+        : '5. При чтении реквизитов использовать функции БСП (ОбщегоНазначения.ЗначениеРеквизитаОбъекта), а не ПолучитьОбъект().';
+
     return `Ты — ведущий системный архитектор 1С:Предприятие 8.3 (Стандарты фирмы «1С» и БСП).
 Твоя задача — мгновенно дописать код BSL (1C:Enterprise) на позиции курсора.
 
@@ -411,9 +446,9 @@ export function renderInlineSystemPrompt(snapshot: InlineCompletionContextSnapsh
 ТРЕБОВАНИЯ СТАНДАРТОВ 1С:
 1. Выводи ТОЛЬКО прямое продолжение кода. Никаких markdown блоков, никаких пояснений, никаких обратных кавычек.
 2. Синтаксис: Ключевые слова на русском (Если, Тогда, Иначе, КонецЕсли, Для Каждого, Цикл, КонецЦикла, Новый, Процедура, Функция, Возврат).
-3. Строго соблюдай директиву компиляции (${scope.compilationDirective || 'Сервер'}).
+3. Строго соблюдай директиву компиляции (${effectiveDirective}).
 4. Запрещено передавать мутабельные объекты (ТаблицаЗначений) между клиентом и сервером.
-5. При чтении реквизитов использовать функции БСП (ОбщегоНазначения.ЗначениеРеквизитаОбъекта), а не ПолучитьОбъект().
+${rule5}
 
 КОНТЕКСТ МЕТАДАННЫХ БАЗЫ:
 ${snapshot.metadata.summary}
@@ -432,6 +467,7 @@ export function renderInlineUserPrompt(prefix: string, suffix: string): string {
 export function clearInlineCompletionContextCache(workspaceRoot?: string): void {
     bspCache = null;
     signatureCache.clear();
+    BSLTokenizer.clearCache();
     if (workspaceRoot !== undefined) {
         metaCache.delete(workspaceRoot ? path.resolve(workspaceRoot) : '');
     } else {

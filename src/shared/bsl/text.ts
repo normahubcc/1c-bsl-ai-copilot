@@ -27,16 +27,52 @@ export function maskedText(source: string, ranges: readonly {offset: number; val
 
 /** Preserve offsets/newlines and quoted text; comments cannot create diagnostics. */
 export function withoutComments(text: string): string {
-    let result = '', quoted = false;
+    let result = '';
+    let quoted = false;
+    let inMultilineContinuation = false;
     for (let i = 0; i < text.length; i++) {
-        if (text[i] === '"') {
-            result += text[i];
-            if (quoted && text[i + 1] === '"') { result += text[++i]; continue; }
+        const ch = text[i];
+        if (inMultilineContinuation) {
+            if (ch === ' ' || ch === '\t' || ch === '\r' || ch === '\n') {
+                result += ch;
+                continue;
+            }
+            if (ch === '|') {
+                inMultilineContinuation = false;
+                result += ch;
+                continue;
+            }
+            if (ch === '/' && text[i + 1] === '/') {
+                while (i < text.length && text[i] !== '\n') {
+                    result += text[i] === '\r' ? '\r' : ' ';
+                    i++;
+                }
+                if (i < text.length) result += '\n';
+                continue;
+            }
+            // Malformed unclosed string without continuation bar; restore code scanning.
+            quoted = false;
+            inMultilineContinuation = false;
+        }
+        if (ch === '"') {
+            result += ch;
+            if (quoted && text[i + 1] === '"') {
+                result += text[++i];
+                continue;
+            }
             quoted = !quoted;
-        } else if (!quoted && text[i] === '/' && text[i + 1] === '/') {
-            while (i < text.length && text[i] !== '\n') { result += ' '; i++; }
+        } else if (quoted && ch === '\n') {
+            inMultilineContinuation = true;
+            result += ch;
+        } else if (!quoted && ch === '/' && text[i + 1] === '/') {
+            while (i < text.length && text[i] !== '\n') {
+                result += text[i] === '\r' ? '\r' : ' ';
+                i++;
+            }
             if (i < text.length) result += '\n';
-        } else result += text[i];
+        } else {
+            result += ch;
+        }
     }
     return result;
 }

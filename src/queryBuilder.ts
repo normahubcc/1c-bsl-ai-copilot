@@ -50,14 +50,45 @@ export interface QueryRefactorResult {
     reason?: string;
 }
 
+function normalizeBslQueryInput(raw: string): string {
+    if (typeof raw !== 'string') return '';
+    let text = raw.replace(/^\uFEFF/, '');
+    const trimmed = text.trim();
+    // Unwrap if user pasted a single quoted BSL string literal `"ВЫБРАТЬ\n|..."`
+    if (trimmed.startsWith('"') && trimmed.endsWith('"') && /\r?\n\s*\|/.test(trimmed)) {
+        text = trimmed.slice(1, -1).replace(/""/g, '"');
+    }
+    const lines = text.split(/\r?\n/);
+    const hasLeadingPipe = /^\s*\|/.test(lines[0] || '') || lines.slice(1).some(l => /^\s*\|/.test(l));
+    if (!hasLeadingPipe) {
+        return text;
+    }
+    return lines.map(line => line.replace(/^(\s*)\|/, '$1 ')).join('\n');
+}
+
+function skipBalancedParens(text: string, fromIdx: number): number {
+    let i = fromIdx;
+    while (i < text.length && /\s/.test(text[i])) i++;
+    if (text[i] !== '(') return fromIdx;
+    let depth = 1;
+    i++;
+    while (i < text.length && depth > 0) {
+        if (text[i] === '(') depth++;
+        else if (text[i] === ')') depth--;
+        i++;
+    }
+    return i;
+}
+
 export class QueryBuilder {
     /**
      * Inspects 1C query text for performance anti-patterns according to ITS standards.
      */
     public static inspectQuery(queryText: string): QueryInspectionResult {
         const issues: QueryIssue[] = [];
-        const original = withoutComments(queryText);
-        queryText = queryExecutable(queryText);
+        const normalizedInput = normalizeBslQueryInput(queryText);
+        const original = withoutComments(normalizedInput);
+        queryText = queryExecutable(normalizedInput);
         const result = (): QueryInspectionResult => ({ isValid: issues.some(i => i.severity === 'error') ? false : null,
             syntaxChecked: false, recognized: /^\s*(?:ВЫБРАТЬ|SELECT|УНИЧТОЖИТЬ)(?:\s|$)/i.test(queryText),
             hasErrors: issues.some(i => i.severity === 'error'), issues });
@@ -72,8 +103,8 @@ export class QueryBuilder {
         const unquoted = original.replace(/"(?:""|[^"])*"|'(?:''|[^'])*'/g, '');
         if (/["']/.test(unquoted)) return invalid('Незакрытая строка в запросе.');
 
-        // 1. Anti-pattern: Direct join with virtual table
-        const directVirtualJoinRegex = /(ЛЕВОЕ|ПРАВОЕ|ВНУТРЕННЕЕ|ПОЛНОЕ)?\s+СОЕДИНЕНИЕ\s+Регистр(Накопления|Сведений|Бухгалтерии)\.[\w\u0400-\u04FF]+\.(Остатки|Обороты|СрезПоследних|СрезПервых)/i;
+        // 1. Anti-pattern: Direct join with virtual table (Accumulation / Information / Accounting / Calculation)
+        const directVirtualJoinRegex = /(ЛЕВОЕ|ПРАВОЕ|ВНУТРЕННЕЕ|ПОЛНОЕ)?\s*СОЕДИНЕНИЕ\s+Регистр(?:Накопления|Сведений|Бухгалтерии|Расчета)\.[\w\u0400-\u04FF]+\.(?:Остатки|Обороты|ОстаткиИОбороты|СрезПоследних|СрезПервых|ОборотыДтКт|ДвиженияССубконто|БазовыеДанные|ДанныеГрафика|ФактическийПериодДействия)/i;
         if (directVirtualJoinRegex.test(queryText)) {
             issues.push({
                 code: 'ITS-QUERY-001',
@@ -83,27 +114,37 @@ export class QueryBuilder {
             });
         }
 
-        // 2. Anti-pattern: Temp table without index in joins
-        const tempTableMatches = queryText.matchAll(/ПОМЕСТИТЬ\s+(ВТ_[\w\u0400-\u04FF]+)/gi);
-        for (const match of tempTableMatches) {
-            const tableName = match[1];
-            const statement = queryText.slice(0, match.index).split(';').pop() + queryText.slice(match.index).split(';')[0];
-            const hasIndex = /ИНДЕКСИРОВАТЬ\s+ПО/i.test(statement);
-            const isJoined = new RegExp(`СОЕДИНЕНИЕ\\s+${tableName}`, 'i').test(queryText) ||
-                             new RegExp(`ИЗ\\s+${tableName}\\s+КАК.*СОЕДИНЕНИЕ`, 'i').test(queryText);
-            
-            if (isJoined && !hasIndex) {
+        // 2. Anti-pattern: Temp table (any valid identifier, not just ВТ_*) without index in joins
+        const statements = queryText.split(';');
+        const placedTempTables: Array<{ name: string; lower: string; statement: string }> = [];
+        for (const stmt of statements) {
+            for (const match of stmt.matchAll(/ПОМЕСТИТЬ\s+([А-Яа-яЁёA-Za-z_][А-Яа-яЁёA-Za-z_0-9]*)/gi)) {
+                const tableName = match[1];
+                placedTempTables.push({ name: tableName, lower: tableName.toLowerCase(), statement: stmt });
+            }
+        }
+        const reportedMissingIndex = new Set<string>();
+        for (const placed of placedTempTables) {
+            const hasIndex = /ИНДЕКСИРОВАТЬ\s+ПО/i.test(placed.statement);
+            const escName = placed.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            const isJoined = statements.some(stmt => {
+                if (stmt === placed.statement) return false;
+                if (!/СОЕДИНЕНИЕ|JOIN/i.test(stmt)) return false;
+                return new RegExp(`(?:^|[\\s,])(?:ИЗ|СОЕДИНЕНИЕ|FROM|JOIN)\\s+${escName}(?=$|[\\s.;,])`, 'i').test(stmt);
+            });
+            if (isJoined && !hasIndex && !reportedMissingIndex.has(placed.lower)) {
+                reportedMissingIndex.add(placed.lower);
                 issues.push({
                     code: 'ITS-QUERY-002',
                     severity: 'warning',
-                    message: `Временная таблица ${tableName} участвует в соединении, но не содержит инструкции ИНДЕКСИРОВАТЬ ПО.`,
-                    recommendation: `Добавьте "ИНДЕКСИРОВАТЬ ПО ПолеСвязи" при помещении временной таблицы ${tableName} для ускорения планов выполнения СУБД.`
+                    message: `Временная таблица ${placed.name} участвует в соединении, но не содержит инструкции ИНДЕКСИРОВАТЬ ПО.`,
+                    recommendation: `Добавьте "ИНДЕКСИРОВАТЬ ПО ПолеСвязи" при помещении временной таблицы ${placed.name} для ускорения планов выполнения СУБД.`
                 });
             }
         }
 
         // 3. Anti-pattern: Virtual table without filtering parameters
-        const unparameterizedVirtualRegex = /Регистр[\w\u0400-\u04FF]+\.[\w\u0400-\u04FF]+\.(Остатки|Обороты|СрезПоследних|СрезПервых)\s*\(\s*\)/gi;
+        const unparameterizedVirtualRegex = /Регистр[\w\u0400-\u04FF]+\.[\w\u0400-\u04FF]+\.(?:Остатки|Обороты|ОстаткиИОбороты|СрезПоследних|СрезПервых|ОборотыДтКт|ДвиженияССубконто|БазовыеДанные|ДанныеГрафика|ФактическийПериодДействия)\s*\(\s*\)/gi;
         if (unparameterizedVirtualRegex.test(queryText)) {
             issues.push({
                 code: 'ITS-QUERY-003',
@@ -113,8 +154,8 @@ export class QueryBuilder {
             });
         }
 
-        // NULL matters for arithmetic on the nullable side, not for every LEFT JOIN.
-        const rawArithmetic = queryText.split(';').some(statement => {
+        // 4. NULL matters for arithmetic on the nullable side, not for every LEFT JOIN.
+        const rawArithmetic = statements.some(statement => {
             const aliases = [...statement.matchAll(/ЛЕВОЕ\s+СОЕДИНЕНИЕ\s+[^;]+?\s+КАК\s+([А-Яа-яЁёA-Za-z_][А-Яа-яЁёA-Za-z_0-9]*)\s+ПО/gi)].map(m => m[1]);
             const projections = statement.split(/(?:^|\s)ВЫБРАТЬ(?=\s)/i).slice(1).map(part => part.split(/\s+(?:ПОМЕСТИТЬ|ИЗ)(?=\s)/i)[0]);
             return aliases.some(alias => projections.some(projection => {
@@ -128,12 +169,102 @@ export class QueryBuilder {
             recommendation:'Проверьте требуемую семантику NULL и при необходимости используйте ЕСТЬNULL для этого поля.'});
 
         // 5. Anti-pattern: Missing destruction of temporary tables in batch query
-        if (/ПОМЕСТИТЬ\s+ВТ_/i.test(queryText) && !/УНИЧТОЖИТЬ\s+ВТ_/i.test(queryText)) {
+        if (placedTempTables.length > 0) {
+            const undestroyed = placedTempTables
+                .filter((p, idx, arr) => arr.findIndex(x => x.lower === p.lower) === idx)
+                .filter(p => {
+                    const escName = p.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+                    return !new RegExp(`(?:УНИЧТОЖИТЬ|DROP)\\s+${escName}(?=$|[\\s;])`, 'i').test(queryText);
+                })
+                .map(p => p.name);
+            if (undestroyed.length > 0) {
+                issues.push({
+                    code: 'ITS-QUERY-005',
+                    severity: 'info',
+                    message: `В пакетном запросе отсутствуют инструкции УНИЧТОЖИТЬ для временных таблиц: ${undestroyed.join(', ')}.`,
+                    recommendation: `Добавляйте "УНИЧТОЖИТЬ ${undestroyed[0]};" в конце пакета запросов для освобождения оперативной памяти сервера 1С и tempdb СУБД.`
+                });
+            }
+        }
+
+        // 6. Anti-pattern: Reference dereferencing through multiple dots (hidden implicit LEFT JOINs)
+        const clauseKeywords = new Set([
+            'где', 'по', 'левое', 'правое', 'внутреннее', 'полное', 'соединение', 'сгруппировать',
+            'упорядочить', 'индексировать', 'итоги', 'объединить', 'поместить', 'имеющие', 'для',
+            'автоупорядочивание', 'как', 'where', 'on', 'left', 'right', 'inner', 'full', 'join',
+            'group', 'order', 'index', 'union', 'into', 'having', 'for', 'as',
+            'справочник', 'документ', 'регистрнакопления', 'регистрсведений', 'регистрбухгалтерии', 'регистррасчета',
+            'перечисление', 'плансчетов', 'планвидовхарактеристик', 'планвидоврасчета', 'планобмена', 'бизнеспроцесс', 'задача',
+            'catalog', 'document', 'enum', 'accumulationregister', 'informationregister', 'accountingregister', 'calculationregister',
+        ]);
+        const derefSamples: string[] = [];
+        for (const stmt of statements) {
+            const aliases = new Set<string>();
+            const sourceRe = /(?:^|\s)(?:ИЗ|СОЕДИНЕНИЕ|FROM|JOIN)\s+([А-Яа-яЁёA-Za-z_][А-Яа-яЁёA-Za-z_0-9.]*)/gi;
+            for (const m of stmt.matchAll(sourceRe)) {
+                const tablePath = m[1];
+                let afterPos = (m.index ?? 0) + m[0].length;
+                afterPos = skipBalancedParens(stmt, afterPos);
+                const tail = stmt.slice(afterPos);
+                const aliasMatch = tail.match(/^\s*(?:(?:КАК|AS)\s+)?([А-Яа-яЁёA-Za-z_][А-Яа-яЁёA-Za-z_0-9]*)/i);
+                const candidate = aliasMatch?.[1];
+                if (candidate && !clauseKeywords.has(candidate.toLowerCase())) {
+                    aliases.add(candidate);
+                } else {
+                    const lastSeg = tablePath.split('.').pop();
+                    if (lastSeg && !clauseKeywords.has(lastSeg.toLowerCase())) {
+                        aliases.add(lastSeg);
+                    }
+                }
+            }
+            for (const alias of aliases) {
+                const escAlias = alias.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+                const refRe = new RegExp(`(?<![А-Яа-яЁёA-Za-z0-9_.])${escAlias}\\.([А-Яа-яЁёA-Za-z_][А-Яа-яЁёA-Za-z_0-9]*)\\.([А-Яа-яЁёA-Za-z_][А-Яа-яЁёA-Za-z_0-9]*)`, 'gi');
+                for (const found of stmt.matchAll(refRe)) {
+                    const seg1 = (found[1] || '').toLowerCase();
+                    const seg2 = (found[2] || '').toLowerCase();
+                    if ((seg1 === 'ссылка' || seg1 === 'ref') && (seg2 === 'представление' || seg2 === 'presentation')) {
+                        continue;
+                    }
+                    if (seg2 === 'представление' || seg2 === 'presentation') {
+                        continue;
+                    }
+                    derefSamples.push(found[0]);
+                    break;
+                }
+            }
+        }
+        if (derefSamples.length > 0) {
             issues.push({
-                code: 'ITS-QUERY-005',
+                code: 'ITS-QUERY-006',
+                severity: 'warning',
+                message: `Разыменование ссылочного реквизита через точку (${derefSamples[0]}) порождает неявное ЛЕВОЕ СОЕДИНЕНИЕ в СУБД.`,
+                recommendation: 'Для реквизитов документов/регистров делайте явное ЛЕВОЕ СОЕДИНЕНИЕ с нужной таблицей или получайте поля заранее.'
+            });
+        }
+
+        // 7. Anti-pattern: OR (ИЛИ) inside JOIN ON (ПО) condition prevents index seek
+        const joinOrRe = /(?:ЛЕВОЕ|ПРАВОЕ|ВНУТРЕННЕЕ|ПОЛНОЕ|LEFT|RIGHT|INNER|FULL)?\s*(?:СОЕДИНЕНИЕ|JOIN)\s+[\s\S]*?(?:^|[^А-Яа-яЁёA-Za-z0-9_])(?:ПО|ON)(?=$|[^А-Яа-яЁёA-Za-z0-9_])([\s\S]*?)(?=(?:(?:^|[^А-Яа-яЁёA-Za-z0-9_])(?:ЛЕВОЕ|ПРАВОЕ|ВНУТРЕННЕЕ|ПОЛНОЕ|СОЕДИНЕНИЕ|ГДЕ|СГРУППИРОВАТЬ|УПОРЯДОЧИТЬ|ИНДЕКСИРОВАТЬ|ИТОГИ|ОБЪЕДИНИТЬ|ИМЕЮЩИЕ|ДЛЯ|ПОМЕСТИТЬ|LEFT|RIGHT|INNER|FULL|JOIN|WHERE|GROUP|ORDER|INDEX|UNION|HAVING|FOR|INTO)(?=$|[^А-Яа-яЁёA-Za-z0-9_])|;|$))/gi;
+        for (const match of queryText.matchAll(joinOrRe)) {
+            if (/(?:^|[^А-Яа-яЁёA-Za-z0-9_])(?:ИЛИ|OR)(?=$|[^А-Яа-яЁёA-Za-z0-9_])/i.test(match[1])) {
+                issues.push({
+                    code: 'ITS-QUERY-007',
+                    severity: 'warning',
+                    message: 'Условие ИЛИ в секции СОЕДИНЕНИЕ ... ПО ухудшает план выполнения и отключает поиск по индексу.',
+                    recommendation: 'Разделите условие с ИЛИ на два отдельных запроса через ОБЪЕДИНИТЬ ВСЕ или два ЛЕВОЕ СОЕДИНЕНИЕ во временную таблицу.'
+                });
+                break;
+            }
+        }
+
+        // 8. Anti-pattern: Leading wildcard in LIKE (ПОДОБНО "%...") prevents index seek
+        const withMaskStrings = withoutComments(original);
+        if (/(?:^|[^А-Яа-яЁёA-Za-z0-9_])(?:ПОДОБНО|LIKE)\s+"%[^"]*"/i.test(withMaskStrings)) {
+            issues.push({
+                code: 'ITS-QUERY-008',
                 severity: 'info',
-                message: 'В пакетном запросе отсутствуют инструкции УНИЧТОЖИТЬ ВТ_... в конце пакета.',
-                recommendation: 'Добавляйте "УНИЧТОЖИТЬ ВТ_ИмяТаблицы;" в конце пакета запросов для освобождения оперативной памяти сервера 1С и tempdb СУБД.'
+                message: 'Условие ПОДОБНО "%..." с ведущим символом подстановки вызывает полный скан таблицы.',
+                recommendation: 'По возможности используйте префиксный поиск ПОДОБНО "Префикс%" или полнотекстовый поиск.'
             });
         }
 
@@ -232,14 +363,15 @@ ${fromTable ? [...new Set(mappings.filter(m => m.header).map(m => m.source))].ma
     /** Conservative extraction of one virtual JOIN from a plain, single SELECT. */
     public static refactorQuery(rawQuery: string): QueryRefactorResult {
         const unchanged = (reason: string): QueryRefactorResult => ({ refactoredQuery: rawQuery, appliedOptimizations: [], reason });
-        const text = withoutComments(rawQuery).trim().replace(/;\s*$/, '');
+        const text = withoutComments(normalizeBslQueryInput(rawQuery)).trim().replace(/;\s*$/, '');
         if (/\bFOR\s+UPDATE\b|ДЛЯ\s+ИЗМЕНЕНИЯ|РАЗРЕШЕННЫЕ/i.test(text)) {
             return unchanged('Запрос с блокировками или РАЗРЕШЕННЫЕ требует ручного анализа транзакций и прав. Автоматическое преобразование отменено.');
         }
-        if (!/^ВЫБРАТЬ\s/i.test(text) || /[;"*]|ПОМЕСТИТЬ|ОБЪЕДИНИТЬ/i.test(text) || (text.match(/ВЫБРАТЬ/gi) || []).length !== 1) {
+        const hasWildcardProjection = /(?:^|\s)ВЫБРАТЬ(?:\s+РАЗЛИЧНЫЕ)?(?:\s+ПЕРВЫЕ\s+\d+)?\s+\*(?=\s|,|$)|(?:\.|,)\s*\*(?=\s|,|$)/i.test(text);
+        if (!/^ВЫБРАТЬ\s/i.test(text) || /[;"]|ПОМЕСТИТЬ|ОБЪЕДИНИТЬ/i.test(text) || hasWildcardProjection || (text.match(/ВЫБРАТЬ/gi) || []).length !== 1) {
             return unchanged('Поддерживается один текст запроса ВЫБРАТЬ без вложенных выборок, строковых литералов, пакетов и *. BSL-модули автоматически не переписываются.');
         }
-        const expr = /СОЕДИНЕНИЕ\s+(Регистр(?:Накопления|Сведений)\.[А-Яа-яЁёA-Za-z0-9_]+\.(?:Остатки|Обороты|СрезПоследних|СрезПервых)\s*\()/gi;
+        const expr = /СОЕДИНЕНИЕ\s+(Регистр(?:Накопления|Сведений|Бухгалтерии|Расчета)\.[А-Яа-яЁёA-Za-z0-9_]+\.(?:Остатки|Обороты|ОстаткиИОбороты|СрезПоследних|СрезПервых|ОборотыДтКт|ДвиженияССубконто)\s*\()/gi;
         const matches = [...text.matchAll(expr)];
         if (matches.length !== 1) return unchanged('Для преобразования требуется ровно одно соединение с виртуальной таблицей. Остальной запрос оставлен без изменений.');
         const match = matches[0];

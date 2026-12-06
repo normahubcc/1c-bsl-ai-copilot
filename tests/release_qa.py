@@ -64,7 +64,15 @@ def main() -> None:
                 fail(f"Packaged file differs from the current worktree: {name}")
         packaged = json.loads(archive.read("extension/package.json"))
         localization_keys = set(re.findall(r'%([a-zA-Z0-9_.-]+)%', json.dumps(packaged)))
-        for locale_file in ("package.nls.json", "package.nls.ru.json"):
+        nls_members = sorted(
+            name.removeprefix("extension/")
+            for name in names
+            if name == "extension/package.nls.json"
+            or (name.startswith("extension/package.nls.") and name.endswith(".json"))
+        )
+        if len(nls_members) < 14:
+            fail(f"Expected at least 14 package.nls locale files in VSIX, got: {nls_members}")
+        for locale_file in nls_members:
             catalogue = json.loads(archive.read("extension/"+locale_file))
             if any(not isinstance(catalogue.get(key), str) or not catalogue[key].strip() for key in localization_keys):
                 fail(f"Incomplete extension localization: {locale_file}")
@@ -73,8 +81,15 @@ def main() -> None:
         import xml.etree.ElementTree as ET
         manifest = ET.fromstring(archive.read("extension.vsixmanifest"))
         properties = {element.attrib.get("Id"): element.attrib.get("Value") for element in manifest.iter() if element.tag.endswith("}Property")}
+        if bool(package.get("preview", False)):
+            fail(f"package.preview must be false for stable {version} release")
         if (properties.get("Microsoft.VisualStudio.Code.PreRelease") == "true") != bool(package.get("preview", False)):
             fail("VSIX channel differs from package.preview")
+        localized_langs = [x.strip() for x in (properties.get("Microsoft.VisualStudio.Code.LocalizedLanguages") or "").split(",") if x.strip()]
+        if len(localized_langs) < 14 or "ru" not in localized_langs or "en" not in localized_langs:
+            fail(f"Expected 14+ LocalizedLanguages in extension.vsixmanifest, got: {localized_langs}")
+        if "extension/media/1c-badge.png" in set(archive.namelist()):
+            fail("Duplicate unused asset extension/media/1c-badge.png must not be packaged in VSIX")
         if b'Microsoft.VisualStudio.Services.Content.Changelog' not in archive.read("extension.vsixmanifest"):
             fail("VSIX changelog asset missing")
         for member in names:
@@ -99,11 +114,38 @@ def main() -> None:
                 fail("The release must offer DeepSeek 1017 instead of the legacy model")
         if model_settings["normahub1c.autocompleteModel"]["default"] != "deepseek-v4.1-flash-1017":
             fail("Autocomplete must default to DeepSeek 1017")
+        if model_settings.get("normahub1c.baseUrl", {}).get("default") != "https://api.normahub.cc/v1":
+            fail("normahub1c.baseUrl default must remain https://api.normahub.cc/v1")
+        if model_settings.get("normahub1c.customModel", {}).get("type") != "string":
+            fail("normahub1c.customModel setting must be declared")
+        banner = packaged.get("galleryBanner") or {}
+        if banner.get("color") != "#16151C" or banner.get("theme") != "dark":
+            fail(f"Invalid galleryBanner: {banner}")
+        if "onStartupFinished" in (packaged.get("activationEvents") or []):
+            fail("onStartupFinished must not be present in scoped activationEvents")
+        contributes = packaged.get("contributes") or {}
+        submenu_ids = {s.get("id") for s in contributes.get("submenus", [])}
+        if "normahub1c.editorSubmenu" not in submenu_ids:
+            fail(f"normahub1c.editorSubmenu missing from contributes.submenus: {submenu_ids}")
+        editor_ctx_menus = contributes.get("menus", {}).get("editor/context", [])
+        if not any(m.get("submenu") == "normahub1c.editorSubmenu" for m in editor_ctx_menus):
+            fail("editor/context must reference normahub1c.editorSubmenu")
+        if not contributes.get("walkthroughs"):
+            fail("contributes.walkthroughs must be present")
+        archived = set(archive.namelist())
+        for req_member in (
+            "extension/locales/de.json",
+            "extension/media/walkthrough-local.md",
+            "extension/media/walkthrough-metadata.md",
+            "extension/media/walkthrough-connect.md",
+        ):
+            if req_member not in archived:
+                fail(f"Expected packaged asset missing from VSIX: {req_member}")
         extension_bundle = archive.read("extension/dist/extension.js").decode("utf-8")
-        if "OPENAI_API_KEY" in extension_bundle or "normahub1c.baseUrl" in extension_bundle:
-            fail("VSIX bundle contains a forbidden non-NormaHub cloud transport fallback")
+        if "OPENAI_API_KEY" in extension_bundle:
+            fail("VSIX bundle contains a forbidden OPENAI_API_KEY fallback")
         if "https://api.normahub.cc/v1" not in extension_bundle:
-            fail("VSIX bundle does not contain the fixed NormaHub API endpoint")
+            fail("VSIX bundle does not contain the default NormaHub API endpoint")
 
     env = os.environ.copy()
     env.pop("NORMAHUB_API_KEY", None)
@@ -119,6 +161,10 @@ def main() -> None:
         "1c_scan_metadata": {"workspacePath":str(ROOT)},
         "1c_generate_bdd_feature": {"entityName":"ЗаказКлиента", "prompt":"Скидка 17%"},
         "1c_analyze_tech_log": {"rawLog":"00:01.000000-1,DBPOSTGR,1,Sql=SELECT 1"},
+        "1c_review_git_diff": {"diffText":"diff --git a/Module.bsl b/Module.bsl\n+++ b/Module.bsl\n@@ -1,0 +1,1 @@\n+Предупреждение(\"x\");"},
+        "1c_inspect_skd": {"schemaXml":'<DataCompositionSchema><dataSet xsi:type="DataSetQuery"><name>Набор</name><query>ВЫБРАТЬ Ссылка ИЗ Справочник.Номенклатура</query></dataSet></DataCompositionSchema>'},
+        "1c_analyze_cfe_upgrade": {"extensionModuleCode":'&После("ОбработкаПроведения")\nПроцедура Расш_ОбработкаПроведения(Отказ, РежимПроведения)\nКонецПроцедуры', "newVendorModuleCode":'Процедура ОбработкаПроведения(Отказ, РежимПроведения) Экспорт\nКонецПроцедуры'},
+        "1c_generate_logcfg": {"preset":"full_incident"},
     }
     request_lines = [
         {"jsonrpc":"2.0", "id":1, "method":"initialize", "params":{}},
@@ -153,6 +199,10 @@ def main() -> None:
     tools = by_id.get(2,{}).get("result",{}).get("tools",[])
     if {tool["name"] for tool in tools} != set(calls):
         fail("MCP inventory differs from the tested tools")
+    expected_annotations = {"readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False}
+    for tool in tools:
+        if tool.get("annotations") != expected_annotations:
+            fail(f"Tool {tool.get('name')} missing expected read-only annotations")
     results = {}
     for i, name in enumerate(calls):
         response = by_id.get(i+3,{})

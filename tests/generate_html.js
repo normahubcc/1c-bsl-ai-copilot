@@ -9,11 +9,12 @@ execSync('npm run compile', {
 });
 const load = Module._load;
 Module._load = function (name, ...args) {
-    return name === 'vscode' ? { workspace: { textDocuments: [] } } : load.call(this, name, ...args);
+    return name === 'vscode' ? { workspace: { textDocuments: [] }, Uri: { joinPath: (_base, ...parts) => path.join(__dirname, '..', ...parts) } } : load.call(this, name, ...args);
 };
 const { NormaHub1CSidebarProvider } = require('../out/sidebarProvider');
 Module._load = load;
 const provider = new NormaHub1CSidebarProvider({}, {});
+provider._view = { webview: { cspSource: '', asWebviewUri: file => `data:image/png;base64,${fs.readFileSync(file).toString('base64')}` } };
 const htmlOutput = provider._getHtmlForWebview('FAKE_TEST_KEY_NEVER_USE', { status: 'active' }, 'gpt-6.1-sol');
 
 const outPath = process.env.WEBVIEW_TEST_HTML || path.join(require('os').tmpdir(), '1c-copilot-webview-test.html');

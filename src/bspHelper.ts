@@ -1,5 +1,7 @@
 import { BSLToken, BSLTokenizer, BSLTokenType } from './bslTokenizer';
+import { splitParameters } from './shared/bsl/parameters';
 import { maskedText } from './shared/bsl/text';
+import { ConfigurationMetadata } from './types';
 /**
  * BSP (Библиотека Стандартных Подсистем 1C) Helper & Intelligence Engine.
  * 
@@ -16,6 +18,17 @@ export interface BSPMethod {
     example: string;
 }
 
+export interface HybridBspMethod extends BSPMethod {
+    readonly source: 'project' | 'bsp_catalog';
+    readonly verifiedInProject?: boolean;
+}
+
+export interface BspSearchResult {
+    readonly results: HybridBspMethod[];
+    readonly projectModulesCount: number;
+    readonly projectMethodsCount: number;
+}
+
 export interface BSPSuggestion {
     line?: number;
     originalCodeSnippet: string;
@@ -30,7 +43,7 @@ export class BSPHelper {
         {
             module: 'ОбщегоНазначения',
             method: 'ЗначениеРеквизитаОбъекта',
-            signature: 'ЗначениеРеквизитаОбъекта(Ссылка, ИмяРеквизита, ВыбратьЗащищенныеРеквизиты = Ложь)',
+            signature: 'ЗначениеРеквизитаОбъекта(Ссылка, ИмяРеквизита, ПроверитьСуществованиеРеквизита = Ложь)',
             context: 'Сервер',
             description: 'Получает значение реквизита ссылки быстрым точечным запросом без создания и блокировки тяжелого объекта в памяти.',
             example: 'СтавкаНДС = ОбщегоНазначения.ЗначениеРеквизитаОбъекта(НоменклатураСсылка, "СтавкаНДС");'
@@ -76,20 +89,20 @@ export class BSPHelper {
             example: 'МассивНоменклатуры = ОбщегоНазначения.ВыгрузитьКолонку(ТоварыТЗ, "Номенклатура", Истина);'
         },
         {
-            module: 'ОбщегоНазначения',
-            method: 'ЗафиксироватьОшибку',
-            signature: 'ЗафиксироватьОшибку(ИмяСобытия, ИнформацияОбОшибке, Комментарий = "")',
-            context: 'Сервер',
-            description: 'Безопасно записывает ошибку в Журнал Регистрации в стандартизированном формате БСП.',
-            example: 'ОбщегоНазначения.ЗафиксироватьОшибку("ОбменДанными", ИнформацияОбОшибке(), "Сбой загрузки накладной");'
+            module: 'ОбработкаОшибок',
+            method: 'ПодробноеПредставлениеОшибки',
+            signature: 'ПодробноеПредставлениеОшибки(ИнформацияОбОшибке)',
+            context: 'Клиент, Сервер',
+            description: 'Формирует подробное представление исключения с контекстом для записи в Журнал Регистрации.',
+            example: 'ТекстОшибки = ОбработкаОшибок.ПодробноеПредставлениеОшибки(ИнформацияОбОшибке());'
         },
         {
             module: 'ОбщегоНазначения',
-            method: 'МенеджерОбъектаПоСсылке',
-            signature: 'МенеджерОбъектаПоСсылке(Ссылка)',
+            method: 'МенеджерОбъектаПоПолномуИмени',
+            signature: 'МенеджерОбъектаПоПолномуИмени(ПолноеИмя)',
             context: 'Сервер',
-            description: 'Динамически возвращает менеджер объекта метаданных по произвольной ссылке.',
-            example: 'Менеджер = ОбщегоНазначения.МенеджерОбъектаПоСсылке(Ссылка);'
+            description: 'Динамически возвращает менеджер объекта метаданных по его полному имени.',
+            example: 'Менеджер = ОбщегоНазначения.МенеджерОбъектаПоПолномуИмени(Ссылка.Метаданные().ПолноеИмя());'
         },
 
         // --- ОбщегоНазначенияКлиентСервер ---
@@ -203,11 +216,11 @@ export class BSPHelper {
         // --- ДлительныеОперации ---
         {
             module: 'ДлительныеОперации',
-            method: 'ЗапуститьВыполнениеВФоне',
-            signature: 'ЗапуститьВыполнениеВФоне(ИдентификаторФормы, ИмяПроцедуры, ПараметрыВыполнения, ПараметрыПроцедуры)',
+            method: 'ВыполнитьВФоне',
+            signature: 'ВыполнитьВФоне(ИдентификаторФормы, ИмяПроцедуры, ПараметрыПроцедуры, ПараметрыВыполнения = Неопределено)',
             context: 'Сервер',
             description: 'Запускает длительный серверный процесс в отдельном фоновом задании без зависания интерфейса пользователя.',
-            example: 'Операция = ДлительныеОперации.ЗапуститьВыполнениеВФоне(УникальныйИдентификатор, "МойМодуль.ТяжелыйРасчет", Параметры);'
+            example: 'Операция = ДлительныеОперации.ВыполнитьВФоне(УникальныйИдентификатор, "МойМодуль.ТяжелыйРасчет", Параметры);'
         },
         {
             module: 'ДлительныеОперации',
@@ -235,11 +248,11 @@ export class BSPHelper {
         },
         {
             module: 'ДлительныеОперацииКлиент',
-            method: 'ОткрытьФормуОжидания',
-            signature: 'ОткрытьФормуОжидания(Операция, ФормаВладелец = Неопределено)',
+            method: 'ПараметрыОжидания',
+            signature: 'ПараметрыОжидания(ФормаВладелец)',
             context: 'Клиент',
-            description: 'Открывает модальную форму прогресс-бара с отображением хода длительной процедуры.',
-            example: 'ДлительныеОперацииКлиент.ОткрытьФормуОжидания(Операция, ЭтотОбъект);'
+            description: 'Формирует структуру параметров длительной операции для формы ожидания и оповещения БСП.',
+            example: 'ПараметрыОжидания = ДлительныеОперацииКлиент.ПараметрыОжидания(ЭтотОбъект);'
         },
 
         // --- Пользователи ---
@@ -271,11 +284,11 @@ export class BSPHelper {
         // --- УправлениеДоступом ---
         {
             module: 'УправлениеДоступом',
-            method: 'ПроверитьДоступ',
-            signature: 'ПроверитьДоступ(Право, Объект = Неопределено, ВызыватьИсключение = Истина)',
+            method: 'ОбъектОграничиваетсяПоПравамДоступа',
+            signature: 'ОбъектОграничиваетсяПоПравамДоступа(МетаданныеОбъекта)',
             context: 'Сервер',
-            description: 'Проверяет RLS-права текущего пользователя по матрице прав БСП перед выполнением чувствительной операции.',
-            example: 'УправлениеДоступом.ПроверитьДоступ("Чтение", ДокументСсылка);'
+            description: 'Проверяет, участвует ли объект метаданных в ограничениях доступа RLS БСП.',
+            example: 'Ограничен = УправлениеДоступом.ОбъектОграничиваетсяПоПравамДоступа(ДокументСсылка.Метаданные());'
         },
         {
             module: 'УправлениеДоступом',
@@ -287,11 +300,11 @@ export class BSPHelper {
         },
         {
             module: 'УправлениеДоступом',
-            method: 'УстановитьРазделениеДоступаВЗапросе',
-            signature: 'УстановитьРазделениеДоступаВЗапросе(Запрос)',
+            method: 'ЗначенияДоступаОбъекта',
+            signature: 'ЗначенияДоступаОбъекта(Ссылка)',
             context: 'Сервер',
-            description: 'Активирует строгие параметры RLS для объекта Запрос перед выполнением.',
-            example: 'УправлениеДоступом.УстановитьРазделениеДоступаВЗапросе(Запрос);'
+            description: 'Возвращает набор значений доступа объекта для расчёта ограничений RLS.',
+            example: 'ЗначенияДоступа = УправлениеДоступом.ЗначенияДоступаОбъекта(ДокументСсылка);'
         },
 
         // --- ПрефиксацияОбъектов ---
@@ -315,11 +328,11 @@ export class BSPHelper {
         // --- РаботаСФайлами ---
         {
             module: 'РаботаСФайлами',
-            method: 'ПрикрепитьФайл',
-            signature: 'ПрикрепитьФайл(ВладелецФайла, ИмяФайла, ДвоичныеДанные, Описание = "")',
+            method: 'ДобавитьФайл',
+            signature: 'ДобавитьФайл(ПараметрыДобавленияФайла, АдресВоВременномХранилище)',
             context: 'Сервер',
-            description: 'Сохраняет двоичные данные файла и привязывает их к объекту-владельцу в подсистеме файлов БСП.',
-            example: 'СсылкаНаФайл = РаботаСФайлами.ПрикрепитьФайл(ЗаказСсылка, "Спецификация.pdf", Данные);'
+            description: 'Создаёт и сохраняет файл из временного хранилища с привязкой к владельцу в подсистеме файлов БСП.',
+            example: 'СсылкаНаФайл = РаботаСФайлами.ДобавитьФайл(ПараметрыФайла, АдресХранилища);'
         },
         {
             module: 'РаботаСФайлами',
@@ -396,6 +409,117 @@ export class BSPHelper {
         }
 
         return suggestions;
+    }
+
+    private static toCallSignature(methodName: string, signature: string): string {
+        const openIdx = signature.indexOf('(');
+        const closeIdx = signature.lastIndexOf(')');
+        if (openIdx === -1 || closeIdx <= openIdx) {
+            return `${methodName}()`;
+        }
+        const rawInner = signature.slice(openIdx + 1, closeIdx).trim();
+        if (!rawInner) return `${methodName}()`;
+        const callArgs = splitParameters(rawInner)
+            .map(part => part.replace(/^\s*(?:Знач|Val)\s+/i, '').replace(/\s*=[\s\S]*$/, '').trim())
+            .filter(Boolean);
+        return `${methodName}(${callArgs.join(', ')})`;
+    }
+
+    /** Extract exported methods from scanned project CommonModules with runtime context flags. */
+    public static extractProjectMethods(metadata?: ConfigurationMetadata): HybridBspMethod[] {
+        if (!metadata?.objects?.length) return [];
+        const extracted: HybridBspMethod[] = [];
+        for (const obj of metadata.objects) {
+            if (obj.kind !== 'ОбщийМодуль' || !obj.exportedMethods?.length) continue;
+            const flags = obj.moduleFlags;
+            let context: BSPMethod['context'] = 'Сервер';
+            if (flags && (flags.client !== undefined || flags.server !== undefined)) {
+                const hasClient = Boolean(flags.client);
+                const hasServer = Boolean(flags.server);
+                if (hasClient && hasServer) context = 'Клиент, Сервер';
+                else if (hasClient) context = 'Клиент';
+                else if (hasServer) context = 'Сервер';
+                else if (/КлиентСервер|ClientServer/i.test(obj.name)) context = 'Клиент, Сервер';
+                else if (/Клиент|Client/i.test(obj.name) && !/ВызовСервера|ServerCall/i.test(obj.name)) context = 'Клиент';
+            } else if (/КлиентСервер|ClientServer/i.test(obj.name)) {
+                context = 'Клиент, Сервер';
+            } else if (/Клиент|Client/i.test(obj.name) && !/ВызовСервера|ServerCall/i.test(obj.name)) {
+                context = 'Клиент';
+            }
+
+            const flagTags: string[] = [];
+            if (flags?.global) flagTags.push('Глобальный');
+            if (flags?.serverCall) flagTags.push('ВызовСервера');
+            if (flags?.privileged) flagTags.push('Привилегированный');
+            const note = flagTags.length > 0 ? ` (${flagTags.join(', ')})` : '';
+            const isGlobal = Boolean(flags?.global);
+
+            for (const rawSig of obj.exportedMethods) {
+                const sig = rawSig.trim();
+                if (!sig) continue;
+                const parenIdx = sig.indexOf('(');
+                const methodName = (parenIdx === -1 ? sig : sig.slice(0, parenIdx)).trim();
+                if (!methodName) continue;
+                const normalizedSig = parenIdx === -1 ? `${methodName}()` : sig;
+                const callSig = this.toCallSignature(methodName, normalizedSig);
+                extracted.push({
+                    module: obj.name,
+                    method: methodName,
+                    signature: normalizedSig,
+                    context,
+                    description: `Экспортный метод общего модуля проекта ${obj.name}${note}.`,
+                    example: isGlobal ? `${callSig};` : `${obj.name}.${callSig};`,
+                    source: 'project',
+                    verifiedInProject: true,
+                });
+            }
+        }
+        return extracted;
+    }
+
+    /** Hybrid search across live project CommonModules and the built-in BSP 3.1 reference catalog. */
+    public static searchMethods(query: string, metadata?: ConfigurationMetadata): BspSearchResult {
+        const splitCamel = (v: string) => v
+            .replace(/([а-яёa-z])([А-ЯЁA-Z])/g, '$1 $2')
+            .replace(/([А-ЯЁA-Z]+)([А-ЯЁA-Z][а-яёa-z])/g, '$1 $2');
+
+        const projectMethods = this.extractProjectMethods(metadata);
+        const projectModulesCount = new Set(projectMethods.map(m => m.module.toLowerCase())).size;
+        const projectByKey = new Map(projectMethods.map(m => [`${m.module.toLowerCase()}.${m.method.toLowerCase()}`, m]));
+
+        const staticHybrid: HybridBspMethod[] = this.STANDARD_MODULES.map(m => {
+            const match = projectByKey.get(`${m.module.toLowerCase()}.${m.method.toLowerCase()}`);
+            if (!match) {
+                return { ...m, source: 'bsp_catalog' as const };
+            }
+            return {
+                ...m,
+                signature: match.signature,
+                context: match.context,
+                example: match.example,
+                source: 'bsp_catalog' as const,
+                verifiedInProject: true,
+            };
+        });
+        const staticKeySet = new Set(staticHybrid.map(m => `${m.module.toLowerCase()}.${m.method.toLowerCase()}`));
+        const projectOnly = projectMethods.filter(m => !staticKeySet.has(`${m.module.toLowerCase()}.${m.method.toLowerCase()}`));
+
+        // Project-specific CommonModules appear first when the query matches them, alongside verified BSP entries.
+        const merged = [...projectOnly, ...staticHybrid];
+        const tokens = (query || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
+        const results = tokens.length === 0
+            ? merged
+            : merged.filter(m => {
+                const rawHaystack = `${m.module} ${m.method} ${m.signature} ${m.description}`;
+                const haystack = `${rawHaystack} ${splitCamel(rawHaystack)}`.toLowerCase();
+                return tokens.every(token => haystack.includes(token));
+            });
+
+        return {
+            results,
+            projectModulesCount,
+            projectMethodsCount: projectMethods.length,
+        };
     }
 
     /**

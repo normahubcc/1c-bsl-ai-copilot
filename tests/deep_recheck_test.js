@@ -176,7 +176,7 @@ test('legacy DeepSeek settings resolve to 1017 in actual completion requests',as
 });
 test('legacy reasoning settings and sidebar selectors use 1017 while GPT choices survive',async()=>{
  const {runTask,captureSnippetContext}=require('../out/features/ai-task/api/runTask');
- const {resolveModel,validateModel}=require('../out/shared/config/models');
+ const {resolveModel,validateModel,validateCustomModelId,resolveEffectiveModel}=require('../out/shared/config/models');
  const old=settings.reasoningModel;let model;
  Client.getApiKey=async()=> 'test-key';Client.complete=async(_key,chosen)=>{model=chosen;return 'Запрос = Новый Запрос;';};
  try {
@@ -191,6 +191,12 @@ test('legacy reasoning settings and sidebar selectors use 1017 while GPT choices
   assert.equal(validateModel('deepseek-v4.1-flash'),'deepseek-v4.1-flash-1017');
   assert.equal(resolveModel(undefined),'deepseek-v4.1-flash-1017');
   assert.throws(()=>validateModel('unknown-model'));
+  assert.equal(validateCustomModelId('qwen2.5-coder:14b-instruct'),'qwen2.5-coder:14b-instruct');
+  assert.equal(validateCustomModelId('openrouter/deepseek/deepseek-chat-v3'),'openrouter/deepseek/deepseek-chat-v3');
+  assert.throws(()=>validateCustomModelId('bad model with spaces!'));
+  assert.equal(resolveEffectiveModel('gpt-6.1-sol','deepseek-v4.1-flash-1017','qwen2.5-coder:14b',true),'qwen2.5-coder:14b');
+  assert.equal(resolveEffectiveModel('gpt-6.1-sol','deepseek-v4.1-flash-1017','qwen2.5-coder:14b',false),'gpt-6.1-sol');
+  assert.equal(resolveEffectiveModel('gpt-6.1-sol','deepseek-v4.1-flash-1017','',true),'gpt-6.1-sol');
  } finally {settings.reasoningModel=old;}
 });
 async function main(){

@@ -206,7 +206,7 @@ def run_test():
             page.evaluate("window.dispatchEvent(new MessageEvent('message', { data: { type: 'queryResult', code: 'Запрос = Новый Запрос;' } }))")
             assert page.locator("#cockpitOutputStudio").is_visible()
             assert "активный BSL-модуль" in page.locator("#cockpitTarget").inner_text()
-            page.locator("button[onclick='insertCockpitCode()']").click()
+            page.locator("button[data-action='insertCockpitCode']").click()
             assert "insertCode" in page.locator("#toast").get_attribute("class") or "show" in page.locator("#toast").get_attribute("class")
             print("  ✓ Generated result exposes its target and insert action when a BSL file is active")
 
@@ -228,7 +228,7 @@ def run_test():
                 print("  ✓ 1-Click sample chip populated realistic non-optimal query into textarea")
 
             # Test Refactoring Query
-            page.locator("button[onclick='refactorQuery()']").click()
+            page.locator("button[data-action='refactorQuery']").click()
             page.wait_for_timeout(350)
             refactor_out = page.locator("#refactorOutput")
             assert refactor_out.is_visible()
@@ -260,7 +260,7 @@ def run_test():
             page.evaluate("switchTab('queries-batch')")
             page.wait_for_timeout(200)
             page.fill("#batchEntity", "РеализацияТоваровУслуг")
-            page.locator("button[onclick='generateBatch()']").click()
+            page.locator("button[data-action='generateBatch']").click()
             page.wait_for_timeout(200)
             batch_out = page.locator("#batchOutput")
             assert batch_out.is_visible()
@@ -330,7 +330,7 @@ def run_test():
             page.select_option("#extDirective", "Вместо")
             page.fill("#extMethod", "ОбработкаПроведения")
             page.fill("#extParams", "Отказ, РежимПроведения")
-            page.locator("button[onclick='generateExt()']").click()
+            page.locator("button[data-action='generateExt']").click()
             page.wait_for_timeout(350)
         
             ext_out = page.locator("#extOutput")
@@ -343,7 +343,7 @@ def run_test():
             # Generate form button
             page.fill("#btnFormName", "КнопкаЭкспрессПечать")
             page.fill("#btnFormTitle", "Экспресс-Печать УПД")
-            page.locator("button[onclick='generateFormBtn()']").click()
+            page.locator("button[data-action='generateFormBtn']").click()
             page.wait_for_timeout(350)
             btn_out = page.locator("#btnFormOutput")
             assert btn_out.is_visible()
@@ -367,7 +367,7 @@ def run_test():
                 print("  ✓ 1-Click sample chip populated anti-pattern BSL snippet")
 
             # Test snippet audit
-            page.locator("button[onclick='auditSnippet()']").click()
+            page.locator("button[data-action='auditSnippet']").click()
             page.wait_for_timeout(350)
         
             issue_cards = page.locator(".issue-card")
@@ -384,7 +384,7 @@ def run_test():
             page.fill("#bddEntity", "РеализацияТоваровУслуг")
             page.fill("#bddTabular", "Товары")
             page.fill("#bddRegister", "ТоварыНаСкладах")
-            page.locator("button[onclick='generateBdd(false)']").click()
+            page.locator("button[data-action='generateBdd'][data-open-editor='false']").click()
             page.wait_for_timeout(350)
 
             bdd_out = page.locator("#bddOutput")
@@ -415,7 +415,7 @@ def run_test():
             assert "TLOCK" in tlog_val
 
             # Click analyze
-            page.locator("button[onclick='analyzeTechLog()']").click()
+            page.locator("button[data-action='analyzeTechLog']").click()
             page.wait_for_timeout(350)
             tech_out = page.locator("#techlogOutput")
             assert tech_out.is_visible()
@@ -428,7 +428,7 @@ def run_test():
             page.evaluate("switchTab('metadata')")
             page.wait_for_timeout(250)
 
-            page.locator("button[onclick='scanMetadata()']").click()
+            page.locator("button[data-action='scanMetadata']").click()
             page.wait_for_timeout(200)
             meta_summary = page.locator("#metadataSummaryBox").inner_text()
             assert "Справочники:" in meta_summary or "Документы:" in meta_summary
@@ -440,7 +440,7 @@ def run_test():
             page.evaluate("switchTab('sidecar')")
             page.wait_for_timeout(250)
 
-            page.locator("button[onclick='checkSidecar()']").click()
+            page.locator("button[data-action='checkSidecar']").click()
             page.wait_for_timeout(200)
             ind_text = page.locator("#sidecarStatusIndicator").inner_text()
             print(f"  ✓ Sidecar indicator verified: {ind_text}")
@@ -484,31 +484,14 @@ def run_test():
             print("  ✓ Selected DeepSeek v4.1 Flash 1017, toast feedback confirmed")
 
             # Wait for toast fade-out
-            page.wait_for_timeout(1600)
+            page.wait_for_timeout(3000)
 
             # Save API key
             page.fill("#apiKeyInput", "FAKE_TEST_KEY_NEVER_USE")
-            page.locator("button[onclick='saveKey()']").click()
+            page.locator("button[data-action='saveKey']").click()
             page.wait_for_timeout(200)
             assert "show" in page.locator("#toast").get_attribute("class")
             print("  ✓ Saved API key, SecretStorage toast feedback confirmed")
-
-            # Test Promo Code Box in Settings
-            print("  --- Testing Promo Code Box in Settings ---")
-            promo_box = page.locator(".promo-badge-box")
-            assert promo_box.is_visible(), "Promo badge box is missing in Settings tab"
-            promo_text = promo_box.inner_text()
-            assert "1CPROMO" in promo_text
-            assert "$0.10" in promo_text
-            print("  ✓ Promo code 1CPROMO with $0.10 bonus is subtly rendered in Settings")
-
-            # Test copying promo code
-            page.locator(".promo-copy-btn").click()
-            page.wait_for_timeout(200)
-            toast = page.locator("#toast")
-            assert "show" in toast.get_attribute("class")
-            assert "1CPROMO" in toast.inner_text()
-            print(f"  ✓ Promo code copied with toast feedback: '{toast.inner_text()}'")
 
             page.screenshot(path=str(SCREENSHOT_DIR / "09_human_tab_settings.png"))
 

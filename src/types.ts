@@ -2,18 +2,68 @@
  * 1C:Enterprise BSL AI Copilot Types & Data Contracts
  */
 
+export const METADATA_KINDS = [
+    'Справочник',
+    'Документ',
+    'РегистрНакопления',
+    'РегистрСведений',
+    'РегистрБухгалтерии',
+    'РегистрРасчета',
+    'ПланСчетов',
+    'ПланВидовХарактеристик',
+    'ПланВидовРасчета',
+    'ПланОбмена',
+    'Перечисление',
+    'ОбщийМодуль',
+    'ОпределяемыйТип',
+    'Константа',
+    'Отчет',
+    'Обработка',
+    'ЖурналДокументов',
+    'БизнесПроцесс',
+    'Задача',
+    'HTTPСервис',
+    'WebСервис',
+    'ПодпискаНаСобытие',
+    'РегламентноеЗадание',
+    'ОбщийРеквизит',
+    'ФункциональнаяОпция',
+    'Роль',
+] as const;
+
+export type MetadataKind = (typeof METADATA_KINDS)[number];
+
 export interface MetadataField {
     name: string;
     synonym?: string;
     type?: string;
-    role?: 'attribute' | 'dimension' | 'resource';
+    role?: 'attribute' | 'dimension' | 'resource' | 'accountingFlag' | 'extDimensionAccountingFlag';
+    indexing?: 'Index' | 'IndexWithAdditionalOrder';
+}
+
+export interface CommonModuleFlags {
+    server?: boolean;
+    client?: boolean;
+    serverCall?: boolean;
+    privileged?: boolean;
+    global?: boolean;
+    returnValuesReuse?: string;
 }
 
 export interface MetadataObject {
-    kind: 'Справочник' | 'Документ' | 'РегистрНакопления' | 'РегистрСведений' | 'ПланВидовХарактеристик' | 'Перечисление';
+    kind: MetadataKind;
     name: string;
     synonym?: string;
     registerType?: 'Остатки' | 'Обороты';
+    periodicity?: string;
+    writeMode?: string;
+    enumValues?: string[];
+    definedType?: string;
+    moduleFlags?: CommonModuleFlags;
+    exportedMethods?: string[];
+    eventHandler?: string;
+    belonging?: 'Native' | 'Adopted';
+    extensionName?: string;
     tabularSections?: {
         name: string;
         fields: MetadataField[];

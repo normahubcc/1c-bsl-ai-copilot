@@ -144,14 +144,14 @@ function immutable(value) {
 
 // src/shared/lib/readLocalJson.ts
 var MAX_BYTES = 2 * 1024 * 1024;
-async function readLocalText(path2, assertCurrent, regularFileMessage = "\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u043E\u0431\u044B\u0447\u043D\u044B\u0439 \u0444\u0430\u0439\u043B.") {
+async function readLocalText(path2, assertCurrent, regularFileMessage = "Выберите обычный файл.") {
   assertCurrent();
   const file = await (0, import_promises.open)(path2, import_node_fs.constants.O_RDONLY | (import_node_fs.constants.O_NONBLOCK ?? 0));
   try {
     assertCurrent();
     const stat = await file.stat();
     if (!stat.isFile()) throw new Error(regularFileMessage);
-    if (stat.size > MAX_BYTES) throw new Error("\u0424\u0430\u0439\u043B \u043F\u0440\u043E\u0432\u0435\u0440\u043A\u0438 \u043F\u0440\u0435\u0432\u044B\u0448\u0430\u0435\u0442 2 MiB.");
+    if (stat.size > MAX_BYTES) throw new Error("Файл проверки превышает 2 MiB.");
     const chunks = [];
     let total = 0;
     while (true) {
@@ -161,14 +161,14 @@ async function readLocalText(path2, assertCurrent, regularFileMessage = "\u0412\
       assertCurrent();
       if (!bytesRead) break;
       total += bytesRead;
-      if (total > MAX_BYTES) throw new Error("\u0424\u0430\u0439\u043B \u043F\u0440\u043E\u0432\u0435\u0440\u043A\u0438 \u043F\u0440\u0435\u0432\u044B\u0448\u0430\u0435\u0442 2 MiB.");
+      if (total > MAX_BYTES) throw new Error("Файл проверки превышает 2 MiB.");
       chunks.push(chunk.subarray(0, bytesRead));
     }
     let text2;
     try {
       text2 = new import_node_util2.TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks, total));
     } catch {
-      throw new Error("\u0424\u0430\u0439\u043B \u043F\u0440\u043E\u0432\u0435\u0440\u043A\u0438 \u0434\u043E\u043B\u0436\u0435\u043D \u0431\u044B\u0442\u044C \u0432 UTF-8.");
+      throw new Error("Файл проверки должен быть в UTF-8.");
     }
     assertCurrent();
     return text2;
@@ -177,12 +177,12 @@ async function readLocalText(path2, assertCurrent, regularFileMessage = "\u0412\
   }
 }
 async function readLocalJson(path2, assertCurrent) {
-  const text2 = await readLocalText(path2, assertCurrent, "\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u043E\u0431\u044B\u0447\u043D\u044B\u0439 JSON-\u0444\u0430\u0439\u043B.");
+  const text2 = await readLocalText(path2, assertCurrent, "Выберите обычный JSON-файл.");
   let parsed;
   try {
     parsed = JSON.parse(text2);
   } catch {
-    throw new Error("\u041D\u0435\u043A\u043E\u0440\u0440\u0435\u043A\u0442\u043D\u044B\u0439 JSON \u0432 \u0444\u0430\u0439\u043B\u0435 \u043F\u0440\u043E\u0432\u0435\u0440\u043A\u0438.");
+    throw new Error("Некорректный JSON в файле проверки.");
   }
   canonicalJson(parsed);
   assertCurrent();
@@ -259,7 +259,7 @@ function parseResultSet(value) {
 
 // src/entities/runner/model/parameters.ts
 var NAME = /^[A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]*$/;
-var FIXTURE_PARAMETERS = ["\u0414\u0430\u0442\u0430", "\u0421\u0441\u044B\u043B\u043A\u0430"];
+var FIXTURE_PARAMETERS = ["Дата", "Ссылка"];
 var reserved = new Set(FIXTURE_PARAMETERS.map((s) => s.toLowerCase()));
 function queryParameterNames(query) {
   const names = /* @__PURE__ */ new Map();
@@ -272,9 +272,9 @@ function queryParameterNames(query) {
       while (i < query.length && !/[\r\n]/.test(query[i])) i++;
     } else if (!quoted && query[i] === "&") {
       const match = query.slice(i + 1).match(/^[\p{L}_][\p{L}\p{N}_]*/u);
-      if (!match) throw new Error("\u041D\u0435\u043A\u043E\u0440\u0440\u0435\u043A\u0442\u043D\u043E\u0435 \u0438\u043C\u044F \u043F\u0430\u0440\u0430\u043C\u0435\u0442\u0440\u0430 \u0437\u0430\u043F\u0440\u043E\u0441\u0430.");
+      if (!match) throw new Error("Некорректное имя параметра запроса.");
       const name = match[0];
-      if (name.length > 64 || !NAME.test(name)) throw new Error("\u041F\u0440\u043E\u0444\u0438\u043B\u044C \u043F\u043E\u0434\u0434\u0435\u0440\u0436\u0438\u0432\u0430\u0435\u0442 \u0438\u043C\u0435\u043D\u0430 \u043F\u0430\u0440\u0430\u043C\u0435\u0442\u0440\u043E\u0432 \u0434\u043E 64 \u0441\u0438\u043C\u0432\u043E\u043B\u043E\u0432: \u043B\u0430\u0442\u0438\u043D\u0438\u0446\u0430, \u043A\u0438\u0440\u0438\u043B\u043B\u0438\u0446\u0430, \u0446\u0438\u0444\u0440\u044B \u0438 _.");
+      if (name.length > 64 || !NAME.test(name)) throw new Error("Профиль поддерживает имена параметров до 64 символов: латиница, кириллица, цифры и _.");
       names.set(name.toLowerCase(), name);
       i += name.length;
     }
@@ -287,31 +287,31 @@ function additionalParameterNames(query) {
 function parseScalarParameter(value) {
   canonicalJson(value);
   const cell = parseResultSet({ columns: ["Value"], rows: [[value]] }).rows[0][0];
-  if (!["string", "number", "boolean", "date", "null"].includes(cell.type)) throw new Error("\u041F\u0430\u0440\u0430\u043C\u0435\u0442\u0440: \u0434\u043E\u043F\u0443\u0441\u0442\u0438\u043C\u044B string, number, boolean, date \u0438\u043B\u0438 null.");
-  if (cell.type === "number" && cell.value.replace(/[-.]/g, "").length > 38) throw new Error("\u041F\u0430\u0440\u0430\u043C\u0435\u0442\u0440 \u0447\u0438\u0441\u043B\u0430 \u043F\u0440\u0435\u0432\u044B\u0448\u0430\u0435\u0442 \u043B\u0438\u043C\u0438\u0442 \u043F\u0440\u043E\u0444\u0438\u043B\u044F 38 \u0446\u0438\u0444\u0440.");
-  if (cell.type === "string" && (cell.value.includes("\0") || Buffer.from(cell.value, "utf8").toString("utf8") !== cell.value)) throw new Error("\u0421\u0442\u0440\u043E\u043A\u043E\u0432\u044B\u0439 \u043F\u0430\u0440\u0430\u043C\u0435\u0442\u0440 \u0441\u043E\u0434\u0435\u0440\u0436\u0438\u0442 \u043D\u0435\u043F\u043E\u0434\u0434\u0435\u0440\u0436\u0438\u0432\u0430\u0435\u043C\u044B\u0435 \u0441\u0438\u043C\u0432\u043E\u043B\u044B.");
+  if (!["string", "number", "boolean", "date", "null"].includes(cell.type)) throw new Error("Параметр: допустимы string, number, boolean, date или null.");
+  if (cell.type === "number" && cell.value.replace(/[-.]/g, "").length > 38) throw new Error("Параметр числа превышает лимит профиля 38 цифр.");
+  if (cell.type === "string" && (cell.value.includes("\0") || Buffer.from(cell.value, "utf8").toString("utf8") !== cell.value)) throw new Error("Строковый параметр содержит неподдерживаемые символы.");
   return cell;
 }
 function parseQueryParameters(value) {
   const seen = /* @__PURE__ */ new Set();
   const parsed = array(value, "parameters", 32).map((item, i) => {
     const p = record(item, ["name", "value"], `parameters[${i}]`), name = text(p.name, "parameter.name", 64);
-    if (!NAME.test(name)) throw new Error("\u041D\u0435\u043A\u043E\u0440\u0440\u0435\u043A\u0442\u043D\u043E\u0435 \u0438\u043C\u044F \u043F\u0430\u0440\u0430\u043C\u0435\u0442\u0440\u0430 \u0437\u0430\u043F\u0440\u043E\u0441\u0430.");
+    if (!NAME.test(name)) throw new Error("Некорректное имя параметра запроса.");
     const lower = name.toLowerCase();
-    if (reserved.has(lower)) throw new Error("\u041F\u0430\u0440\u0430\u043C\u0435\u0442\u0440\u044B \u0414\u0430\u0442\u0430 \u0438 \u0421\u0441\u044B\u043B\u043A\u0430 \u0437\u0430\u0434\u0430\u044E\u0442\u0441\u044F \u0434\u043E\u0432\u0435\u0440\u0435\u043D\u043D\u043E\u0439 \u0444\u0438\u043A\u0441\u0442\u0443\u0440\u043E\u0439 \u0438 \u043D\u0435 \u043F\u0435\u0440\u0435\u043E\u043F\u0440\u0435\u0434\u0435\u043B\u044F\u044E\u0442\u0441\u044F.");
-    if (seen.has(lower)) throw new Error("\u041F\u0430\u0440\u0430\u043C\u0435\u0442\u0440\u044B \u0437\u0430\u043F\u0440\u043E\u0441\u0430 \u043F\u043E\u0432\u0442\u043E\u0440\u044F\u044E\u0442\u0441\u044F \u0431\u0435\u0437 \u0443\u0447\u0451\u0442\u0430 \u0440\u0435\u0433\u0438\u0441\u0442\u0440\u0430.");
+    if (reserved.has(lower)) throw new Error("Параметры Дата и Ссылка задаются доверенной фикстурой и не переопределяются.");
+    if (seen.has(lower)) throw new Error("Параметры запроса повторяются без учёта регистра.");
     seen.add(lower);
     return { name, value: parseScalarParameter(p.value) };
   });
-  if (Buffer.byteLength(canonicalJson(parsed), "utf8") > 128 * 1024) throw new Error("\u041F\u0430\u0440\u0430\u043C\u0435\u0442\u0440\u044B \u0437\u0430\u043F\u0440\u043E\u0441\u0430 \u043F\u0440\u0435\u0432\u044B\u0448\u0430\u044E\u0442 \u043B\u0438\u043C\u0438\u0442 128 KiB.");
+  if (Buffer.byteLength(canonicalJson(parsed), "utf8") > 128 * 1024) throw new Error("Параметры запроса превышают лимит 128 KiB.");
   return immutable(parsed.sort((a, b) => a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1));
 }
 function assertParameterBindings(query, parameters) {
   const required = additionalParameterNames(query), used = new Set(required.map((n) => n.toLowerCase()));
-  if (required.length > 32) throw new Error("\u0417\u0430\u043F\u0440\u043E\u0441 \u043F\u0440\u0435\u0432\u044B\u0448\u0430\u0435\u0442 \u043B\u0438\u043C\u0438\u0442 32 \u0434\u043E\u043F\u043E\u043B\u043D\u0438\u0442\u0435\u043B\u044C\u043D\u044B\u0445 \u043F\u0430\u0440\u0430\u043C\u0435\u0442\u0440\u043E\u0432.");
+  if (required.length > 32) throw new Error("Запрос превышает лимит 32 дополнительных параметров.");
   const provided = new Set(parameters.map((p) => p.name.toLowerCase()));
-  if (required.some((n) => !provided.has(n.toLowerCase()))) throw new Error("\u0417\u0430\u0434\u0430\u0439\u0442\u0435 \u0437\u043D\u0430\u0447\u0435\u043D\u0438\u044F \u0432\u0441\u0435\u0445 \u0434\u043E\u043F\u043E\u043B\u043D\u0438\u0442\u0435\u043B\u044C\u043D\u044B\u0445 \u043F\u0430\u0440\u0430\u043C\u0435\u0442\u0440\u043E\u0432 \u0437\u0430\u043F\u0440\u043E\u0441\u0430.");
-  if (parameters.some((p) => !used.has(p.name.toLowerCase()))) throw new Error("\u041F\u0435\u0440\u0435\u0434\u0430\u043D \u043F\u0430\u0440\u0430\u043C\u0435\u0442\u0440, \u043A\u043E\u0442\u043E\u0440\u044B\u0439 \u043D\u0435 \u0438\u0441\u043F\u043E\u043B\u044C\u0437\u0443\u0435\u0442\u0441\u044F \u0432\u044B\u0431\u0440\u0430\u043D\u043D\u044B\u043C \u0437\u0430\u043F\u0440\u043E\u0441\u043E\u043C.");
+  if (required.some((n) => !provided.has(n.toLowerCase()))) throw new Error("Задайте значения всех дополнительных параметров запроса.");
+  if (parameters.some((p) => !used.has(p.name.toLowerCase()))) throw new Error("Передан параметр, который не используется выбранным запросом.");
 }
 
 // src/entities/runner/model/queryJob.ts
@@ -501,7 +501,7 @@ function checkProfile(request, profile) {
 function assertRunnableRequest(request, profile) {
   checkProfile(request, profile);
   if (profile.schemaVersion === 1 && additionalParameterNames(request.query).length) {
-    throw new Error("\u041F\u0440\u043E\u0444\u0438\u043B\u044C v1 \u0437\u0430\u0434\u0430\u0451\u0442 \u0442\u043E\u043B\u044C\u043A\u043E \u0414\u0430\u0442\u0430 \u0438 \u0421\u0441\u044B\u043B\u043A\u0430. \u0414\u043B\u044F \u0434\u043E\u043F\u043E\u043B\u043D\u0438\u0442\u0435\u043B\u044C\u043D\u044B\u0445 \u043F\u0430\u0440\u0430\u043C\u0435\u0442\u0440\u043E\u0432 \u043F\u043E\u0434\u043A\u043B\u044E\u0447\u0438\u0442\u0435 \u043F\u0440\u043E\u0444\u0438\u043B\u044C v2.");
+    throw new Error("Профиль v1 задаёт только Дата и Ссылка. Для дополнительных параметров подключите профиль v2.");
   }
   if (profile.schemaVersion === 2) assertParameterBindings(request.query, request.parameters ?? []);
 }
@@ -963,9 +963,9 @@ function parseRunnerConnection(value) {
   const v = record(value, ["schemaVersion", "profile", "publicKeyPem"], "connection");
   schemaV1(v.schemaVersion);
   const profile = parseRunnerProfile(v.profile), pem2 = text(v.publicKeyPem, "publicKeyPem", 2048).trim();
-  if (!/^-----BEGIN PUBLIC KEY-----\r?\n[A-Za-z0-9+/=\r\n]+-----END PUBLIC KEY-----$/.test(pem2)) throw new Error("\u0423\u043A\u0430\u0436\u0438\u0442\u0435 \u043F\u0443\u0431\u043B\u0438\u0447\u043D\u044B\u0439 \u043A\u043B\u044E\u0447 SPKI. \u041F\u0440\u0438\u0432\u0430\u0442\u043D\u044B\u0435 \u043A\u043B\u044E\u0447\u0438 \u043D\u0435 \u043F\u0440\u0438\u043D\u0438\u043C\u0430\u044E\u0442\u0441\u044F.");
+  if (!/^-----BEGIN PUBLIC KEY-----\r?\n[A-Za-z0-9+/=\r\n]+-----END PUBLIC KEY-----$/.test(pem2)) throw new Error("Укажите публичный ключ SPKI. Приватные ключи не принимаются.");
   const key = (0, import_node_crypto7.createPublicKey)(pem2);
-  if (runnerKeyId(key) !== profile.keyId) throw new Error("\u041F\u0443\u0431\u043B\u0438\u0447\u043D\u044B\u0439 \u043A\u043B\u044E\u0447 \u043D\u0435 \u0441\u043E\u043E\u0442\u0432\u0435\u0442\u0441\u0442\u0432\u0443\u0435\u0442 \u043F\u0440\u043E\u0444\u0438\u043B\u044E \u043E\u043F\u0435\u0440\u0430\u0442\u043E\u0440\u0430.");
+  if (runnerKeyId(key) !== profile.keyId) throw new Error("Публичный ключ не соответствует профилю оператора.");
   return immutable({ schemaVersion: 1, profile, publicKeyPem: key.export({ type: "spki", format: "pem" }).toString() });
 }
 

@@ -1,5 +1,7 @@
 import * as vscode from 'vscode';
-import { DEFAULT_AUTOCOMPLETE_MODEL, resolveModel } from './shared/config/models';
+import { DEFAULT_AUTOCOMPLETE_MODEL, resolveEffectiveModel } from './shared/config/models';
+import { workspaceRoot } from './shared/config/workspace';
+import { isPathIgnoredForAi } from './shared/security/ignorePolicy';
 import { CompletionDiagnostics, NormaHubClient } from './normahubClient';
 import {
     buildInlineCompletionContext,
@@ -128,6 +130,11 @@ export class BSLInlineCompletionProvider implements vscode.InlineCompletionItemP
         if (!isEnabled) {
             return null;
         }
+        const docPath = document.fileName || document.uri?.toString?.() || '';
+        const ignoredPatterns = config.get<string[]>('ignoredPaths', []) || [];
+        if (isPathIgnoredForAi(docPath, workspaceRoot(document), ignoredPatterns)) {
+            return null;
+        }
 
         let lineText: string;
         try { lineText = document.lineAt(position.line).text; }
@@ -161,7 +168,7 @@ export class BSLInlineCompletionProvider implements vscode.InlineCompletionItemP
         let apiKey: string;
         try { apiKey = await NormaHubClient.getApiKey(this.context); }
         catch { this.release(slot); return null; }
-        if (!apiKey) { this.release(slot); return null; }
+        if (!apiKey && !NormaHubClient.allowsKeylessBaseUrl()) { this.release(slot); return null; }
 
         // 2. Trailing debounce, restarted on every keystroke.
         //    Every call waits exactly debounceMs (never longer): a burst of
@@ -169,7 +176,13 @@ export class BSLInlineCompletionProvider implements vscode.InlineCompletionItemP
         //    position, so superseded debounce slots do not reach the network.
         const debounceMs = config.get<number>('debounceMs', 250);
         const waitMs = debounceMs > 0 ? debounceMs : 0;
-        const model = resolveModel(config.get<string>('autocompleteModel'), DEFAULT_AUTOCOMPLETE_MODEL);
+        const model = resolveEffectiveModel(
+            config.get<string>('autocompleteModel'),
+            DEFAULT_AUTOCOMPLETE_MODEL,
+            config.get<string>('customModel'),
+            !NormaHubClient.isDefaultBaseUrl(),
+            config.get<string>('customAutocompleteModel')
+        );
         const requestTimeoutMs = config.get<number>('requestTimeoutMs', 25000);
         const contextBudgetChars = config.get<number>('contextBudgetChars', DEFAULT_INLINE_CONTEXT_BUDGETS.totalChars);
         const debug = config.get<boolean>('completionDebug', false);
@@ -317,7 +330,14 @@ export class BSLInlineCompletionProvider implements vscode.InlineCompletionItemP
         const currentConfig = vscode.workspace.getConfiguration('normahub1c');
         if (this.disposed || document.isClosed || document.version !== identity.documentVersion || !workspaceTrusted() ||
             !currentConfig.get<boolean>('enableInlineCompletion', true) ||
-            resolveModel(currentConfig.get<string>('autocompleteModel'), DEFAULT_AUTOCOMPLETE_MODEL) !== model) {
+            isPathIgnoredForAi(docPath, workspaceRoot(document), currentConfig.get<string[]>('ignoredPaths', []) || []) ||
+            resolveEffectiveModel(
+                currentConfig.get<string>('autocompleteModel'),
+                DEFAULT_AUTOCOMPLETE_MODEL,
+                currentConfig.get<string>('customModel'),
+                !NormaHubClient.isDefaultBaseUrl(),
+                currentConfig.get<string>('customAutocompleteModel')
+            ) !== model) {
             this.release(slot);
             emit({ debounceWaitMs: waited.waitedMs, contextBuildMs, networkMs, cancelled: true });
             return null;
