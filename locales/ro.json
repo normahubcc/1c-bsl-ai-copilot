@@ -487,5 +487,10 @@
   "Введите API-ключ для {provider} ({placeholder})": "Introduceți cheia API pentru {provider} ({placeholder})",
   "$(key) Настроить API-ключ ({provider})": "$(key) Configurați cheia API ({provider})",
   "$(plug) Сменить AI-провайдера (NormaHub / OpenAI / Gemini / …)": "$(plug) Schimbați furnizorul AI (NormaHub / OpenAI / Gemini / …)",
-  "$(hubot) 1С Copilot: {provider}": "$(hubot) 1C Copilot: {provider}"
+  "$(hubot) 1С Copilot: {provider}": "$(hubot) 1C Copilot: {provider}",
+  "Другой провайдер: OpenAI, Gemini, DeepSeek, Ollama…": "Alt furnizor: OpenAI, Gemini, DeepSeek, Ollama…",
+  "Это не ключ NormaHub (nr_hub_…). Похоже на ключ {provider} — подключите его как отдельного провайдера.": "Aceasta nu este o cheie NormaHub (nr_hub_…). Pare o cheie {provider} — conectați-o ca furnizor separat.",
+  "Ключ NormaHub начинается с nr_hub_. Для другого провайдера выберите его в Настройках.": "Cheia NormaHub începe cu nr_hub_. Pentru alt furnizor, selectați-l în Setări.",
+  "Ключ NormaHub работает только с api.normahub.cc.": "Cheia NormaHub funcționează doar cu api.normahub.cc.",
+  "Подключить как {provider}": "Conectare ca {provider}"
 }

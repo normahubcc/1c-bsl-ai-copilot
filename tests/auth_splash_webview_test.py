@@ -129,7 +129,7 @@ def run():
         expect(page.locator(".top-navbar")).to_be_hidden()
         expect(page.locator("#authContinueGuestBtn")).to_be_visible()
 
-        for sel in ["#authSplashBgCanvas", "#nhAsciiStage", "#nhAsciiLogoCanvas", ".nh-ascii-wordmark", ".nh-ascii-tag"]:
+        for sel in ["#authSplashBgCanvas", "#nhAsciiStage", "#nhAsciiLogoCanvas", ".nh-ascii-wordmark", ".nh-ascii-tag", "#authOtherProviderBtn"]:
             expect(page.locator(sel)).to_be_visible()
 
         page.wait_for_timeout(120)
@@ -280,6 +280,20 @@ def run():
                         .filter(e => e.rect.left < -1 || e.rect.right > innerWidth + 1)""")
                     assert not clipped, (lang, theme, width, clipped)
 
+        # Non-NormaHub key pasted on splash shows suggestion button & sends atomic saveProviderKey
+        save_key_before = page.evaluate("window.__messages.filter(m => m.type === 'saveKey').length")
+        page.fill("#authSplashKeyInput", "AIzaSyDemoKey12345678901234567890123456")
+        page.locator("#authSplashSaveBtn").click()
+        assert page.evaluate("window.__messages.filter(m => m.type === 'saveKey').length") == save_key_before
+        expect(page.locator("#authSplashKeyError")).to_be_visible()
+        expect(page.locator("#authSplashSuggestRow .auth-splash-suggest-btn")).to_have_count(1)
+        page.locator("#authSplashSuggestRow .auth-splash-suggest-btn").first.click()
+        assert page.evaluate("window.__messages.filter(m => m.type === 'saveProviderKey').at(-1)") == {
+            "type": "saveProviderKey",
+            "providerId": "gemini",
+            "value": "AIzaSyDemoKey12345678901234567890123456",
+        }
+
         # Manual key submit + sidebarStatus hasKey -> auto-dismiss splash & stop animation loop
         page.fill("#authSplashKeyInput", "nr_hub_demo_test_123456")
         page.locator("#authSplashSaveBtn").click()
@@ -319,6 +333,29 @@ def run():
         assert p2.evaluate("authSplashRunning === false")
         assert not p2_errors, p2_errors
         ctx2.close()
+
+        # Flow 2b: "Другой провайдер" button closes splash, opens Settings, focuses #providerPresetSelect
+        ctx2b = browser.new_context(viewport={"width": 360, "height": 760})
+        ctx2b.add_init_script("""
+            window.__messages = [];
+            window.__state = {};
+            window.acquireVsCodeApi = () => ({
+                postMessage: m => window.__messages.push(m),
+                getState: () => window.__state,
+                setState: s => { window.__state = s || {}; },
+            });
+        """)
+        p2b = ctx2b.new_page()
+        p2b_errors = []
+        p2b.on("pageerror", lambda err: p2b_errors.append(str(err)))
+        p2b.goto(HTML.as_uri())
+        expect(p2b.locator("#authOtherProviderBtn")).to_be_visible()
+        p2b.locator("#authOtherProviderBtn").click()
+        expect(p2b.locator("#authSplash")).to_be_hidden()
+        expect(p2b.locator("#tab-settings")).to_be_visible()
+        assert p2b.evaluate("document.activeElement?.id") == "providerPresetSelect"
+        assert not p2b_errors, p2b_errors
+        ctx2b.close()
 
         # Flow 3: prefers-reduced-motion -> renders static non-empty 3D frame with animation loop off
         ctx3 = browser.new_context(viewport={"width": 360, "height": 760}, reduced_motion="reduce")

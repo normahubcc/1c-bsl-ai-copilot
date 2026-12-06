@@ -495,17 +495,47 @@ export const authSplashStyles = `
         body.theme-warm-sand .auth-splash-error {
             color: #B91C1C;
         }
+        .auth-splash-suggest {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            padding: 6px 4px 0;
+        }
+        .auth-splash-suggest-btn {
+            min-height: 28px;
+            padding: 4px 10px;
+            border-radius: 7px;
+            border: 1px solid rgba(167, 139, 250, 0.42);
+            background: rgba(124, 58, 237, 0.16);
+            color: #EDE9FE;
+            font-family: inherit;
+            font-size: 11px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        .auth-splash-suggest-btn:hover {
+            background: rgba(124, 58, 237, 0.28);
+        }
+        body.theme-warm-sand .auth-splash-suggest-btn {
+            border-color: rgba(109, 40, 217, 0.35);
+            background: rgba(109, 40, 217, 0.10);
+            color: #4C1D95;
+        }
         .auth-splash-footer {
             width: 100%;
             margin-top: 4px;
             padding-top: 2px;
             display: flex;
-            justify-content: center;
+            flex-direction: column;
+            align-items: center;
+            gap: 4px;
             text-align: center;
             flex-shrink: 0;
         }
         .auth-splash-guest-btn {
             display: inline-flex;
+            align-items: center;
+            justify-content: center;
             margin: 0 auto;
             width: auto !important;
             max-width: 100%;
@@ -519,6 +549,8 @@ export const authSplashStyles = `
             font-size: 11.5px;
             font-weight: 400;
             line-height: 1.35;
+            white-space: normal;
+            text-align: center;
             color: #8C8894;
             cursor: pointer;
             transition: none;
@@ -589,6 +621,7 @@ export const authSplashStyles = `
         .auth-manual-box.is-hidden,
         .auth-splash-status.is-hidden,
         .auth-splash-error.is-hidden,
+        .auth-splash-suggest.is-hidden,
         button.auth-key-eye-btn svg.is-hidden {
             display: none;
         }
@@ -660,10 +693,14 @@ export function authSplashMarkup(_normahubLogoUri: string, initialHasKey: boolea
                         </button>
                     </div>
                     <div id="authSplashKeyError" class="auth-splash-error is-hidden" role="alert"></div>
+                    <div id="authSplashSuggestRow" class="auth-splash-suggest is-hidden"></div>
                 </div>
             </div>
 
             <div class="auth-splash-footer">
+                <button id="authOtherProviderBtn" class="auth-splash-guest-btn auth-splash-other-btn" type="button">
+                    <span data-i18n="Другой провайдер: OpenAI, Gemini, DeepSeek, Ollama…">Другой провайдер: OpenAI, Gemini, DeepSeek, Ollama…</span>
+                </button>
                 <button id="authContinueGuestBtn" class="auth-splash-guest-btn" type="button">
                     <span data-i18n="Продолжить без авторизации">Продолжить без авторизации</span>
                 </button>
@@ -1316,31 +1353,103 @@ export function authSplashScript(initialHasKey: boolean): string {
             setManualKeyBoxOpen(true);
         }
 
+        function detectSplashKeyProviders(key) {
+            const v = String(key || '').trim();
+            if (!v) return [];
+            if (v.startsWith('nr_hub_')) return ['normahub'];
+            if (v.startsWith('AIza')) return ['gemini'];
+            if (v.startsWith('sk-or-')) return ['openrouter'];
+            if (v.startsWith('sk-')) return ['openai', 'deepseek'];
+            return [];
+        }
+
+        function providerShortLabelForUi(id) {
+            if (typeof providerDefaults !== 'undefined' && providerDefaults[id] && providerDefaults[id][5]) {
+                return providerDefaults[id][5];
+            }
+            const fallbacks = { normahub: 'NormaHub', openai: 'OpenAI', gemini: 'Gemini', deepseek: 'DeepSeek', openrouter: 'OpenRouter' };
+            return fallbacks[id] || id;
+        }
+
+        function setSplashKeyMismatch(errText, suggestedIds, keyValue) {
+            const err = document.getElementById('authSplashKeyError');
+            const suggestRow = document.getElementById('authSplashSuggestRow');
+            if (err) {
+                if (errText) {
+                    err.textContent = errText;
+                    err.classList.remove('is-hidden');
+                    err.style.display = 'block';
+                } else {
+                    err.classList.add('is-hidden');
+                    err.style.display = 'none';
+                    err.textContent = '';
+                }
+            }
+            if (suggestRow) {
+                suggestRow.innerHTML = '';
+                if (Array.isArray(suggestedIds) && suggestedIds.length > 0 && keyValue) {
+                    for (const pid of suggestedIds) {
+                        const actionBtn = document.createElement('button');
+                        actionBtn.type = 'button';
+                        actionBtn.className = 'auth-splash-suggest-btn';
+                        const label = providerShortLabelForUi(pid);
+                        actionBtn.textContent = typeof t === 'function'
+                            ? t('Подключить как {provider}', { provider: label })
+                            : ('Подключить как ' + label);
+                        actionBtn.addEventListener('click', () => {
+                            const saveBtn = document.getElementById('authSplashSaveBtn');
+                            if (saveBtn) saveBtn.disabled = true;
+                            vscode.postMessage({ type: 'saveProviderKey', providerId: pid, value: keyValue });
+                        });
+                        suggestRow.appendChild(actionBtn);
+                    }
+                    suggestRow.classList.remove('is-hidden');
+                } else {
+                    suggestRow.classList.add('is-hidden');
+                }
+            }
+        }
+
+        function handleAuthSplashKeyMismatch(message) {
+            const saveBtn = document.getElementById('authSplashSaveBtn');
+            if (saveBtn) saveBtn.disabled = false;
+            const rawValue = (document.getElementById('authSplashKeyInput')?.value || '').trim();
+            setSplashKeyMismatch(message.message || '', message.suggested || [], rawValue);
+        }
+
         function submitSplashApiKey() {
             const input = document.getElementById('authSplashKeyInput');
-            const err = document.getElementById('authSplashKeyError');
             const btn = document.getElementById('authSplashSaveBtn');
             const rawValue = (input?.value || '').trim();
             if (!rawValue) {
-                if (err) {
-                    const msg = 'Введите API-ключ формата nr_hub_…';
-                    err.textContent = typeof t === 'function' ? t(msg) : msg;
-                    err.classList.remove('is-hidden');
-                    err.style.display = 'block';
+                const msg = 'Введите API-ключ формата nr_hub_…';
+                setSplashKeyMismatch(typeof t === 'function' ? t(msg) : msg, [], '');
+                input?.focus();
+                return;
+            }
+            if (!rawValue.startsWith('nr_hub_')) {
+                const suggested = detectSplashKeyProviders(rawValue);
+                if (suggested.length > 0) {
+                    const providerLabel = suggested.map(providerShortLabelForUi).join(' / ');
+                    const errText = typeof t === 'function'
+                        ? t('Это не ключ NormaHub (nr_hub_…). Похоже на ключ {provider} — подключите его как отдельного провайдера.', { provider: providerLabel })
+                        : ('Это не ключ NormaHub (nr_hub_…). Похоже на ключ ' + providerLabel + ' — подключите его как отдельного провайдера.');
+                    setSplashKeyMismatch(errText, suggested, rawValue);
+                } else {
+                    const errText = typeof t === 'function'
+                        ? t('Ключ NormaHub начинается с nr_hub_. Для другого провайдера выберите его в Настройках.')
+                        : 'Ключ NormaHub начинается с nr_hub_. Для другого провайдера выберите его в Настройках.';
+                    setSplashKeyMismatch(errText, [], '');
                 }
                 input?.focus();
                 return;
             }
-            if (err) {
-                err.classList.add('is-hidden');
-                err.style.display = 'none';
-                err.textContent = '';
-            }
+            setSplashKeyMismatch('', [], '');
             if (btn) btn.disabled = true;
-            vscode.postMessage({ type: 'saveKey', value: rawValue });
+            vscode.postMessage({ type: 'saveKey', value: rawValue, source: 'splash' });
         }
 
-        function continueWithoutAuth() {
+        function continueWithoutAuth(skipFocus) {
             authSplashDismissed = true;
             try {
                 sessionStorage.setItem('normahub_1c_auth_dismissed', '1');
@@ -1349,7 +1458,17 @@ export function authSplashScript(initialHasKey: boolean): string {
                 vscode.setState({ ...(vscode.getState ? vscode.getState() : {}), authSplashDismissed: true });
             }
             syncAuthSplashVisibility();
-            document.getElementById('cockpitPromptInput')?.focus();
+            if (!skipFocus) {
+                document.getElementById('cockpitPromptInput')?.focus();
+            }
+        }
+
+        function openOtherProvidersSettings() {
+            continueWithoutAuth(true);
+            if (typeof selectSubTool === 'function') {
+                selectSubTool('settings');
+            }
+            document.getElementById('providerPresetSelect')?.focus();
         }
 
         function openAuthSplash() {
@@ -1377,12 +1496,7 @@ export function authSplashScript(initialHasKey: boolean): string {
                 setSplashKeyVisible(false);
                 const input = document.getElementById('authSplashKeyInput');
                 if (input) input.value = '';
-                const err = document.getElementById('authSplashKeyError');
-                if (err) {
-                    err.classList.add('is-hidden');
-                    err.style.display = 'none';
-                    err.textContent = '';
-                }
+                setSplashKeyMismatch('', [], '');
                 const status = document.getElementById('authSplashStatus');
                 if (status) {
                     status.classList.add('is-hidden');
@@ -1460,9 +1574,15 @@ export function authSplashScript(initialHasKey: boolean): string {
             document.getElementById('authToggleKeyBtn')?.addEventListener('click', toggleManualKeyBox);
             document.getElementById('authSplashEyeBtn')?.addEventListener('click', toggleSplashKeyVisibility);
             document.getElementById('authSplashSaveBtn')?.addEventListener('click', submitSplashApiKey);
-            document.getElementById('authContinueGuestBtn')?.addEventListener('click', continueWithoutAuth);
+            document.getElementById('authOtherProviderBtn')?.addEventListener('click', openOtherProvidersSettings);
+            document.getElementById('authContinueGuestBtn')?.addEventListener('click', () => continueWithoutAuth(false));
             const keyInput = document.getElementById('authSplashKeyInput');
             if (keyInput) {
+                keyInput.addEventListener('input', () => {
+                    const saveBtn = document.getElementById('authSplashSaveBtn');
+                    if (saveBtn) saveBtn.disabled = false;
+                    setSplashKeyMismatch('', [], '');
+                });
                 keyInput.addEventListener('keydown', event => {
                     if (event.key === 'Enter') {
                         event.preventDefault();

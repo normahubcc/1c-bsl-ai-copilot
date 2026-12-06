@@ -487,5 +487,10 @@
   "Введите API-ключ для {provider} ({placeholder})": "{provider} üçün API açarını daxil edin ({placeholder})",
   "$(key) Настроить API-ключ ({provider})": "$(key) API açarını tənzimlə ({provider})",
   "$(plug) Сменить AI-провайдера (NormaHub / OpenAI / Gemini / …)": "$(plug) AI provayderini dəyiş (NormaHub / OpenAI / Gemini / …)",
-  "$(hubot) 1С Copilot: {provider}": "$(hubot) 1C Copilot: {provider}"
+  "$(hubot) 1С Copilot: {provider}": "$(hubot) 1C Copilot: {provider}",
+  "Другой провайдер: OpenAI, Gemini, DeepSeek, Ollama…": "Digər provayder: OpenAI, Gemini, DeepSeek, Ollama…",
+  "Это не ключ NormaHub (nr_hub_…). Похоже на ключ {provider} — подключите его как отдельного провайдера.": "Bu NormaHub açarı deyil (nr_hub_…). {provider} açarına bənzəyir — onu ayrıca provayder kimi qoşun.",
+  "Ключ NormaHub начинается с nr_hub_. Для другого провайдера выберите его в Настройках.": "NormaHub açarı nr_hub_ ilə başlayır. Başqa provayder üçün onu Parametrlərdən seçin.",
+  "Ключ NormaHub работает только с api.normahub.cc.": "NormaHub açarı yalnız api.normahub.cc ilə işləyir.",
+  "Подключить как {provider}": "{provider} kimi qoş"
 }

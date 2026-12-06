@@ -24,7 +24,7 @@ import { workspaceTools } from './workspaceTools';
 import { clearInlineCompletionContextCache } from './inlineCompletionContext';
 import { workspaceRoot, isBslDocument } from './shared/config/workspace';
 import { DEFAULT_AUTOCOMPLETE_MODEL, resolveModel, validateModel, validateCustomModelId, ModelPurpose } from './shared/config/models';
-import { AI_PROVIDER_PRESETS } from './shared/config/providers';
+import { AI_PROVIDER_PRESETS, detectKeyProvider, getProviderPreset } from './shared/config/providers';
 import { applyProviderModels, applyProviderPreset, buildByomState, buildSuggestedModels } from './features/providers/api/providerSettings';
 import { providerSettingsScript } from './features/providers/ui/providerSettingsScript';
 import { findEnclosingBslProcedure } from './entities/editor-snapshot/api/taskContext';
@@ -411,15 +411,56 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                     await refreshSidebarStatusSafely();
                     break;
 
-                case 'saveKey':
-                    if (typeof data.value !== 'string' || !data.value.trim()) throw new Error('Введите API-ключ. Для удаления используйте отдельную кнопку.');
-                    await NormaHubClient.setApiKey(this._context, data.value);
+                case 'saveKey': {
+                    const trimmedKey = typeof data.value === 'string' ? data.value.trim() : '';
+                    if (!trimmedKey) throw new Error('Введите API-ключ. Для удаления используйте отдельную кнопку.');
+                    const isDefaultEndpoint = NormaHubClient.isDefaultBaseUrl();
+                    const keySource = typeof data.source === 'string' ? data.source : 'settings';
+                    if (isDefaultEndpoint && !trimmedKey.startsWith('nr_hub_')) {
+                        const detected = detectKeyProvider(trimmedKey);
+                        const suggested = Array.isArray(detected) ? [...detected] : (detected ? [detected] : []);
+                        const errText = suggested.length > 0
+                            ? translateText('Это не ключ NormaHub (nr_hub_…). Похоже на ключ {provider} — подключите его как отдельного провайдера.', this._language, {
+                                provider: suggested.map(id => getProviderPreset(id).shortLabel).join(' / '),
+                            })
+                            : translateText('Ключ NormaHub начинается с nr_hub_. Для другого провайдера выберите его в Настройках.', this._language);
+                        this._postMessage({ type: 'keyProviderMismatch', suggested, message: errText, source: keySource });
+                        this._postMessage({ type: 'toast', message: errText });
+                        break;
+                    }
+                    if (!isDefaultEndpoint && trimmedKey.startsWith('nr_hub_')) {
+                        const errText = translateText('Ключ NormaHub работает только с api.normahub.cc.', this._language);
+                        this._postMessage({ type: 'keyProviderMismatch', suggested: ['normahub'], message: errText, source: keySource });
+                        this._postMessage({ type: 'toast', message: errText });
+                        break;
+                    }
+                    await NormaHubClient.setApiKey(this._context, trimmedKey);
                     apiKey = await NormaHubClient.getApiKey(this._context);
                     this._onProviderChanged?.();
                     vscode.window.showInformationMessage(translateText('API-ключ сохранен в защищенном SecretStorage.', this._language));
                     this._postMessage({ type: 'toast', message: 'API-ключ сохранен в защищенном хранилище' });
                     await refreshSidebarStatusSafely();
                     break;
+                }
+
+                case 'saveProviderKey': {
+                    const trimmedKey = typeof data.value === 'string' ? data.value.trim() : '';
+                    if (!trimmedKey) throw new Error('Введите API-ключ. Для удаления используйте отдельную кнопку.');
+                    const requestedId = typeof data.providerId === 'string' ? data.providerId : '';
+                    const targetPreset = getProviderPreset(requestedId);
+                    if (targetPreset.id === 'custom' && !NormaHubClient.isDefaultBaseUrl()) {
+                        await NormaHubClient.setApiKey(this._context, trimmedKey);
+                    } else {
+                        const effectivePreset = await applyProviderPreset({ providerId: targetPreset.id });
+                        await NormaHubClient.setApiKey(this._context, trimmedKey, effectivePreset.baseUrl || NormaHubClient.DEFAULT_BASE_URL);
+                    }
+                    apiKey = await NormaHubClient.getApiKey(this._context);
+                    this._onProviderChanged?.();
+                    vscode.window.showInformationMessage(translateText('API-ключ сохранен в защищенном SecretStorage.', this._language));
+                    this._postMessage({ type: 'toast', message: 'API-ключ сохранен в защищенном хранилище' });
+                    await refreshSidebarStatusSafely();
+                    break;
+                }
 
                 case 'selectProvider': {
                     await applyProviderPreset(data);
@@ -1804,6 +1845,10 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                     </div>
                     <button class="settings-save-btn" type="button" data-action="saveKey"><span data-i18n="Сохранить ключ">Сохранить ключ</span></button>
                 </div>
+                <div id="settingsKeyMismatchBox" class="settings-key-mismatch is-hidden" role="alert">
+                    <div id="settingsKeyMismatchText" class="settings-key-mismatch-text"></div>
+                    <div id="settingsKeyMismatchActions" class="settings-key-mismatch-actions"></div>
+                </div>
                 <div class="settings-inline-actions">
                     <button id="btnOpenBilling" class="settings-text-action${isCustomEndpoint ? ' is-hidden' : ''}" type="button" data-action="openBilling"><span data-i18n="Баланс">Баланс</span></button>
                     <button class="settings-text-action" type="button" data-action="openAuthSplash"><span data-i18n="Экран входа">Экран входа</span></button>
@@ -1903,7 +1948,7 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
         const qa = s => document.querySelectorAll(s);
         ${languageScript(this._language, bodyMarkup)}
         ${authSplashScript(hasInitialAccess)}
-        const providerDefaults = ${JSON.stringify(Object.fromEntries(AI_PROVIDER_PRESETS.map(p => [p.id, [p.baseUrl, p.defaultReasoningModel, p.defaultAutocompleteModel, p.keyPlaceholder, p.id === 'normahub' ? [] : p.suggestedModels]]))).replace(/</g, '\\u003c')};
+        const providerDefaults = ${JSON.stringify(Object.fromEntries(AI_PROVIDER_PRESETS.map(p => [p.id, [p.baseUrl, p.defaultReasoningModel, p.defaultAutocompleteModel, p.keyPlaceholder, p.id === 'normahub' ? [] : p.suggestedModels, p.shortLabel]]))).replace(/</g, '\\u003c')};
         const uiLangRows = ${uiLangRowsJson};
         let activeIsCustomEndpoint = ${isCustomEndpoint ? 'true' : 'false'};
         function renderLanguageMenus() {
@@ -2086,6 +2131,7 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                     if (showHint) setLocalizedText(byomHint, 'Активная BYOM-модель: {model}', { model: message.customModel });
                 }
             }
+            if (typeof showSettingsKeyMismatch === 'function') showSettingsKeyMismatch(null);
             if (typeof handleAuthSplashSidebarStatus === 'function') handleAuthSplashSidebarStatus(message);
             if (Array.isArray(message.projectBspMethods)) updateProjectBspMethods(message.projectBspMethods);
         }
@@ -3131,6 +3177,12 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                 updateEditorContextUI(message);
             } else if (message.type === 'authFlowStarted') {
                 if (typeof handleAuthFlowStarted === 'function') handleAuthFlowStarted(message);
+            } else if (message.type === 'keyProviderMismatch') {
+                if (message.source === 'splash' && typeof handleAuthSplashKeyMismatch === 'function') {
+                    handleAuthSplashKeyMismatch(message);
+                } else if (typeof showSettingsKeyMismatch === 'function') {
+                    showSettingsKeyMismatch(message);
+                }
             } else if (message.type === 'previewApplied') {
                 if (cockpitRefineState && cockpitRefineState.previewId === message.previewId) {
                     cockpitRefineState = null;

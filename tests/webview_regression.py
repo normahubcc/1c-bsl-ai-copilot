@@ -478,6 +478,22 @@ def run_regression():
         assert not page.evaluate("[...document.querySelectorAll('#tab-settings [style]')].length"), "Zero inline style allowed in #tab-settings"
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), "No horizontal overflow in #tab-settings"
 
+        # Host key/provider mismatch banner inside #tab-settings (zero inline [style])
+        page.fill("#apiKeyInput", "sk-proj-settings-mismatch-1234")
+        send({"type": "keyProviderMismatch", "suggested": ["openai", "deepseek"],
+              "message": "Это не ключ NormaHub (nr_hub_…). Похоже на ключ OpenAI / DeepSeek — подключите его как отдельного провайдера.",
+              "source": "settings"})
+        expect(page.locator("#settingsKeyMismatchBox")).to_be_visible()
+        expect(page.locator("#settingsKeyMismatchActions .settings-key-mismatch-btn")).to_have_count(2)
+        assert page.locator("#tab-settings [style]").count() == 0
+        page.locator("#settingsKeyMismatchActions .settings-key-mismatch-btn").first.click()
+        assert messages("saveProviderKey")[-1] == {
+            "type": "saveProviderKey",
+            "providerId": "openai",
+            "value": "sk-proj-settings-mismatch-1234",
+        }
+        expect(page.locator("#settingsKeyMismatchBox")).to_be_hidden()
+
         page.select_option("#providerPresetSelect", "custom")
         expect(page.locator("#providerBaseUrlInput")).to_have_value("")
         page.select_option("#providerPresetSelect", "normahub")

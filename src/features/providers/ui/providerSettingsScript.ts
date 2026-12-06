@@ -54,5 +54,37 @@ export function providerSettingsScript(): string {
         function saveProviderModels() {
             pm({ type: 'saveProviderModels', reasoningModel: ($('customReasoningInput')?.value || '').trim(), autocompleteModel: ($('customAutocompleteInput')?.value || '').trim() });
         }
+        function showSettingsKeyMismatch(message) {
+            const box = $('settingsKeyMismatchBox');
+            const textEl = $('settingsKeyMismatchText');
+            const actionsEl = $('settingsKeyMismatchActions');
+            if (!box || !textEl || !actionsEl) return;
+            const errText = message && message.message ? String(message.message) : '';
+            if (!errText) {
+                textEl.textContent = '';
+                actionsEl.innerHTML = '';
+                hid(box, true);
+                return;
+            }
+            textEl.textContent = errText;
+            actionsEl.innerHTML = '';
+            const keyVal = ($('apiKeyInput')?.value || '').trim();
+            const suggested = Array.isArray(message.suggested) ? message.suggested : [];
+            if (keyVal && suggested.length > 0) {
+                for (const pid of suggested) {
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.className = 'settings-key-mismatch-btn';
+                    const label = (providerDefaults[pid] && providerDefaults[pid][5]) || pid;
+                    btn.textContent = t('Подключить как {provider}', { provider: label });
+                    btn.addEventListener('click', () => {
+                        hid(box, true);
+                        pm({ type: 'saveProviderKey', providerId: pid, value: keyVal });
+                    });
+                    actionsEl.appendChild(btn);
+                }
+            }
+            hid(box, false);
+        }
     `;
 }

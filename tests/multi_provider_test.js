@@ -312,6 +312,34 @@ async function run() {
             );
             await sidebar.resolveWebviewView(view, {}, {});
 
+            // Key/provider mismatch guards + atomic saveProviderKey
+            await receive({ type: 'saveKey', value: 'sk-openai-bad-1234', source: 'settings' });
+            const oaiMismatch = messages.filter(m => m.type === 'keyProviderMismatch').at(-1);
+            assert.deepEqual(oaiMismatch.suggested, ['openai', 'deepseek']);
+            assert.equal(secretMap.get('normahub1c.apiKey'), 'nr_hub_keep_me_123456');
+
+            await receive({ type: 'saveKey', value: 'random-token-xyz', source: 'splash' });
+            const unknownMismatch = messages.filter(m => m.type === 'keyProviderMismatch').at(-1);
+            assert.deepEqual(unknownMismatch.suggested, []);
+            assert.equal(secretMap.get('normahub1c.apiKey'), 'nr_hub_keep_me_123456');
+
+            await receive({
+                type: 'saveProviderKey',
+                providerId: 'gemini',
+                value: 'AIzaSyDemoKey12345678901234567890123456',
+            });
+            assert.equal(settings.get('baseUrl'), 'https://generativelanguage.googleapis.com/v1beta/openai');
+            assert.equal(secretMap.get('normahub1c.providerKey.https://generativelanguage.googleapis.com'), 'AIzaSyDemoKey12345678901234567890123456');
+            assert.equal(secretMap.get('normahub1c.apiKey'), 'nr_hub_keep_me_123456');
+
+            await receive({ type: 'saveKey', value: 'nr_hub_wrong_provider_1234', source: 'settings' });
+            const nhMismatch = messages.filter(m => m.type === 'keyProviderMismatch').at(-1);
+            assert.deepEqual(nhMismatch.suggested, ['normahub']);
+            assert.equal(secretMap.get('normahub1c.providerKey.https://generativelanguage.googleapis.com'), 'AIzaSyDemoKey12345678901234567890123456');
+
+            // Switch back to NormaHub explicitly before continuing preset workflow checks
+            await receive({ type: 'selectProvider', providerId: 'normahub', baseUrl: 'https://api.normahub.cc/v1' });
+
             await receive({
                 type: 'selectProvider',
                 providerId: 'openai',
