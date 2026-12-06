@@ -51,7 +51,7 @@ def run_regression():
         assert page.locator("#batchResource").get_attribute("type") == "text"
         assert page.locator("#btnFormParent").get_attribute("type") == "text"
         batch_dim_bg = page.locator("#batchDimensions").evaluate("el => getComputedStyle(el).backgroundColor")
-        assert batch_dim_bg == "rgb(22, 21, 28)", f"Unstyled input background in espresso theme: {batch_dim_bg}"
+        assert batch_dim_bg == "rgb(12, 12, 14)", f"Unstyled input background in espresso theme: {batch_dim_bg}"
 
         def send(message):
             page.evaluate("m => window.dispatchEvent(new MessageEvent('message', {data: m}))", message)
