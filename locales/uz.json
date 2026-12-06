@@ -514,5 +514,10 @@
   "Sidecar запущен на 127.0.0.1:18833.": "Sidecar 127.0.0.1:18833 da ishga tushirildi.",
   "Не удалось запустить Sidecar.": "Sidecar ishga tushirilmadi.",
   "Sidecar остановлен.": "Sidecar to'xtatildi.",
-  "Токен авторизации Sidecar скопирован в буфер обмена.": "Sidecar avtorizatsiya tokeni buferga nusxalandi."
+  "Токен авторизации Sidecar скопирован в буфер обмена.": "Sidecar avtorizatsiya tokeni buferga nusxalandi.",
+  "API-ключ или свой провайдер": "API kaliti yoki shaxsiy provayder",
+  "Продолжить автономно (БСП 3.1, ИТС, шаблоны)": "Oflayn davom etish (BSP 3.1, ITS, shablonlar)",
+  "Ключ не требуется (loopback)": "Kalit talab qilinmaydi (loopback)",
+  "Объект": "Obyekt",
+  "История": "Tarix"
 }

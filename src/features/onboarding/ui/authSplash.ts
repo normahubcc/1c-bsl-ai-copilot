@@ -245,134 +245,144 @@ export const authSplashStyles = `
             border-color: #DDD4EE;
             background: rgba(255, 255, 255, 0.94);
         }
+        .auth-provider-card {
+            width: 100%;
+            box-sizing: border-box;
+            border-radius: var(--radius-lg);
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            box-shadow: var(--card-shadow);
+            overflow: hidden;
+        }
         .auth-splash-secondary-btn {
-            display: grid;
-            grid-template-columns: 16px minmax(0, 1fr) 16px;
+            display: flex;
             align-items: center;
+            justify-content: space-between;
             gap: 8px;
             width: 100%;
-            min-height: 38px;
-            margin-top: 0;
+            min-height: 36px;
+            margin: 0;
             padding: 8px 12px;
-            border-radius: 10px;
-            background: rgba(20, 20, 24, 0.90);
-            background-image: none;
-            backdrop-filter: blur(12px);
-            border: 1px solid rgba(255, 255, 255, 0.095);
-            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 2px 8px rgba(0, 0, 0, 0.32);
+            border-radius: 0;
+            background: transparent;
+            border: none;
+            box-shadow: none;
             font-family: inherit;
-            font-size: 12px;
+            font-size: 11.5px;
             font-weight: 500;
-            text-align: center;
-            color: #ECECF2;
+            text-align: left;
+            color: var(--text-secondary);
             cursor: pointer;
-            text-decoration: none;
             transition: none;
         }
         .auth-splash-secondary-btn:hover,
         .auth-splash-secondary-btn:focus-visible,
         .auth-splash-secondary-btn[aria-expanded="true"] {
-            background: rgba(30, 30, 37, 0.96);
-            border-color: rgba(255, 255, 255, 0.18);
-            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10), 0 4px 12px rgba(0, 0, 0, 0.38);
-            color: #FFFFFF;
+            background: var(--bg-card-subtle);
+            color: var(--text-main);
+            box-shadow: none;
         }
-        body.theme-warm-sand .auth-splash-secondary-btn {
-            background: #FFFFFF;
-            border-color: rgba(20, 20, 24, 0.11);
-            box-shadow: 0 1px 3px rgba(16, 16, 20, 0.05);
-            color: #18181C;
-        }
-        body.theme-warm-sand .auth-splash-secondary-btn:hover,
-        body.theme-warm-sand .auth-splash-secondary-btn:focus-visible,
-        body.theme-warm-sand .auth-splash-secondary-btn[aria-expanded="true"] {
-            background: #F7F6F2;
-            border-color: rgba(20, 20, 24, 0.20);
-            box-shadow: 0 2px 6px rgba(16, 16, 20, 0.07);
-            color: #141417;
+        .auth-toggle-lead {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            min-width: 0;
         }
         .auth-btn-lead-icon {
-            width: 14px;
-            height: 14px;
-            justify-self: start;
-            color: #A1A1AE;
-            flex-shrink: 0;
-        }
-        body.theme-warm-sand .auth-btn-lead-icon {
-            color: #52525B;
-        }
-        .auth-btn-chevron {
             width: 13px;
             height: 13px;
-            justify-self: end;
-            color: #828290;
+            color: var(--text-muted);
             flex-shrink: 0;
-            transition: transform 160ms ease;
+        }
+        .auth-btn-chevron {
+            width: 12px;
+            height: 12px;
+            color: var(--text-muted);
+            flex-shrink: 0;
+            transition: transform 150ms ease;
         }
         .auth-splash-secondary-btn[aria-expanded="true"] .auth-btn-chevron {
-            transform: rotate(180deg);
-            color: #E4E4EC;
-        }
-        body.theme-warm-sand .auth-splash-secondary-btn[aria-expanded="true"] .auth-btn-chevron {
-            color: #18181C;
+            transform: rotate(90deg);
+            color: var(--text-main);
         }
         .auth-manual-box {
             width: 100%;
             box-sizing: border-box;
             margin-top: 0;
-            padding: 0;
-            border: none;
+            padding: 10px;
+            border-top: 1px solid var(--border-light);
             background: transparent;
             display: flex;
             flex-direction: column;
-            gap: 6px;
+            gap: 8px;
             text-align: left;
         }
-        .auth-key-shell {
+        .auth-provider-pills {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 4px;
+        }
+        button.auth-provider-pill {
+            width: auto !important;
+            min-height: 24px;
+            padding: 2px 8px;
+            margin: 0;
+            border-radius: var(--radius-sm);
+            border: 1px solid var(--border-color);
+            background: var(--btn-sec);
+            color: var(--text-secondary);
+            box-shadow: none;
+            font-family: inherit;
+            font-size: 10.5px;
+            font-weight: 500;
+            line-height: 1.3;
+            cursor: pointer;
+            transition: none;
+        }
+        button.auth-provider-pill:hover {
+            background: var(--btn-sec-hover);
+            color: var(--text-main);
+        }
+        button.auth-provider-pill.is-active {
+            background: color-mix(in srgb, var(--accent-badge) 15%, transparent);
+            border-color: color-mix(in srgb, var(--accent-badge) 34%, var(--border-color));
+            color: var(--accent-text);
+        }
+        .auth-provider-meta {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 4px 8px;
+            padding: 0 2px;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+            font-size: 10px;
+            line-height: 1.35;
+            color: var(--text-muted);
+        }
+        .auth-key-row {
+            display: flex;
+            align-items: center;
+            gap: 6px;
             width: 100%;
+        }
+        .auth-key-shell {
+            flex: 1 1 0;
+            min-width: 0;
             box-sizing: border-box;
             display: flex;
             align-items: center;
             gap: 4px;
-            padding: 4px 4px 4px 10px;
-            border-radius: 10px;
-            background: #141418;
-            border: 1px solid rgba(255, 255, 255, 0.11);
-            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 4px 14px rgba(0, 0, 0, 0.42);
+            padding: 1px 4px 1px 9px;
+            border-radius: var(--radius-md);
+            background: var(--btn-sec);
+            border: 1px solid var(--border-color);
+            box-shadow: none;
             transition: border-color 140ms ease, box-shadow 140ms ease;
         }
         .auth-key-shell:focus-within {
-            border-color: #9D7AFF;
-            box-shadow: 0 0 0 2px rgba(157, 122, 255, 0.22);
-        }
-        body.theme-warm-sand .auth-key-shell {
-            background: #FFFFFF;
-            border-color: rgba(20, 20, 24, 0.14);
-            box-shadow: 0 1px 3px rgba(16, 16, 20, 0.05);
-        }
-        body.theme-warm-sand .auth-key-shell:focus-within {
-            border-color: #6D28D9;
-            box-shadow: inset 0 1px 2px rgba(76, 29, 149, 0.05), 0 0 0 3px rgba(109, 40, 217, 0.14);
-        }
-        .auth-key-field-row {
-            flex: 1 1 0;
-            min-width: 0;
-            display: flex;
-            align-items: center;
-            gap: 5px;
-        }
-        .auth-key-icon {
-            width: 13px;
-            height: 13px;
-            flex-shrink: 0;
-            color: #8B7CAE;
-            transition: color 140ms ease;
-        }
-        .auth-key-shell:focus-within .auth-key-icon {
-            color: #C4B5FD;
-        }
-        body.theme-warm-sand .auth-key-shell:focus-within .auth-key-icon {
-            color: #6D28D9;
+            border-color: var(--border-focus);
+            box-shadow: 0 0 0 2px color-mix(in srgb, var(--border-focus) 18%, transparent);
         }
         .auth-key-shell input.auth-splash-input {
             flex: 1 1 60px;
@@ -392,14 +402,11 @@ export const authSplashStyles = `
             letter-spacing: 0.015em;
         }
         .auth-key-shell input.auth-splash-input::placeholder {
-            font-family: var(--vscode-font-family, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
+            font-family: inherit;
             font-size: 11.5px;
             letter-spacing: 0;
-            color: #7F7498;
+            color: var(--text-muted);
             opacity: 1;
-        }
-        body.theme-warm-sand .auth-key-shell input.auth-splash-input::placeholder {
-            color: #887EA0;
         }
         .auth-key-shell input.auth-splash-input:focus {
             outline: none;
@@ -418,24 +425,16 @@ export const authSplashStyles = `
             border: none;
             border-radius: 7px;
             background: transparent;
-            background-image: none;
             box-shadow: none;
-            color: #8B7CAE;
+            color: var(--text-muted);
             cursor: pointer;
             flex-shrink: 0;
             transition: none;
         }
         .auth-key-eye-btn:hover {
-            background: rgba(167, 139, 250, 0.14);
-            color: #E9D5FF;
+            background: var(--btn-sec-hover);
+            color: var(--text-main);
             box-shadow: none;
-        }
-        body.theme-warm-sand .auth-key-eye-btn {
-            color: #6B5B8E;
-        }
-        body.theme-warm-sand .auth-key-eye-btn:hover {
-            background: #F3EEFF;
-            color: #4C1D95;
         }
         .auth-key-eye-btn svg {
             width: 14px;
@@ -454,9 +453,9 @@ export const authSplashStyles = `
             border-radius: 7px;
             flex-shrink: 0;
             white-space: nowrap;
-            background-color: #F4F4F6;
+            background-color: var(--btn-ink);
             background-image: none;
-            color: #0C0C0E;
+            color: var(--btn-ink-text);
             border: none;
             box-shadow: none;
             font-family: inherit;
@@ -466,27 +465,10 @@ export const authSplashStyles = `
             transition: none;
         }
         .auth-key-submit-btn:hover {
-            background-color: #E4E4E9;
+            background-color: var(--btn-ink-hover);
             background-image: none;
             box-shadow: none;
-            color: #0C0C0E;
-        }
-        .auth-key-submit-btn:focus-visible {
-            outline: 2px solid #C4B5FD;
-            outline-offset: 2px;
-        }
-        body.theme-warm-sand .auth-key-submit-btn {
-            background-color: #18181C;
-            background-image: none;
-            border: none;
-            color: #FFFFFF;
-            box-shadow: none;
-        }
-        body.theme-warm-sand .auth-key-submit-btn:hover {
-            background-color: #27272E;
-            background-image: none;
-            color: #FFFFFF;
-            box-shadow: none;
+            color: var(--btn-ink-text);
         }
         .auth-splash-error {
             padding: 2px 4px 0;
@@ -538,6 +520,7 @@ export const authSplashStyles = `
             display: inline-flex;
             align-items: center;
             justify-content: center;
+            gap: 4px;
             margin: 0 auto;
             width: auto !important;
             max-width: 100%;
@@ -578,13 +561,12 @@ export const authSplashStyles = `
         }
 
         @media (max-width: 310px) {
-            .auth-key-shell {
+            .auth-key-row {
                 flex-direction: column;
                 align-items: stretch;
                 gap: 6px;
-                padding: 6px 8px 8px;
             }
-            .auth-key-field-row {
+            .auth-key-shell {
                 width: 100%;
             }
             .auth-key-submit-btn {
@@ -652,59 +634,64 @@ export function authSplashMarkup(_normahubLogoUri: string, initialHasKey: boolea
         <div class="auth-splash-dock">
             <div class="auth-splash-actions">
                 <button id="authSignInBtn" class="auth-splash-primary-btn" type="button">
-                    <svg class="auth-btn-lead" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <rect x="2" y="2.5" width="12" height="11" rx="2.5"/>
-                        <path d="M5 6.3L7.2 8 5 9.7M8.5 10h2.5"/>
-                    </svg>
                     <span data-i18n="Войти через NormaHub">Войти через NormaHub</span>
-                    <svg class="auth-btn-arrow" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <path d="M5 11L11 5"/>
-                        <path d="M6 5h5v5"/>
+                    <svg class="auth-btn-arrow" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M6.2 3.8H3.8v8.4h8.4V9.8M9.2 2.8h4v4M13 3 7.5 8.5"/>
                     </svg>
                 </button>
 
                 <div id="authSplashStatus" class="auth-splash-status is-hidden" role="status" aria-live="polite"></div>
 
-                <button id="authToggleKeyBtn" class="auth-splash-secondary-btn" type="button" aria-expanded="false" aria-controls="authManualKeyBox">
-                    <svg class="auth-btn-lead-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <circle cx="5.5" cy="8" r="2.75"/>
-                        <path d="M8.25 8H14M12 8v2.2M14 8v1.6"/>
-                    </svg>
-                    <span id="authToggleKeyBtnLabel" data-i18n="Ввести API-ключ вручную">Ввести API-ключ вручную</span>
-                    <svg class="auth-btn-chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <path d="M4.25 6.25L8 10l3.75-3.75"/>
-                    </svg>
-                </button>
-
-                <div id="authManualKeyBox" class="auth-manual-box is-hidden">
-                    <div class="auth-key-shell">
-                        <div class="auth-key-field-row">
-                            <svg class="auth-key-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                <circle cx="5.5" cy="8" r="2.75"/>
-                                <path d="M8.25 8H14M12 8v2.2M14 8v1.6"/>
+                <div class="auth-provider-card">
+                    <button id="authToggleKeyBtn" class="auth-splash-secondary-btn" type="button" aria-expanded="false" aria-controls="authManualKeyBox">
+                        <span class="auth-toggle-lead">
+                            <svg class="auth-btn-lead-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <circle cx="5.4" cy="8" r="2.8"/>
+                                <path d="M8.2 8h5.3M11.4 8v2.1M13.5 8v1.6"/>
                             </svg>
-                            <label class="sr-only" for="authSplashKeyInput"><span data-i18n="API-ключ NormaHub">API-ключ NormaHub</span></label>
-                            <input id="authSplashKeyInput" type="password" class="auth-splash-input" autocomplete="off" spellcheck="false" placeholder="Вставьте ключ nr_hub_…" data-i18n-placeholder="Вставьте ключ nr_hub_…" aria-label="API-ключ NormaHub" data-i18n-aria-label="API-ключ NormaHub">
-                            <button id="authSplashEyeBtn" class="auth-key-eye-btn" type="button" aria-label="Показать API-ключ" title="Показать API-ключ" data-i18n-aria-label="Показать API-ключ" data-i18n-title="Показать API-ключ">
-                                <svg class="eye-open" aria-hidden="true"><use href="#i-eye"/></svg>
-                                <svg class="eye-closed is-hidden" aria-hidden="true"><use href="#i-eye-off"/></svg>
+                            <span id="authToggleKeyBtnLabel" data-i18n="API-ключ или свой провайдер">API-ключ или свой провайдер</span>
+                        </span>
+                        <svg class="auth-btn-chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M6.25 4.25 10 8l-3.75 3.75"/>
+                        </svg>
+                    </button>
+
+                    <div id="authManualKeyBox" class="auth-manual-box is-hidden">
+                        <div class="auth-provider-pills" id="authSplashProviderPills">
+                            <button type="button" class="auth-provider-pill is-active" data-splash-provider="normahub" data-i18n-preserve>NormaHub</button>
+                            <button type="button" class="auth-provider-pill" data-splash-provider="openai" data-i18n-preserve>OpenAI</button>
+                            <button type="button" class="auth-provider-pill" data-splash-provider="gemini" data-i18n-preserve>Gemini</button>
+                            <button type="button" class="auth-provider-pill" data-splash-provider="deepseek" data-i18n-preserve>DeepSeek</button>
+                            <button type="button" class="auth-provider-pill" data-splash-provider="ollama" data-i18n-preserve>Ollama</button>
+                            <button id="authOtherProviderBtn" type="button" class="auth-provider-pill"><span data-i18n="Свой OpenAI API">Свой OpenAI API</span></button>
+                        </div>
+                        <div class="auth-provider-meta">
+                            <span id="authSplashHostHint">Шлюз: api.normahub.cc</span>
+                            <span id="authSplashAuthMode" data-i18n-preserve>OAuth + Key</span>
+                        </div>
+                        <div class="auth-key-row">
+                            <div class="auth-key-shell">
+                                <label class="sr-only" for="authSplashKeyInput"><span data-i18n="API-ключ NormaHub">API-ключ NormaHub</span></label>
+                                <input id="authSplashKeyInput" type="password" class="auth-splash-input" autocomplete="off" spellcheck="false" placeholder="Вставьте ключ nr_hub_…" data-i18n-placeholder="Вставьте ключ nr_hub_…" aria-label="API-ключ NormaHub" data-i18n-aria-label="API-ключ NormaHub">
+                                <button id="authSplashEyeBtn" class="auth-key-eye-btn" type="button" aria-label="Показать API-ключ" title="Показать API-ключ" data-i18n-aria-label="Показать API-ключ" data-i18n-title="Показать API-ключ">
+                                    <svg class="eye-open" aria-hidden="true"><use href="#i-eye"/></svg>
+                                    <svg class="eye-closed is-hidden" aria-hidden="true"><use href="#i-eye-off"/></svg>
+                                </button>
+                            </div>
+                            <button id="authSplashSaveBtn" class="auth-key-submit-btn" type="button">
+                                <span data-i18n="Подключить">Подключить</span>
                             </button>
                         </div>
-                        <button id="authSplashSaveBtn" class="auth-key-submit-btn" type="button">
-                            <span data-i18n="Подключить">Подключить</span>
-                        </button>
+                        <div id="authSplashKeyError" class="auth-splash-error is-hidden" role="alert"></div>
+                        <div id="authSplashSuggestRow" class="auth-splash-suggest is-hidden"></div>
                     </div>
-                    <div id="authSplashKeyError" class="auth-splash-error is-hidden" role="alert"></div>
-                    <div id="authSplashSuggestRow" class="auth-splash-suggest is-hidden"></div>
                 </div>
             </div>
 
             <div class="auth-splash-footer">
-                <button id="authOtherProviderBtn" class="auth-splash-guest-btn auth-splash-other-btn" type="button">
-                    <span data-i18n="Другой провайдер: OpenAI, Gemini, DeepSeek, Ollama…">Другой провайдер: OpenAI, Gemini, DeepSeek, Ollama…</span>
-                </button>
                 <button id="authContinueGuestBtn" class="auth-splash-guest-btn" type="button">
-                    <span data-i18n="Продолжить без авторизации">Продолжить без авторизации</span>
+                    <span data-i18n="Продолжить автономно (БСП 3.1, ИТС, шаблоны)">Продолжить автономно (БСП 3.1, ИТС, шаблоны)</span>
+                    <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.25 4.25 10 8l-3.75 3.75"/></svg>
                 </button>
             </div>
         </div>
@@ -1305,6 +1292,45 @@ export function authSplashScript(initialHasKey: boolean): string {
             input?.focus();
         }
 
+        let selectedSplashProvider = 'normahub';
+        const splashProviderPresets = {
+            normahub: ['api.normahub.cc', 'OAuth + Key', 'Вставьте ключ nr_hub_…', true],
+            openai: ['api.openai.com/v1', 'API Key only', 'sk-proj-…', false],
+            gemini: ['generativelanguage.googleapis.com', 'API Key only', 'AIza…', false],
+            deepseek: ['api.deepseek.com/v1', 'API Key only', 'sk-…', false],
+            ollama: ['127.0.0.1:11434/v1', 'Loopback', 'Ключ не требуется (loopback)', true],
+        };
+
+        function syncSplashProviderUi() {
+            const spec = splashProviderPresets[selectedSplashProvider] || splashProviderPresets.normahub;
+            document.querySelectorAll('#authSplashProviderPills [data-splash-provider]').forEach(btn => {
+                const active = btn.dataset.splashProvider === selectedSplashProvider;
+                btn.classList.toggle('is-active', active);
+                btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+            });
+            const hostEl = document.getElementById('authSplashHostHint');
+            if (hostEl) {
+                if (typeof setLocalizedText === 'function') {
+                    setLocalizedText(hostEl, 'Шлюз: {url}', { url: spec[0] });
+                } else {
+                    hostEl.textContent = 'Шлюз: ' + spec[0];
+                }
+            }
+            const modeEl = document.getElementById('authSplashAuthMode');
+            if (modeEl) modeEl.textContent = spec[1];
+            const input = document.getElementById('authSplashKeyInput');
+            if (input) {
+                if (spec[3]) {
+                    input.setAttribute('data-i18n-placeholder', spec[2]);
+                    input.placeholder = typeof t === 'function' ? t(spec[2]) : spec[2];
+                } else {
+                    input.removeAttribute('data-i18n-placeholder');
+                    input.placeholder = spec[2];
+                }
+            }
+            setSplashKeyMismatch('', [], '');
+        }
+
         function setManualKeyBoxOpen(open) {
             const box = document.getElementById('authManualKeyBox');
             const toggleBtn = document.getElementById('authToggleKeyBtn');
@@ -1315,18 +1341,13 @@ export function authSplashScript(initialHasKey: boolean): string {
             }
             if (toggleBtn) toggleBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
             if (label) {
-                const key = open ? 'Скрыть ввод API-ключа' : 'Ввести API-ключ вручную';
+                const key = 'API-ключ или свой провайдер';
                 label.dataset.i18n = key;
                 label.textContent = typeof t === 'function' ? t(key) : key;
             }
             if (!open) {
                 setSplashKeyVisible(false);
-                const err = document.getElementById('authSplashKeyError');
-                if (err) {
-                    err.classList.add('is-hidden');
-                    err.style.display = 'none';
-                    err.textContent = '';
-                }
+                setSplashKeyMismatch('', [], '');
             }
         }
 
@@ -1423,6 +1444,24 @@ export function authSplashScript(initialHasKey: boolean): string {
             const input = document.getElementById('authSplashKeyInput');
             const btn = document.getElementById('authSplashSaveBtn');
             const rawValue = (input?.value || '').trim();
+            if (selectedSplashProvider === 'ollama' && !rawValue) {
+                setSplashKeyMismatch('', [], '');
+                if (btn) btn.disabled = true;
+                vscode.postMessage({ type: 'selectProvider', providerId: 'ollama' });
+                return;
+            }
+            if (selectedSplashProvider !== 'normahub') {
+                if (!rawValue) {
+                    const msg = 'Введите API-ключ. Для удаления используйте отдельную кнопку.';
+                    setSplashKeyMismatch(typeof t === 'function' ? t(msg) : msg, [], '');
+                    input?.focus();
+                    return;
+                }
+                setSplashKeyMismatch('', [], '');
+                if (btn) btn.disabled = true;
+                vscode.postMessage({ type: 'saveProviderKey', providerId: selectedSplashProvider, value: rawValue });
+                return;
+            }
             if (!rawValue) {
                 const msg = 'Введите API-ключ формата nr_hub_…';
                 setSplashKeyMismatch(typeof t === 'function' ? t(msg) : msg, [], '');
@@ -1578,6 +1617,14 @@ export function authSplashScript(initialHasKey: boolean): string {
             document.getElementById('authSplashSaveBtn')?.addEventListener('click', submitSplashApiKey);
             document.getElementById('authOtherProviderBtn')?.addEventListener('click', openOtherProvidersSettings);
             document.getElementById('authContinueGuestBtn')?.addEventListener('click', () => continueWithoutAuth(false));
+            document.querySelectorAll('#authSplashProviderPills [data-splash-provider]').forEach(pillBtn => {
+                pillBtn.addEventListener('click', () => {
+                    selectedSplashProvider = pillBtn.dataset.splashProvider || 'normahub';
+                    syncSplashProviderUi();
+                    document.getElementById('authSplashKeyInput')?.focus();
+                });
+            });
+            syncSplashProviderUi();
             const keyInput = document.getElementById('authSplashKeyInput');
             if (keyInput) {
                 keyInput.addEventListener('input', () => {

@@ -162,10 +162,30 @@ export function dxCockpitScript(): string {
             }, 150);
         }
 
+        function insertMentionAt() {
+            const input = $('cockpitPromptInput');
+            if (!input) return;
+            const val = input.value || '';
+            const caret = typeof input.selectionStart === 'number' ? input.selectionStart : val.length;
+            const needSpace = caret > 0 && !' \\t\\r\\n,('.includes(val[caret - 1]);
+            const prefix = (needSpace ? ' ' : '') + '@';
+            input.value = val.slice(0, caret) + prefix + val.slice(caret);
+            const nextPos = caret + prefix.length;
+            try { input.setSelectionRange(nextPos, nextPos); input.focus(); } catch (_) {}
+            mentionTokenStart = nextPos - 1;
+            pm({ type: 'searchMetadata', query: '', tokenStart: mentionTokenStart });
+        }
+
         function initDxCockpitControls() {
             const input = $('cockpitPromptInput');
             if (!input) return;
             input.addEventListener('input', checkCockpitMentionTrigger);
+            document.querySelector('[data-action="insertMentionAt"]')?.addEventListener('keydown', e => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    insertMentionAt();
+                }
+            });
             input.addEventListener('keydown', e => {
                 const menu = $('mentionMenu');
                 const open = menu && !menu.classList.contains('is-hidden') && mentionItems.length > 0;
@@ -187,7 +207,7 @@ export function dxCockpitScript(): string {
                 }
             });
             document.addEventListener('click', e => {
-                if (!e.target?.closest?.('#mentionMenu') && e.target !== input) hideMentionMenu();
+                if (!e.target?.closest?.('#mentionMenu') && !e.target?.closest?.('[data-action="insertMentionAt"]') && e.target !== input) hideMentionMenu();
             });
         }
     `;

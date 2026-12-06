@@ -514,5 +514,10 @@
   "Sidecar запущен на 127.0.0.1:18833.": "Đã khởi động Sidecar tại 127.0.0.1:18833.",
   "Не удалось запустить Sidecar.": "Không thể khởi động Sidecar.",
   "Sidecar остановлен.": "Đã dừng Sidecar.",
-  "Токен авторизации Sidecar скопирован в буфер обмена.": "Đã sao chép token xác thực Sidecar vào bảng tạm."
+  "Токен авторизации Sidecar скопирован в буфер обмена.": "Đã sao chép token xác thực Sidecar vào bảng tạm.",
+  "API-ключ или свой провайдер": "Khóa API hoặc nhà cung cấp riêng",
+  "Продолжить автономно (БСП 3.1, ИТС, шаблоны)": "Tiếp tục ngoại tuyến (BSP 3.1, ITS, mẫu)",
+  "Ключ не требуется (loopback)": "Không cần khóa (loopback)",
+  "Объект": "Đối tượng",
+  "История": "Lịch sử"
 }

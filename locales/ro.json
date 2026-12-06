@@ -514,5 +514,10 @@
   "Sidecar запущен на 127.0.0.1:18833.": "Sidecar pornit pe 127.0.0.1:18833.",
   "Не удалось запустить Sidecar.": "Nu s-a putut porni Sidecar.",
   "Sidecar остановлен.": "Sidecar oprit.",
-  "Токен авторизации Sidecar скопирован в буфер обмена.": "Tokenul de autorizare Sidecar a fost copiat în clipboard."
+  "Токен авторизации Sidecar скопирован в буфер обмена.": "Tokenul de autorizare Sidecar a fost copiat în clipboard.",
+  "API-ключ или свой провайдер": "Cheie API sau furnizor propriu",
+  "Продолжить автономно (БСП 3.1, ИТС, шаблоны)": "Continuă offline (BSP 3.1, ITS, șabloane)",
+  "Ключ не требуется (loopback)": "Nu necesită cheie (loopback)",
+  "Объект": "Obiect",
+  "История": "Istoric"
 }

@@ -129,7 +129,7 @@ def run():
         expect(page.locator(".top-navbar")).to_be_hidden()
         expect(page.locator("#authContinueGuestBtn")).to_be_visible()
 
-        for sel in ["#authSplashBgCanvas", "#nhAsciiStage", "#nhAsciiLogoCanvas", ".nh-ascii-wordmark", ".nh-ascii-tag", "#authOtherProviderBtn"]:
+        for sel in ["#authSplashBgCanvas", "#nhAsciiStage", "#nhAsciiLogoCanvas", ".nh-ascii-wordmark", ".nh-ascii-tag", ".auth-provider-card", "#authToggleKeyBtn"]:
             expect(page.locator(sel)).to_be_visible()
 
         page.wait_for_timeout(120)
@@ -215,9 +215,18 @@ def run():
         page.mouse.up()
         page.wait_for_timeout(40)
 
-        # Manual key capsule open/close, eye toggle, and dark/light screenshots
+        # Manual key & provider card open/close, provider pills, eye toggle, and dark/light screenshots
         page.locator("#authToggleKeyBtn").click()
         expect(page.locator("#authManualKeyBox")).to_be_visible()
+        expect(page.locator("#authSplashProviderPills")).to_be_visible()
+        expect(page.locator("#authOtherProviderBtn")).to_be_visible()
+        page.locator('#authSplashProviderPills [data-splash-provider="gemini"]').click()
+        expect(page.locator("#authSplashHostHint")).to_have_text("Шлюз: generativelanguage.googleapis.com")
+        expect(page.locator("#authSplashAuthMode")).to_have_text("API Key only")
+        expect(page.locator("#authSplashKeyInput")).to_have_attribute("placeholder", "AIza…")
+        page.locator('#authSplashProviderPills [data-splash-provider="normahub"]').click()
+        expect(page.locator("#authSplashHostHint")).to_have_text("Шлюз: api.normahub.cc")
+        expect(page.locator("#authSplashAuthMode")).to_have_text("OAuth + Key")
         expect(page.locator("#authSplashKeyInput")).to_have_attribute("type", "password")
         page.locator("#authSplashEyeBtn").click()
         expect(page.locator("#authSplashKeyInput")).to_have_attribute("type", "text")
@@ -242,8 +251,9 @@ def run():
 
         page.evaluate("lang => applyUiLanguage(lang)", "en")
         expect(page.locator("#authSignInBtn")).to_contain_text("Sign in with NormaHub")
-        expect(page.locator("#authToggleKeyBtn")).to_have_text("Hide API key input")
-        expect(page.locator("#authContinueGuestBtn")).to_have_text("Continue without signing in")
+        expect(page.locator("#authToggleKeyBtn")).to_contain_text("API key or custom provider")
+        expect(page.locator("#authContinueGuestBtn")).to_contain_text("Continue offline (BSP 3.1, ITS, templates)")
+        expect(page.locator("#authSplashHostHint")).to_have_text("Gateway: api.normahub.cc")
         expect(page.locator("#authSplashKeyInput")).to_have_attribute("placeholder", "Paste your nr_hub_… key")
         expect(page.locator("#authSplashEyeBtn")).to_have_attribute("aria-label", "Show API key")
         leftover_cyrillic = page.evaluate("""() => {
@@ -334,7 +344,7 @@ def run():
         assert not p2_errors, p2_errors
         ctx2.close()
 
-        # Flow 2b: "Другой провайдер" button closes splash, opens Settings, focuses #providerPresetSelect
+        # Flow 2b: "Свой OpenAI API" pill inside provider card closes splash, opens Settings, focuses #providerPresetSelect
         ctx2b = browser.new_context(viewport={"width": 360, "height": 760})
         ctx2b.add_init_script("""
             window.__messages = [];
@@ -349,6 +359,7 @@ def run():
         p2b_errors = []
         p2b.on("pageerror", lambda err: p2b_errors.append(str(err)))
         p2b.goto(HTML.as_uri())
+        p2b.locator("#authToggleKeyBtn").click()
         expect(p2b.locator("#authOtherProviderBtn")).to_be_visible()
         p2b.locator("#authOtherProviderBtn").click()
         expect(p2b.locator("#authSplash")).to_be_hidden()

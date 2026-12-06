@@ -514,5 +514,10 @@
   "Sidecar запущен на 127.0.0.1:18833.": "Sidecar 127.0.0.1:18833 ünvanında işə salındı.",
   "Не удалось запустить Sidecar.": "Sidecar işə salınmadı.",
   "Sidecar остановлен.": "Sidecar dayandırıldı.",
-  "Токен авторизации Sidecar скопирован в буфер обмена.": "Sidecar avtorizasiya tokeni buferə kopyalandı."
+  "Токен авторизации Sidecar скопирован в буфер обмена.": "Sidecar avtorizasiya tokeni buferə kopyalandı.",
+  "API-ключ или свой провайдер": "API açarı və ya öz provayderiniz",
+  "Продолжить автономно (БСП 3.1, ИТС, шаблоны)": "Oflayn davam et (BSP 3.1, ITS, şablonlar)",
+  "Ключ не требуется (loopback)": "Açar tələb olunmur (loopback)",
+  "Объект": "Obyekt",
+  "История": "Tarixçə"
 }
