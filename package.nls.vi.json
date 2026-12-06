@@ -50,5 +50,8 @@
   "setting.dlpEnabled": "Bật lọc DLP phía máy khách cho mật khẩu, chuỗi kết nối, token và khóa riêng trước khi gửi.",
   "setting.dlpRedactPii": "Ẩn thêm thông tin cá nhân (email, số điện thoại) khi bật DLP.",
   "setting.ignoredPaths": "Các mẫu glob bổ sung (ngoài .normahubignore / .copilotignore) bị loại trừ khỏi AI.",
-  "setting.auditLogEnabled": "Ghi nhật ký siêu dữ liệu kiểm toán AI (máy chủ, mô hình, DLP, token) vào Output không chứa mã."
+  "setting.auditLogEnabled": "Ghi nhật ký siêu dữ liệu kiểm toán AI (máy chủ, mô hình, DLP, token) vào Output không chứa mã.",
+  "command.editSelectionWithAi": "1C Copilot: Chỉnh sửa vùng chọn / thủ tục bằng AI",
+  "command.showDraftHistory": "1C Copilot: Lịch sử bản nháp AI",
+  "setting.draftHistoryLimit": "Số lượng bản nháp AI tối đa lưu trong lịch sử cho mỗi dự án (0 để tắt lưu)."
 }

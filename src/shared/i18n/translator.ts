@@ -159,7 +159,7 @@ export function localizeHostMessage<T extends Record<string, any>>(message: T, l
             result[key] =
                 fields.has(key) && !(message.type === 'explainResult' && key === 'report') && typeof item === 'string'
                     ? translateText(item, language)
-                    : ['issues', 'diagnoses'].includes(key)
+                    : ['issues', 'diagnoses', 'auditIssues'].includes(key)
                         ? visit(item)
                         : item;
         }

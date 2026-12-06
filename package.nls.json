@@ -50,5 +50,8 @@
   "setting.dlpEnabled": "Enable client-side DLP scrubbing of passwords, connection strings, tokens and private keys before sending prompts to AI gateways.",
   "setting.dlpRedactPii": "Additionally mask PII (INN, SNILS, emails, phone numbers) in outbound AI prompts when dlpEnabled is active.",
   "setting.ignoredPaths": "Additional glob patterns (beyond .normahubignore / .copilotignore) excluded from AI autocomplete, prompts and diff review.",
-  "setting.auditLogEnabled": "Write metadata-only AI request audit entries (host, model, DLP redaction count, token counts) to Output without prompts or code."
+  "setting.auditLogEnabled": "Write metadata-only AI request audit entries (host, model, DLP redaction count, token counts) to Output without prompts or code.",
+  "command.editSelectionWithAi": "1C Copilot: Edit Selection / Procedure with AI",
+  "command.showDraftHistory": "1C Copilot: AI Draft History",
+  "setting.draftHistoryLimit": "Maximum number of AI query/BSL drafts retained per workspace in Draft History (0 disables saving)."
 }

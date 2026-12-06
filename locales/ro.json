@@ -492,5 +492,20 @@
   "Это не ключ NormaHub (nr_hub_…). Похоже на ключ {provider} — подключите его как отдельного провайдера.": "Aceasta nu este o cheie NormaHub (nr_hub_…). Pare o cheie {provider} — conectați-o ca furnizor separat.",
   "Ключ NormaHub начинается с nr_hub_. Для другого провайдера выберите его в Настройках.": "Cheia NormaHub începe cu nr_hub_. Pentru alt furnizor, selectați-l în Setări.",
   "Ключ NormaHub работает только с api.normahub.cc.": "Cheia NormaHub funcționează doar cu api.normahub.cc.",
-  "Подключить как {provider}": "Conectare ca {provider}"
+  "Подключить как {provider}": "Conectare ca {provider}",
+  "История черновиков": "Istoric ciorne",
+  "Метаданные 1С": "Metadate 1C",
+  "Исправить замечания ИТС": "Remediază observațiile ITS",
+  "Локальная проверка ИТС: замечаний нет": "Verificare locală ITS: fără observații",
+  "Локальная проверка ИТС: {count} замечаний": "Verificare locală ITS: {count} observații",
+  "Откройте BSL-модуль и выберите код или установите курсор внутри процедуры/функции.": "Deschideți un modul BSL și selectați cod sau plasați cursorul în interiorul unei proceduri/funcții.",
+  "Выделите фрагмент кода или установите курсор внутри процедуры/функции.": "Selectați un fragment de cod sau plasați cursorul în interiorul unei proceduri/funcții.",
+  "Как изменить выделенный фрагмент или процедуру?": "Cum să modificăm selecția sau procedura?",
+  "Например: добавь проверку заполнения, транзакцию и обработку ошибок": "De exemplu: adaugă verificarea completării, tranzacție și tratarea erorilor",
+  "История черновиков пока пуста.": "Istoricul ciornelor este gol.",
+  "Очистить историю черновиков": "Șterge istoricul ciornelor",
+  "История AI-черновиков (последние генерации)": "Istoric ciorne AI (generări recente)",
+  "История черновиков очищена.": "Istoricul ciornelor a fost șters.",
+  "$(history) История AI-черновиков": "$(history) Istoric ciorne AI",
+  "Открыть ранее сгенерированные запросы и BSL-код": "Deschide interogările și codul BSL generate anterior"
 }

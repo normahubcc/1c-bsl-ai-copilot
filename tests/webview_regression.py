@@ -572,12 +572,33 @@ def run_regression():
         expect(page.locator("#cockpitRefineBar")).to_be_visible()
         page.fill("#cockpitPromptInput", "Добавь отбор по Склад")
         page.locator("#btnSendCockpitPrompt").click()
-        send({"type": "queryResult", "code": "Запрос = Новый Запрос;\nЗапрос.Текст = \"ВЫБРАТЬ 1 ГДЕ Склад = &Склад\";", "previewId": "ref-2", "targetName": "Module.bsl", "sourceCurrent": True, "comparisonAvailable": True, "reviewAvailable": True, "refinable": True, "iteration": 2, "message": "Готово."})
+        send({"type": "queryResult", "code": "Запрос = Новый Запрос;\nЗапрос.Текст = \"ВЫБРАТЬ 1 ГДЕ Склад = &Склад\";", "previewId": "ref-2", "targetName": "Module.bsl", "sourceCurrent": True, "comparisonAvailable": True, "reviewAvailable": True, "refinable": True, "iteration": 2, "message": "Готово.",
+              "auditTotal": 2, "auditIssues": [{"rule": "ITS-UX-001", "line": 2, "message": "Избегайте Предупреждение()"}, {"rule": "ITS-PERF-002", "line": 5, "message": "Запрос в цикле"}]})
         expect(page.locator("#cockpitBadge")).to_contain_text("Черновик v2")
         expect(page.locator("#cockpitRefineLabel")).to_contain_text("Доработка черновика v2")
+        expect(page.locator("#cockpitAuditRow")).to_be_visible()
+        expect(page.locator("#btnFixCockpitAudit")).to_be_visible()
+        assert page.locator("#tab-ai-overview #cockpitAuditRow [style]").count() == 0
+        page.locator("#btnFixCockpitAudit").click()
+        fix_req = messages("generateQuery")[-1]
+        assert fix_req.get("refinePreviewId") == "ref-2", fix_req
+        send({"type": "queryResult", "code": "Сообщить(\"Исправлено\");", "previewId": "ref-3", "targetName": "Module.bsl", "sourceCurrent": True, "refinable": True, "iteration": 3, "message": "Готово.", "auditTotal": 0, "auditIssues": []})
+        expect(page.locator("#cockpitAuditRow")).to_be_visible()
+        expect(page.locator("#cockpitAuditSummary")).to_contain_text("замечаний нет")
+        expect(page.locator("#btnFixCockpitAudit")).to_be_hidden()
         page.locator("#btnResetCockpitRefine").click()
         expect(page.locator("#cockpitRefineBar")).to_be_hidden()
         expect(page.locator("#btnSendCockpitPrompt")).to_contain_text("Сформировать запрос")
+
+        # Phase D: @metadata mention autocomplete + ArrowDown + Enter insertion
+        page.fill("#cockpitPromptInput", "@Спр")
+        page.wait_for_function("() => window.__messages.some(m => m.type === 'searchMetadata')")
+        send({"type": "metadataSuggestions", "tokenStart": 0, "items": ["Справочник.Валюты", "Справочник.Номенклатура"]})
+        expect(page.locator("#mentionMenu")).to_be_visible()
+        page.locator("#cockpitPromptInput").press("ArrowDown")
+        page.locator("#cockpitPromptInput").press("Enter")
+        expect(page.locator("#mentionMenu")).to_be_hidden()
+        assert page.locator("#cockpitPromptInput").input_value() == "@Справочник.Номенклатура "
 
         assert not errors, f"Webview runtime errors: {errors}"
         contrast_by_theme = {}

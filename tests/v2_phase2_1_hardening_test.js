@@ -505,13 +505,14 @@ async function run() {
             assert.equal(qPipe.issues.some(i => i.code === 'ITS-QUERY-006'), true);
             assert.equal(qPipe.issues.some(i => i.message.includes('Представление')), false);
 
-            // All 14 locales HTML size budget + externalized dist/webview.css <= 100 KiB
+            // All 14 locales HTML + linked CSS payload budget and dist/webview.css <= 100 KiB
             const cssPath = path.join(rootDir, 'dist', 'webview.css');
             const cssBytes = fs.statSync(cssPath).size;
             assert.ok(cssBytes > 1024 && cssBytes <= 100 * 1024, `dist/webview.css ${cssBytes} bytes exceeded 100 KiB`);
-            // Budget for data-URI standalone HTML: measured worst-case (298733 B in ka) + 20000 B headroom, rounded up to 1 KiB.
-            const MAX_DATA_URI_HTML_BYTES = 319488;
-            let maxHtmlBytes = 0;
+            // HTML document (stylesheet linked, as in VS Code) + raw dist/webview.css bytes; base64 data-URI inflation is a harness artifact
+            const MAX_WEBVIEW_PAYLOAD_BYTES = 319488;
+            let maxPayloadBytes = 0;
+            let maxHtmlOnlyBytes = 0;
             let maxHtmlLang = '';
             for (const lang of UI_LANGUAGE_CODES) {
                 const sb = new NormaHub1CSidebarProvider({ fsPath: rootDir }, {
@@ -521,21 +522,29 @@ async function run() {
                 });
                 sb._view = {
                     webview: {
-                        cspSource: 'data:',
+                        cspSource: 'https://file+.vscode-resource.vscode-cdn.net data:',
                         asWebviewUri: file => {
                             const p = String(file);
-                            const mime = p.endsWith('.css') ? 'text/css' : p.endsWith('.svg') ? 'image/svg+xml' : 'image/png';
+                            if (p.endsWith('.css')) {
+                                return 'https://file+.vscode-resource.vscode-cdn.net/dist/webview.css';
+                            }
+                            const mime = p.endsWith('.svg') ? 'image/svg+xml' : 'image/png';
                             return `data:${mime};base64,${fs.readFileSync(p).toString('base64')}`;
                         },
                     },
                 };
                 const html = sb._getHtmlForWebview('FAKE_TEST_KEY_NEVER_USE', { status: 'active' }, 'gpt-6.1-sol');
-                assert.ok(html.includes('<link rel="stylesheet" href="data:text/css;base64,'), `Locale ${lang} must link external stylesheet`);
-                const bytes = Buffer.byteLength(html, 'utf8');
-                if (bytes > maxHtmlBytes) { maxHtmlBytes = bytes; maxHtmlLang = lang; }
-                assert.ok(bytes <= MAX_DATA_URI_HTML_BYTES, `Locale ${lang} HTML ${bytes} bytes exceeded ${MAX_DATA_URI_HTML_BYTES}`);
+                assert.ok(html.includes('<link rel="stylesheet" href="https://file+.vscode-resource.vscode-cdn.net/dist/webview.css"'), `Locale ${lang} must link external stylesheet`);
+                const htmlOnly = Buffer.byteLength(html, 'utf8');
+                const bytes = htmlOnly + cssBytes;
+                if (bytes > maxPayloadBytes) {
+                    maxPayloadBytes = bytes;
+                    maxHtmlOnlyBytes = htmlOnly;
+                    maxHtmlLang = lang;
+                }
+                assert.ok(bytes <= MAX_WEBVIEW_PAYLOAD_BYTES, `Locale ${lang} payload ${bytes} bytes exceeded ${MAX_WEBVIEW_PAYLOAD_BYTES}`);
             }
-            console.log(`  ✓ Max Webview HTML (data-URI) across 14 locales: ${maxHtmlBytes} bytes (${maxHtmlLang}); CSS ${cssBytes} bytes`);
+            console.log(`  ✓ Max Webview payload (HTML + linked CSS) across 14 locales: ${maxPayloadBytes} bytes (${maxHtmlLang}); HTML ${maxHtmlOnlyBytes}; CSS ${cssBytes}`);
 
             const presEn = localizePresentation({
                 type: 'techLogResult',

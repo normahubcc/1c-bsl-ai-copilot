@@ -50,5 +50,8 @@
   "setting.dlpEnabled": "Клиентский DLP-скраббер: маскировать пароли в строках подключения, токены и приватные ключи перед отправкой промптов в ИИ.",
   "setting.dlpRedactPii": "Дополнительно маскировать ПДн (ИНН, СНИЛС, email, телефоны) при активном DLP.",
   "setting.ignoredPaths": "Дополнительные glob-маски путей (в дополнение к .normahubignore / .copilotignore), исключённых из отправки в ИИ.",
-  "setting.auditLogEnabled": "Записывать метаданные AI-запросов (хост, модель, срабатывания DLP, токены) в Output без кода и промптов."
+  "setting.auditLogEnabled": "Записывать метаданные AI-запросов (хост, модель, срабатывания DLP, токены) в Output без кода и промптов.",
+  "command.editSelectionWithAi": "1С Copilot: Изменить выделение / процедуру с ИИ",
+  "command.showDraftHistory": "1С Copilot: История AI-черновиков",
+  "setting.draftHistoryLimit": "Максимум последних AI-черновиков (запросов и BSL-кода), хранимых на проект (0 — не сохранять)."
 }

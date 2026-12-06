@@ -11,6 +11,7 @@ import { editorSnapshotHash, localScopeHash } from '../../../entities/editor-sna
 import { assertCapturedTaskContext, captureTaskContext, CapturedTaskContext, taskContextIsCurrent } from '../../../entities/editor-snapshot/api/taskContext';
 import { AiTaskKind, createLocalTaskSpec, draftCandidateId, LocalTaskSpec } from '../../../entities/ai-task/model/draftTask';
 import { groundBddDraft } from '../../../entities/bdd/model/groundDraft';
+import { parseMetadataMentions } from '../../project-context/model/metadataMentions';
 
 export type AiTask = AiTaskKind;
 export { captureTaskContext, captureSnippetContext } from '../../../entities/editor-snapshot/api/taskContext';
@@ -18,6 +19,7 @@ export { captureTaskContext, captureSnippetContext } from '../../../entities/edi
 export interface GeneratedTaskResult {
     readonly code: string;
     readonly language: 'bsl' | 'gherkin' | 'plaintext';
+    readonly model: string;
     readonly task: LocalTaskSpec;
     readonly candidateId: string;
     readonly contentHash: string;
@@ -112,10 +114,11 @@ export async function runAiTask(
         const tokens = snapshot.code ? BSLTokenizer.tokenize(snapshot.code) : [];
         const scope = tokens.length > 0 ? BSLScopeAnalyzer.analyzeScopeAtPosition(tokens, Number.MAX_SAFE_INTEGER, 0) : undefined;
         const identity = sourceUri ? moduleIdentity(sourceUri).moduleName : undefined;
+        const mentionedMetadata = parseMetadataMentions(taskIntent);
         schema = MetadataScanner.formatRelevantForPrompt(metadata, {
             intent: taskIntent,
             codeWindow: snapshot.code,
-            referencedMetadata: scope?.referencedMetadata,
+            referencedMetadata: [...mentionedMetadata, ...(scope?.referencedMetadata || [])],
             moduleIdentity: identity,
             maxFullObjects: 32,
         }, 24000);
@@ -177,7 +180,7 @@ export async function runAiTask(
     }
     const contentHash = sha256Text(code);
     const isCurrent = () => vscode.workspace.isTrusted === true && taskContextIsCurrent(snapshot);
-    return Object.freeze({ code, language: resolveTaskLanguage(task), task: spec,
+    return Object.freeze({ code, language: resolveTaskLanguage(task), model, task: spec,
         candidateId: draftCandidateId(spec, contentHash), contentHash, sourceCurrent: isCurrent(),
         generationStatus: 'completed_unverified', executionVerified: false, isCurrent });
 }
