@@ -613,5 +613,14 @@
   "Выберите папку выгрузки нового релиза типовой конфигурации": "Yangi namunaviy konfiguratsiya papkasini tanlang",
   "Откройте BSL-модуль или вставьте фрагмент во вкладке Аудит перед построением бизнес-пашпорта.": "Biznes-pasport tuzish uchun BSL modulini oching yoki parcha qo'ying.",
   "Откройте BSL-модуль в редакторе для генерации теста YAxUnit.": "YAxUnit testini yaratish uchun muharrirda BSL modulini oching.",
-  "Объектов: {count}": "Obyektlar: {count}"
+  "Объектов: {count}": "Obyektlar: {count}",
+  "$(compass) Пошаговый Мастер-гайд (60 сек)": "$(compass) Qadamba-qadam yoʻriqnoma (60 soniya)",
+  "Простым языком за 5 шагов: аудит, запросы, DLP-защита и Конфигуратор": "Oddiy tilda 5 qadam: audit, soʻrovlar, DLP-himoya va Konfigurator",
+  "Файл лога ТЖ (.log / .txt)": "TJ log fayli (.log / .txt)",
+  "Проанализировать один выбранный файл rphost_*.log": "Tanlangan bitta rphost_*.log faylini tahlil qilish",
+  "Папка выгрузки ТЖ (все логи)": "TJ eksport papkasi (barcha loglar)",
+  "Рекурсивно проанализировать каталог логов ТЖ": "TJ loglar papkasini rekursiv tahlil qilish",
+  "Выберите источник логов Технологического Журнала": "Texnologik jurnal (TJ) log manbasini tanlang",
+  "Выберите каталог логов ТЖ 1С": "1C TJ loglar papkasini tanlang",
+  "Выберите файл лога ТЖ 1С (rphost_*.log)": "1C TJ log faylini tanlang (rphost_*.log)"
 }

@@ -37,6 +37,8 @@ export const NATIVE_ENGLISH: Record<string, string> = {
     'Подготовить шаблон запроса контроля дефицита с явными полями': 'Prepare a stock shortage query template with explicit fields',
     '$(book) Справочник методов БСП (Библиотека Стандартных Подсистем)': '$(book) BSP reference (Standard Subsystems Library)',
     'Быстрый подбор функций ОбщегоНазначения, ДлительныеОперации и др.': 'Find common utilities, background operations and other BSP methods',
+    '$(compass) Пошаговый Мастер-гайд (60 сек)': '$(compass) Step-by-step Master Guide (60 sec)',
+    'Простым языком за 5 шагов: аудит, запросы, DLP-защита и Конфигуратор': '5 plain steps: ITS audit, queries, DLP protection, and Configurator',
     '$(key) Настроить API-ключ Norma': '$(key) Set the Norma API key',
     '$(key) Настроить API-ключ ({provider})': '$(key) Configure API key ({provider})',
     '$(plug) Сменить AI-провайдера (Norma / OpenAI / Gemini / …)': '$(plug) Switch AI provider (Norma / OpenAI / Gemini / …)',

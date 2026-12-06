@@ -123,8 +123,10 @@ function parseContextLocation(context: string): TechLogEvent['contextLocation'] 
 
 function escapeXmlAttr(value: string): string {
     return value
+        .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '')
         .replace(/&/g, '&amp;')
         .replace(/"/g, '&quot;')
+        .replace(/'/g, '&apos;')
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;');
 }

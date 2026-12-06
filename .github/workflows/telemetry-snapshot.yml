@@ -1,0 +1,32 @@
+name: Daily GitHub Telemetry Snapshot
+
+on:
+  schedule:
+    - cron: "17 4 * * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Collect repository stars and 14-day traffic insights
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 scripts/collect_github_telemetry.py --repo "${{ github.repository }}" --out-dir telemetry-out
+
+      - name: Upload daily telemetry snapshot artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: github-telemetry-${{ github.run_number }}
+          path: telemetry-out/
+          retention-days: 90

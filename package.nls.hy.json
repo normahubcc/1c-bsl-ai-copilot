@@ -58,8 +58,8 @@
   "command.stopSidecar": "1C Copilot. Կանգնեցնել Sidecar-ը",
   "command.copySidecarToken": "1C Copilot. Պատճենել Sidecar-ի թոքենը",
   "setting.taskTimeoutMs": "Մեկ AI առաջադրանքի փորձի առավելագույն սպասման ժամանակը միլիվայրկյաններով (0 — ավտոմատ ըստ մոդելի. 60 վ արագների համար, 90–120 վ reasoning-ի համար; 15000..300000 մվ):",
-  "setting.autoSelfHealQueries": "Avtomat kerpov katarel 1 shtkman qayl, erb stergtsvats 1C hartsumum gtnvum en karutsvatsqayin kam metatyalneri skhalner.",
-  "command.openMasterGuide": "1C Copilot: Batsel qaylaykayl ughetsuytse",
-  "command.generateModulePassport": "1C Copilot: Moduli biznes-andznagir",
-  "command.generateYAxUnitTest": "1C Copilot: Stergtsel YAxUnit test (.bsl)"
+  "setting.autoSelfHealQueries": "Ավտոմատ կատարել 1 շտկման քայլ, երբ ստեղծված 1C հարցումը չի անցնում կառուցվածքի կամ մետատվյալների ստուգումը։",
+  "command.openMasterGuide": "1C Copilot: Բացել քայլ առ քայլ ուղեցույցը",
+  "command.generateModulePassport": "1C Copilot: Կազմել մոդուլի բիզնես-անձնագիրը",
+  "command.generateYAxUnitTest": "1C Copilot: Ստեղծել YAxUnit թեստ (.bsl)"
 }

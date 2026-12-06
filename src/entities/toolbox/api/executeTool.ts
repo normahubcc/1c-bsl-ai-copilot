@@ -8,7 +8,7 @@ import { MetadataScanner } from '../../../metadataScanner';
 import { LogCfgPreset, TechLogAnalyzer } from '../../../techLogAnalyzer';
 import { MetadataObject } from '../../../types';
 import { reviewGitDiff } from '../../../features/git-review/model/gitDiffReviewer';
-import { formatGitDiffAsGitLabCodeQuality, formatGitDiffAsSarif } from '../../../features/git-review/model/ciReportFormatters';
+import { formatGitDiffAsGitLabCodeQuality, formatGitDiffAsJunitXml, formatGitDiffAsSarif } from '../../../features/git-review/model/ciReportFormatters';
 import { inspectSkdSchema } from '../../../features/skd/model/skdInspector';
 import { generateSkdSchemaXml } from '../../../features/skd/model/skdGenerator';
 import { inspectManagedForm } from '../../../features/managed-forms/model/formInspector';
@@ -50,7 +50,7 @@ export async function executeTool(name: string, args: Record<string, unknown>): 
     const strings = (key: string, required = false): string[] => {
         const value = args[key];
         if ((value === undefined || value === null) && !required) return [];
-        if (!Array.isArray(value) || value.some(v => typeof v !== 'string') || value.length > 100) throw new Error(`${key} должен быть массивом строк (до 100).`);
+        if (!Array.isArray(value) || value.some(v => typeof v !== 'string' || v.length > 50000) || value.length > 100) throw new Error(`${key} должен быть массивом строк (до 100 элементов, до 50000 символов).`);
         return value;
     };
     const boolean = (key: string, fallback: boolean): boolean => {
@@ -203,6 +203,9 @@ export async function executeTool(name: string, args: Record<string, unknown>): 
             const topN = integer('topN', 5, 1, 20);
             if (logPath) {
                 const workspacePath = text('workspacePath', false) || undefined;
+                if (!workspacePath && !process.env.MCP_ALLOWED_WORKSPACE_ROOT?.trim()) {
+                    throw new Error('Для чтения logPath укажите workspacePath или задайте MCP_ALLOWED_WORKSPACE_ROOT.');
+                }
                 return TechLogAnalyzer.analyzeLogPath(logPath, { workspacePath, topN });
             }
             const rawLog = text('rawLog');
@@ -225,8 +228,8 @@ export async function executeTool(name: string, args: Record<string, unknown>): 
             const baseRef = text('baseRef', false) || undefined;
             const disabledRules = strings('disabledRules');
             const outputFormat = (text('outputFormat', false) || 'markdown').toLowerCase();
-            if (!['markdown', 'sarif', 'gitlab'].includes(outputFormat)) {
-                throw new Error('outputFormat должен быть markdown, sarif или gitlab.');
+            if (!['markdown', 'sarif', 'gitlab', 'junit'].includes(outputFormat)) {
+                throw new Error('outputFormat должен быть markdown, sarif, gitlab или junit.');
             }
             const review = reviewGitDiff({ workspacePath: workspacePath || undefined, diffText: diffText || undefined, staged, baseRef, disabledRules });
             if (outputFormat === 'sarif') {
@@ -237,27 +240,43 @@ export async function executeTool(name: string, args: Record<string, unknown>): 
                 const gitlabCodeQuality = formatGitDiffAsGitLabCodeQuality(review);
                 return { ...review, outputFormat: 'gitlab', gitlabCodeQuality, report: JSON.stringify(gitlabCodeQuality, null, 2) };
             }
+            if (outputFormat === 'junit') {
+                const junitXml = formatGitDiffAsJunitXml(review);
+                return { ...review, outputFormat: 'junit', junitXml, report: junitXml };
+            }
             return review;
         }
-        case '1c_inspect_skd':
+        case '1c_inspect_skd': {
+            const schemaPath = text('schemaPath', false) || undefined;
+            const workspacePath = text('workspacePath', false) || undefined;
+            if (schemaPath && !workspacePath && !process.env.MCP_ALLOWED_WORKSPACE_ROOT?.trim()) {
+                throw new Error('Для чтения schemaPath укажите workspacePath или задайте MCP_ALLOWED_WORKSPACE_ROOT.');
+            }
             return inspectSkdSchema({
                 schemaXml: text('schemaXml', false) || undefined,
-                schemaPath: text('schemaPath', false) || undefined,
-                workspacePath: text('workspacePath', false) || undefined,
+                schemaPath,
+                workspacePath,
             });
+        }
         case '1c_generate_skd':
             return generateSkdSchemaXml({
                 queryText: text('queryText'),
                 title: text('title', false) || undefined,
                 resources: strings('resources'),
             });
-        case '1c_inspect_managed_form':
+        case '1c_inspect_managed_form': {
+            const formPath = text('formPath', false) || undefined;
+            const workspacePath = text('workspacePath', false) || undefined;
+            if (formPath && !workspacePath && !process.env.MCP_ALLOWED_WORKSPACE_ROOT?.trim()) {
+                throw new Error('Для чтения formPath укажите workspacePath или задайте MCP_ALLOWED_WORKSPACE_ROOT.');
+            }
             return inspectManagedForm({
                 formXml: text('formXml', false) || undefined,
-                formPath: text('formPath', false) || undefined,
+                formPath,
                 moduleCode: text('moduleCode', false) || undefined,
-                workspacePath: text('workspacePath', false) || undefined,
+                workspacePath,
             });
+        }
         case '1c_audit_cfe_project_upgrade':
             return auditCfeProjectUpgrade({
                 extensionRootPath: text('extensionRootPath'),

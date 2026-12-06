@@ -108,7 +108,7 @@ function isIntroLine(line: string): boolean {
     if (!t || t.startsWith('//')) {
         return false;
     }
-    if (/^(?:вот|ниже|конечно|разумеется|хорошо|пожалуйста|смотрите?|продолжение|вставка|код|ответ|результат|пример|держите?|готово|here(?:'s| is)|the (?:code|continuation)|continuation|result|sure|of course)[\w\s,«»"—–-]*:\s*$/i.test(t)) {
+    if (/^(?:вот|ниже|конечно|разумеется|хорошо|пожалуйста|смотрите?|продолжение|вставка|код|ответ|результат|пример|держите?|готово|here(?:'s| is)|the (?:code|continuation)|continuation|result|sure|of course)[\w\u0400-\u04FF\s,«»"—–-]*:\s*$/i.test(t)) {
         return true;
     }
     // NB: `\b` is ASCII-only and never matches after Cyrillic — use an explicit boundary.

@@ -182,7 +182,7 @@ export function activate(context: vscode.ExtensionContext) {
         vscode.commands.registerCommand('normahub1c.generateExtensionMethod', () => sidebarProvider.openTool('extensions')),
         vscode.commands.registerCommand('normahub1c.bspAssistant', () => sidebarProvider.openTool('bsp')),
         vscode.commands.registerCommand('normahub1c.auditStandards', () => sidebarProvider.openTool('audit')),
-        vscode.commands.registerCommand('normahub1c.inspectQuery', () => sidebarProvider.openTool('audit')),
+        vscode.commands.registerCommand('normahub1c.inspectQuery', () => sidebarProvider.openQueryInspection()),
         vscode.commands.registerCommand('normahub1c.refactorQuery', () => sidebarProvider.openTool('queries-refactor')),
         vscode.commands.registerCommand('normahub1c.generateVanessaFeature', () => sidebarProvider.openTool('bdd')),
         vscode.commands.registerCommand('normahub1c.analyzeTechLog', () => sidebarProvider.openTool('techlog')),

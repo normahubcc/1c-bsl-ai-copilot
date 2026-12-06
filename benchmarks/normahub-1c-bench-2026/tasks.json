@@ -1,0 +1,131 @@
+[
+  {
+    "id": "bench-01-its-perf-loop",
+    "tool": "1c_audit_standards",
+    "category": "ITS Static Analysis",
+    "description": "Detect query execution inside loop (ITS-PERF-001) and missing DataLock (ITS-LOCK-001)",
+    "arguments": {
+      "code": "Процедура ОбработкаПроведения(Отказ, РежимПроведения)\n\tДля Каждого Стр Из Товары Цикл\n\t\tЗапрос = Новый Запрос(\"ВЫБРАТЬ 1\");\n\t\tРезультат = Запрос.Выполнить();\n\tКонецЦикла;\n\tДвижения.ТоварыНаСкладах.Записывать = Истина;\nКонецПроцедуры"
+    },
+    "expected": {
+      "containsRules": ["ITS-PERF-001", "ITS-LOCK-001"]
+    }
+  },
+  {
+    "id": "bench-02-query-vt-refactor",
+    "tool": "1c_refactor_query",
+    "category": "Query Optimization",
+    "description": "Eliminate LEFT JOIN directly on virtual table .СрезПоследних by moving to indexed temp table",
+    "arguments": {
+      "rawQuery": "ВЫБРАТЬ Н.Ссылка, Цены.Цена ИЗ Справочник.Номенклатура КАК Н ЛЕВОЕ СОЕДИНЕНИЕ РегистрСведений.Цены.СрезПоследних(&Дата,) КАК Цены ПО Н.Ссылка = Цены.Номенклатура"
+    },
+    "expected": {
+      "minAppliedOptimizations": 1,
+      "mustContainInRefactoredQuery": ["ПОМЕСТИТЬ ВТ_", "ИНДЕКСИРОВАТЬ ПО", "УНИЧТОЖИТЬ ВТ_"]
+    }
+  },
+  {
+    "id": "bench-03-batch-deficit",
+    "tool": "1c_build_batch_query",
+    "category": "BSL Query Generation",
+    "description": "Generate deterministic shortage-control batch query over accumulation register",
+    "arguments": {
+      "entityName": "РеализацияТоваровУслуг",
+      "tabularSection": "Товары",
+      "registerName": "ТоварыНаСкладах",
+      "fields": ["Номенклатура", "Склад", "Количество"]
+    },
+    "expected": {
+      "mustContain": ["ПОМЕСТИТЬ", "ИНДЕКСИРОВАТЬ ПО", "ТоварыНаСкладах.Остатки", "УНИЧТОЖИТЬ"]
+    }
+  },
+  {
+    "id": "bench-04-skd-generate",
+    "tool": "1c_generate_skd",
+    "category": "DCS / SKD XML",
+    "description": "Build valid DataCompositionSchema XML with calculated fields and totalFields",
+    "arguments": {
+      "title": "ПродажиПоСкладам",
+      "queryText": "ВЫБРАТЬ Номенклатура КАК Товар, СУММА(Количество) КАК Количество, СУММА(Сумма) КАК Сумма ИЗ Документ.РеализацияТоваровУслуг.Товары СГРУППИРОВАТЬ ПО Номенклатура"
+    },
+    "expected": {
+      "mustContain": ["<DataCompositionSchema", "<totalField>", "<dataPath>Количество</dataPath>", "<dataPath>Сумма</dataPath>"]
+    }
+  },
+  {
+    "id": "bench-05-skd-inspect",
+    "tool": "1c_inspect_skd",
+    "category": "DCS / SKD Audit",
+    "description": "Detect missing auto-fill curly parameters / unsafe query in SKD schema",
+    "arguments": {
+      "schemaXml": "<DataCompositionSchema><dataSet xsi:type=\"DataSetQuery\"><name>Набор1</name><query>ВЫБРАТЬ * ИЗ Справочник.Номенклатура</query></dataSet></DataCompositionSchema>"
+    },
+    "expected": {
+      "minIssues": 1
+    }
+  },
+  {
+    "id": "bench-06-managed-form-audit",
+    "tool": "1c_inspect_managed_form",
+    "category": "Managed Forms & Client-Server",
+    "description": "Detect ManualQuery DynamicList gap (ITS-FORM-001) and server round-trip in ПриАктивизацииСтроки (ITS-FORM-002)",
+    "arguments": {
+      "formXml": "<form:Form xmlns:form=\"http://g5.1c.ru/v8/dt/form\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"><attributes><name>Список</name><valueType><types>DynamicList</types></valueType><extInfo xsi:type=\"form:DynamicListExtInfo\"><manualQuery>true</manualQuery></extInfo></attributes></form:Form>",
+      "moduleCode": "&НаКлиенте\nПроцедура СписокПриАктивизацииСтроки(Элемент)\n\tОбновитьНаСервере();\nКонецПроцедуры\n&НаСервере\nПроцедура ОбновитьНаСервере()\n\tЭтаФорма.ОбновитьОтображениеДанных();\nКонецПроцедуры"
+    },
+    "expected": {
+      "containsFormCodes": ["ITS-FORM-001", "ITS-FORM-002"]
+    }
+  },
+  {
+    "id": "bench-07-yaxunit-test",
+    "tool": "1c_generate_yaxunit",
+    "category": "Automated Testing",
+    "description": "Generate YAxUnit test module preserving clean args for Знач + defaults and transaction rollback",
+    "arguments": {
+      "moduleName": "Ценообразование",
+      "code": "Функция РассчитатьСкидку(Знач Сумма, Процент = 5) Экспорт\n\tВозврат Сумма * Процент / 100;\nКонецФункции"
+    },
+    "expected": {
+      "mustContain": ["ИсполняемыеСценарии", "ЮТТесты.ДобавитьТест", "РассчитатьСкидку(Сумма, Процент)", "Если ТранзакцияАктивна() Тогда"]
+    }
+  },
+  {
+    "id": "bench-08-module-passport",
+    "tool": "1c_generate_module_passport",
+    "category": "Architecture Documentation",
+    "description": "Generate business passport with register movements, queried tables and Mermaid diagram",
+    "arguments": {
+      "moduleName": "РеализацияТоваровУслуг",
+      "code": "Процедура ОбработкаПроведения(Отказ, РежимПроведения) Экспорт\n\tЗапрос.Текст = \"ВЫБРАТЬ Ссылка ИЗ ПланСчетов.Хозрасчетный\";\n\tДвижения.Продажи.Записывать = Истина;\nКонецПроцедуры"
+    },
+    "expected": {
+      "mustContain": ["```mermaid", "ПланСчетов.Хозрасчетный", "Продажи"]
+    }
+  },
+  {
+    "id": "bench-09-cfe-upgrade",
+    "tool": "1c_analyze_cfe_upgrade",
+    "category": "CFE Extension Migration",
+    "description": "Detect breaking parameter signature drift between CFE &Вместо interceptor and new vendor release",
+    "arguments": {
+      "extensionModuleCode": "&Вместо(\"ОбработкаПроведения\")\nПроцедура Расш_ОбработкаПроведения(Отказ, РежимПроведения)\n\tПродолжитьВызов(Отказ, РежимПроведения);\nКонецПроцедуры",
+      "newVendorModuleCode": "Процедура ОбработкаПроведения(Отказ, РежимПроведения, ОтказПроверкиДаты) Экспорт\nКонецПроцедуры"
+    },
+    "expected": {
+      "minConflicts": 1
+    }
+  },
+  {
+    "id": "bench-10-techlog-diagnosis",
+    "tool": "1c_analyze_tech_log",
+    "category": "High-Load Diagnostics",
+    "description": "Parse 1C Tech Log TLOCK + slow DBPOSTGR events and extract offender context & wait seconds",
+    "arguments": {
+      "rawLog": "05:12.100001-2450000,TLOCK,3,process=rphost,Context='Документ.ЗаказКлиента.ОбработкаПроведения',Regions='AccumRg.ТоварыНаСкладах',WaitConnections=19\n05:14.200000-1850000,DBPOSTGRS,2,Sql='SELECT * FROM _AccumRg12'"
+    },
+    "expected": {
+      "minDiagnoses": 2
+    }
+  }
+]

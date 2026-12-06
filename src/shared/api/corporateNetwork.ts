@@ -429,6 +429,8 @@ export async function openHttpsTunnelViaProxy(
                 try { socket.destroy(); } catch {}
                 return;
             }
+            connectReq.setTimeout(0);
+            socket.setTimeout(0);
             if ((res.statusCode ?? 0) !== 200) {
                 try { socket.destroy(); } catch {}
                 finishErr(new Error(`Корпоративный прокси отклонил CONNECT (${res.statusCode ?? 0}).`));
@@ -458,6 +460,7 @@ export async function openHttpsTunnelViaProxy(
 
         connectReq.on('error', () => finishErr(new Error('Ошибка соединения через корпоративный прокси.')));
         connectReq.on('timeout', () => {
+            if (settled) return;
             try { connectReq.destroy(); } catch {}
             finishErr(new Error('Таймаут соединения через корпоративный прокси.'));
         });
@@ -470,6 +473,7 @@ export interface CorporateRequestDispatchOptions {
     method: 'GET' | 'POST';
     headers: Record<string, string | number>;
     timeoutMs: number;
+    connectTlsTimeoutMs?: number;
     ca?: string[];
     proxyUrl?: URL;
     signal?: AbortSignal;
@@ -480,7 +484,7 @@ export interface CorporateRequestDispatchOptions {
 
 /** Dispatch HTTP/HTTPS request directly, via HTTP proxy, or through a CONNECT TLS tunnel. */
 export function dispatchCorporateRequest(opts: CorporateRequestDispatchOptions): () => void {
-    const { url, method, headers, timeoutMs, ca, proxyUrl, signal, onRequest, onResponse, onProxyError } = opts;
+    const { url, method, headers, timeoutMs, connectTlsTimeoutMs, ca, proxyUrl, signal, onRequest, onResponse, onProxyError } = opts;
     let released = false;
     let tunnelDestroy: (() => void) | undefined;
 
@@ -533,7 +537,7 @@ export function dispatchCorporateRequest(opts: CorporateRequestDispatchOptions):
             ...(proxyUrl.protocol === 'https:' && ca ? { ca } : {}),
         }));
     } else {
-        openHttpsTunnelViaProxy(proxyUrl, url, timeoutMs, ca, signal)
+        openHttpsTunnelViaProxy(proxyUrl, url, Math.min(timeoutMs, connectTlsTimeoutMs ?? timeoutMs), ca, signal)
             .then(({ agent, destroy }) => {
                 if (released) {
                     destroy();

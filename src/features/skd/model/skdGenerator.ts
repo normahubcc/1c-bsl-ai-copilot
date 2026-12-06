@@ -25,18 +25,60 @@ function escapeXmlAttr(value: string): string {
     return escapeXmlText(value).replace(/"/g, '&quot;').replace(/'/g, '&apos;');
 }
 
+function escapeXmlComment(value: string): string {
+    return String(value ?? '')
+        .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '')
+        .replace(/-+/g, '-')
+        .replace(/^-+|-+$/g, '');
+}
+
 function normalizeSkdQueryInput(raw: string): string {
-    let text = String(raw || '').replace(/^\uFEFF/, '').trim();
-    if (!text) return '';
-    // If the developer pasted a whole Запрос.Текст = "..." literal, unwrap BSL literal first
-    const bslAssigned = text.match(/=\s*"([\s\S]+)"\s*;?\s*$/);
-    if (bslAssigned && (/\n\s*\|/.test(bslAssigned[1]) || !/^\s*(?:ВЫБРАТЬ|SELECT|УНИЧТОЖИТЬ|DROP)(?:\s|$)/i.test(text))) {
-        text = bslAssigned[1].replace(/""/g, '"');
+    const rawStr = String(raw || '').replace(/^\uFEFF/, '');
+    const commentsRemoved = withoutComments(rawStr).trim();
+    if (!commentsRemoved) return '';
+
+    let text = rawStr.trim();
+    if (!/^\s*(?:ВЫБРАТЬ|SELECT|УНИЧТОЖИТЬ|DROP)(?:\s|$)/i.test(commentsRemoved)) {
+        const bslAssigned = commentsRemoved.match(/^\s*[А-Яа-яЁёA-Za-z_][\w\u0400-\u04FF.]*\s*=\s*"([\s\S]+)"\s*;?\s*$/);
+        if (bslAssigned) {
+            text = bslAssigned[1].replace(/""/g, '"');
+        } else if (commentsRemoved.startsWith('"') && commentsRemoved.endsWith('"') && commentsRemoved.length >= 2) {
+            text = commentsRemoved.slice(1, -1).replace(/""/g, '"');
+        }
     } else if (text.startsWith('"') && text.endsWith('"') && text.length >= 2) {
         text = text.slice(1, -1).replace(/""/g, '"');
     }
     text = text.split(/\r?\n/).map(line => line.replace(/^(\s*)\|/, '$1 ')).join('\n');
     return withoutComments(text).trim();
+}
+
+function findTopLevelSelectClause(stmt: string): string {
+    const modMatch = stmt.match(/^\s*(?:ВЫБРАТЬ|SELECT)(?:\s+(?:РАЗРЕШЕННЫЕ|ALLOWED|РАЗЛИЧНЫЕ|DISTINCT|ПЕРВЫЕ\s+\d+|TOP\s+\d+))*\s+/i);
+    if (!modMatch) return '';
+    let i = modMatch[0].length;
+    let depth = 0;
+    let inStr = false;
+    const stopRe = /^(?:ИЗ|FROM|ГДЕ|WHERE|СГРУППИРОВАТЬ|GROUP|УПОРЯДОЧИТЬ|ORDER|ИТОГИ|TOTALS|ОБЪЕДИНИТЬ|UNION)(?![\w\u0400-\u04FF])/i;
+    while (i < stmt.length) {
+        const ch = stmt[i];
+        if (ch === '"') {
+            if (inStr && stmt[i + 1] === '"') { i += 2; continue; }
+            inStr = !inStr;
+            i++;
+            continue;
+        }
+        if (!inStr) {
+            if (ch === '(') depth++;
+            else if (ch === ')') depth = Math.max(0, depth - 1);
+            else if (depth === 0 && (i === 0 || /\s/.test(stmt[i - 1]))) {
+                if (stopRe.test(stmt.slice(i))) {
+                    return stmt.slice(modMatch[0].length, i).trim();
+                }
+            }
+        }
+        i++;
+    }
+    return stmt.slice(modMatch[0].length).trim();
 }
 
 function extractResultSelectColumns(queryText: string): string[] {
@@ -48,16 +90,16 @@ function extractResultSelectColumns(queryText: string): string[] {
     }
     let resultStmt = '';
     for (let i = stmts.length - 1; i >= 0; i--) {
-        if (/^\s*(?:ВЫБРАТЬ|SELECT)(?:\s|$)/i.test(stmts[i]) && !/(?:ПОМЕСТИТЬ|INTO)\s+[А-Яа-яЁёA-Za-z_]/i.test(stmts[i])) {
+        const maskedStmt = stmts[i].replace(/"(?:""|[^"])*"/g, '""');
+        if (/^\s*(?:ВЫБРАТЬ|SELECT)(?:\s|$)/i.test(stmts[i]) && !/(?:ПОМЕСТИТЬ|INTO)\s+[А-Яа-яЁёA-Za-z_]/i.test(maskedStmt)) {
             resultStmt = stmts[i];
             break;
         }
     }
     if (!resultStmt) return [];
 
-    const headMatch = resultStmt.match(/^\s*(?:ВЫБРАТЬ|SELECT)(?:\s+(?:РАЗРЕШЕННЫЕ|ALLOWED|РАЗЛИЧНЫЕ|DISTINCT))?(?:\s+(?:ПЕРВЫЕ|TOP)\s+\d+)?\s+([\s\S]*?)(?:\s+(?:ИЗ|FROM|ГДЕ|WHERE|СГРУППИРОВАТЬ|GROUP|УПОРЯДОЧИТЬ|ORDER|ИТОГИ|TOTALS|ОБЪЕДИНИТЬ|UNION)(?=\s|$)|$)/i);
-    if (!headMatch) return [];
-    const clause = headMatch[1] || '';
+    const clause = findTopLevelSelectClause(resultStmt);
+    if (!clause) return [];
 
     const parts: string[] = [];
     let cur = '';
@@ -162,7 +204,7 @@ export function generateSkdSchemaXml(input: {
         '\t\t<name>ИсточникДанных1</name>',
         '\t\t<dataSourceType>Local</dataSourceType>',
         '\t</dataSource>',
-        `\t<!-- ${escapeXmlAttr(reportTitle)} -->`,
+        `\t<!-- ${escapeXmlComment(reportTitle)} -->`,
         '\t<dataSet xsi:type="DataSetQuery">',
         '\t\t<name>ОсновнойНабор</name>',
         fieldNodes,

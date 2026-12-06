@@ -1,0 +1,87 @@
+{
+  "benchmark": "normahub-1c-bench-2026",
+  "version": "2.0.0",
+  "mode": "local-mcp",
+  "nodeVersion": "v22.23.3",
+  "platform": "linux",
+  "executedAt": "2026-12-06T21:34:35.549Z",
+  "totalTasks": 10,
+  "passedTasks": 10,
+  "passRatePct": 100,
+  "totalWallMs": 407.88,
+  "meanPerTaskProcessMs": 40.6,
+  "cloudCalls": 0,
+  "apiKeyRequired": false,
+  "tasks": [
+    {
+      "id": "bench-01-its-perf-loop",
+      "tool": "1c_audit_standards",
+      "category": "ITS Static Analysis",
+      "status": "pass",
+      "latencyMs": 39.14
+    },
+    {
+      "id": "bench-02-query-vt-refactor",
+      "tool": "1c_refactor_query",
+      "category": "Query Optimization",
+      "status": "pass",
+      "latencyMs": 39.23
+    },
+    {
+      "id": "bench-03-batch-deficit",
+      "tool": "1c_build_batch_query",
+      "category": "BSL Query Generation",
+      "status": "pass",
+      "latencyMs": 39.23
+    },
+    {
+      "id": "bench-04-skd-generate",
+      "tool": "1c_generate_skd",
+      "category": "DCS / SKD XML",
+      "status": "pass",
+      "latencyMs": 38.01
+    },
+    {
+      "id": "bench-05-skd-inspect",
+      "tool": "1c_inspect_skd",
+      "category": "DCS / SKD Audit",
+      "status": "pass",
+      "latencyMs": 44.9
+    },
+    {
+      "id": "bench-06-managed-form-audit",
+      "tool": "1c_inspect_managed_form",
+      "category": "Managed Forms & Client-Server",
+      "status": "pass",
+      "latencyMs": 45.5
+    },
+    {
+      "id": "bench-07-yaxunit-test",
+      "tool": "1c_generate_yaxunit",
+      "category": "Automated Testing",
+      "status": "pass",
+      "latencyMs": 45.38
+    },
+    {
+      "id": "bench-08-module-passport",
+      "tool": "1c_generate_module_passport",
+      "category": "Architecture Documentation",
+      "status": "pass",
+      "latencyMs": 42.97
+    },
+    {
+      "id": "bench-09-cfe-upgrade",
+      "tool": "1c_analyze_cfe_upgrade",
+      "category": "CFE Extension Migration",
+      "status": "pass",
+      "latencyMs": 37.43
+    },
+    {
+      "id": "bench-10-techlog-diagnosis",
+      "tool": "1c_analyze_tech_log",
+      "category": "High-Load Diagnostics",
+      "status": "pass",
+      "latencyMs": 34.21
+    }
+  ]
+}

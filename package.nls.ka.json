@@ -58,8 +58,8 @@
   "command.stopSidecar": "1C Copilot: Sidecar-ის გაჩერება",
   "command.copySidecarToken": "1C Copilot: Sidecar ტოკენის კოპირება",
   "setting.taskTimeoutMs": "ერთი AI-დავალების მცდელობის მაქსიმალური მოლოდინის დრო მილიწამებში (0 — ავტომატურად მოდელის მიხედვით: 60 წმ სწრაფი, 90–120 წმ reasoning მოდელებისთვის; 15000..300000 მწმ).",
-  "setting.autoSelfHealQueries": "Avtomaturad sheasrulet 1 gasworebis nabiji, tu sheqmnil 1C motxovnashi aghmochnda struqturuli an metamonacemebis shecdoma.",
-  "command.openMasterGuide": "1C Copilot: Gaxsenit nabij-nabij gzamkvlevi",
-  "command.generateModulePassport": "1C Copilot: Modulis biznes-pasportis sheqmna",
-  "command.generateYAxUnitTest": "1C Copilot: YAxUnit testis sheqmna (.bsl)"
+  "setting.autoSelfHealQueries": "ავტომატურად შეასრულოს AI-შესწორების 1 ნაბიჯი, როდესაც შექმნილი 1C მოთხოვნა ვერ გადის სტრუქტურის ან მეტამონაცემების შემოწმებას.",
+  "command.openMasterGuide": "1C Copilot: ნაბიჯ-ნაბიჯ გზამკვლევის გახსნა",
+  "command.generateModulePassport": "1C Copilot: მოდულის ბიზნეს-პასპორტის შექმნა",
+  "command.generateYAxUnitTest": "1C Copilot: YAxUnit ტესტის გენერაცია (.bsl)"
 }

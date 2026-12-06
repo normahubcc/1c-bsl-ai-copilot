@@ -33,6 +33,8 @@ def build_vsix():
     description = escape(manifest_text(pkg.get("description", "")))
     categories = ",".join(pkg.get("categories", ["AI"]))
     tags = ",".join(pkg.get("keywords", ["1c", "bsl", "normahub", "cursor"]))
+    engine_version = escape(manifest_text(str((pkg.get("engines") or {}).get("vscode", "^1.85.0"))))
+    banner_color = escape(manifest_text(str((pkg.get("galleryBanner") or {}).get("color", "#16151C"))))
     prerelease_property = '<Property Id="Microsoft.VisualStudio.Code.PreRelease" Value="true"/>' if pkg.get("preview", False) else ""
 
     nls_files = sorted(
@@ -82,11 +84,11 @@ def build_vsix():
     <Tags>{tags}</Tags>
     <GalleryFlags>Public</GalleryFlags>
     <Properties>
-      <Property Id="Microsoft.VisualStudio.Code.Engine" Value="^1.85.0"/>
+      <Property Id="Microsoft.VisualStudio.Code.Engine" Value="{engine_version}"/>
       <Property Id="Microsoft.VisualStudio.Code.ExtensionDependencies" Value=""/>
       <Property Id="Microsoft.VisualStudio.Code.ExtensionPack" Value=""/>
       <Property Id="Microsoft.VisualStudio.Code.LocalizedLanguages" Value="{localized_languages}"/>
-      <Property Id="Microsoft.VisualStudio.Services.Branding.Color" Value="#16151C"/>
+      <Property Id="Microsoft.VisualStudio.Services.Branding.Color" Value="{banner_color}"/>
       <Property Id="Microsoft.VisualStudio.Services.Branding.Theme" Value="dark"/>
       <Property Id="Microsoft.VisualStudio.Services.Links.Home" Value="https://normahub.cc"/>
       <Property Id="Microsoft.VisualStudio.Services.Links.Support" Value="https://github.com/normahubcc/1c-bsl-ai-copilot/issues"/>

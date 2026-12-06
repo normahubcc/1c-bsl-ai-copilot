@@ -1,4 +1,5 @@
 import { executeTool } from '../entities/toolbox/api/executeTool';
+import { EXTENSION_VERSION } from '../shared/config/version';
 /**
  * 1C:Enterprise Model Context Protocol (MCP) Server.
  * 
@@ -29,9 +30,25 @@ interface McpResponse {
 }
 
 export class McpServer1C {
+    private static readonly MAX_LINE_BYTES = 2 * 1024 * 1024;
     private rl: readline.Interface;
 
     constructor() {
+        let pendingBytes = 0;
+        process.stdin.on('data', (chunk: Buffer | string) => {
+            const textChunk = typeof chunk === 'string' ? chunk : chunk.toString('utf8');
+            const nlIdx = textChunk.lastIndexOf('\n');
+            if (nlIdx === -1) {
+                pendingBytes += Buffer.byteLength(textChunk, 'utf8');
+                if (pendingBytes > McpServer1C.MAX_LINE_BYTES) {
+                    this.sendError(null, -32700, 'Request exceeds 2 MiB framing limit');
+                    pendingBytes = 0;
+                    process.stdin.pause();
+                }
+            } else {
+                pendingBytes = Buffer.byteLength(textChunk.slice(nlIdx + 1), 'utf8');
+            }
+        });
         this.rl = readline.createInterface({
             input: process.stdin,
             output: process.stdout,
@@ -41,6 +58,10 @@ export class McpServer1C {
 
     public start() {
         this.rl.on('line', (line: string) => {
+            if (Buffer.byteLength(line, 'utf8') > McpServer1C.MAX_LINE_BYTES) {
+                this.sendError(null, -32700, 'Request exceeds 2 MiB limit');
+                return;
+            }
             const trimmed = line.trim();
             if (!trimmed) return;
             try {
@@ -72,7 +93,7 @@ export class McpServer1C {
                     },
                     serverInfo: {
                         name: '1c-copilot-mcp',
-                        version: '0.1.0'
+                        version: EXTENSION_VERSION
                     }
                 });
                 break;
@@ -399,9 +420,9 @@ export class McpServer1C {
                         },
                         outputFormat: {
                             type: 'string',
-                            enum: ['markdown', 'sarif', 'gitlab'],
+                            enum: ['markdown', 'sarif', 'gitlab', 'junit'],
                             default: 'markdown',
-                            description: 'Формат отчёта CI/CD: markdown (по умолчанию), sarif (SARIF 2.1.0) или gitlab (GitLab Code Quality).'
+                            description: 'Формат отчёта CI/CD: markdown (по умолчанию), sarif (SARIF 2.1.0), gitlab (GitLab Code Quality) или junit (JUnit XML).'
                         }
                     }
                 }

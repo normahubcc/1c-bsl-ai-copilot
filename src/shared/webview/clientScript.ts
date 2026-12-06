@@ -165,7 +165,7 @@ export function getStaticWebviewClientScript(): string {
                 it.setAttribute('role', 'option'); it.tabIndex = -1;
                 it.dataset.lang = c; it.dataset.search = tok + ' ' + sc + ' ' + nat + ' ' + reg;
                 it.setAttribute('aria-selected', act ? 'true' : 'false'); it.setAttribute('data-i18n-preserve', '');
-                it.innerHTML = '<span class="lang-opt-badge">' + sc + '</span><span class="lang-opt-copy"><span class="lang-opt-name">' + nat + '</span><span class="lang-opt-region">' + reg + '</span></span><svg class="lang-opt-check" aria-hidden="true"><use href="#i-chk"/></svg>';
+                it.innerHTML = '<span class="lang-opt-badge">' + escapeWebviewHtml(sc) + '</span><span class="lang-opt-copy"><span class="lang-opt-name">' + escapeWebviewHtml(nat) + '</span><span class="lang-opt-region">' + escapeWebviewHtml(reg) + '</span></span><svg class="lang-opt-check" aria-hidden="true"><use href="#i-chk"/></svg>';
                 lg[gi].appendChild(it);
             }
             sel.value = uiLanguage;
@@ -425,7 +425,7 @@ export function getStaticWebviewClientScript(): string {
             Object.entries(groups).forEach(([group, tools]) => {
                 const section = document.createElement('section');
                 section.className = 'catalog-group';
-                section.innerHTML = '<h2>' + t(group) + '</h2>';
+                section.innerHTML = '<h2>' + escapeWebviewHtml(t(group)) + '</h2>';
                 const grid = document.createElement('div');
                 grid.className = 'catalog-grid';
                 tools.forEach(tool => {
@@ -436,12 +436,12 @@ export function getStaticWebviewClientScript(): string {
                     card.dataset.tool = tool.id;
                     card.dataset.returnTo = 'tools';
                     const modeClass = tool.mode === 'ИИ' ? 'catalog-mode catalog-mode-ai' : 'catalog-mode catalog-mode-hybrid';
-                    const modeBadge = tool.mode !== 'Локально' ? '<span class="' + modeClass + '">' + t(tool.mode) + '</span>' : '';
+                    const modeBadge = tool.mode !== 'Локально' ? '<span class="' + modeClass + '">' + escapeWebviewHtml(t(tool.mode)) + '</span>' : '';
                     const iconPaths = toolIconsSvg[tool.id];
                     const iconSvg = iconPaths
                         ? '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' + iconPaths + '</svg>'
-                        : tool.symbol;
-                    card.innerHTML = '<span class="catalog-symbol" aria-hidden="true">' + iconSvg + '</span><span class="catalog-card-copy"><strong>' + t(tool.name) + '</strong><small>' + t(tool.description) + '</small></span>' + modeBadge;
+                        : escapeWebviewHtml(tool.symbol);
+                    card.innerHTML = '<span class="catalog-symbol" aria-hidden="true">' + iconSvg + '</span><span class="catalog-card-copy"><strong>' + escapeWebviewHtml(t(tool.name)) + '</strong><small>' + escapeWebviewHtml(t(tool.description)) + '</small></span>' + modeBadge;
                     grid.appendChild(card);
                 });
                 section.appendChild(grid);
@@ -1618,7 +1618,7 @@ export function getStaticWebviewClientScript(): string {
                     setElementVisible('reviewExplainFix', false);
                     setElementVisible('applyExplainFix', false);
                 }
-                qa('#refactorOutput, #batchOutput, #extOutput').forEach(box => {
+                qa('#refactorOutput, #batchOutput, #extOutput, #btnFormOutput').forEach(box => {
                     if (box.dataset.previewId === message.previewId) {
                         box.dataset.previewId = '';
                         box.dataset.targetName = '';
@@ -1685,7 +1685,7 @@ export function getStaticWebviewClientScript(): string {
                     pendingFastRetry = {
                         intent: message.retryIntent,
                         refinePreviewId: message.retryRefinePreviewId || undefined,
-                        taskKind: message.retryTaskKind === 'code' ? 'code' : 'query',
+                        taskKind: message.retryTaskKind === 'code' ? 'code' : (message.retryTaskKind === 'passport' ? 'passport' : 'query'),
                         overrideModel: message.fallbackModel
                     };
                     const retryBtn = $('btnRetryFastModel');

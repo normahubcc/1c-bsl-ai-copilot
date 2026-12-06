@@ -9,7 +9,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parent.parent
-OUT_DIR = ROOT / "docs" / "media" / "0.1.0"
+OUT_DIR = ROOT / "docs" / "media" / "2.0.0"
 MAX_PNG_BYTES = 350 * 1024
 
 
@@ -55,13 +55,17 @@ def send(page, payload: dict) -> None:
 
 
 def capture_all() -> None:
-    """Render and save all 4 release screenshots under docs/media/0.1.0/."""
+    """Render and save all 4 release screenshots under docs/media/2.0.0/."""
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="1c-shot-") as tmp_dir:
         tmp = Path(tmp_dir)
         html_path = ensure_test_html(tmp / "webview.html", with_key=True)
         splash_html_path = ensure_test_html(tmp / "splash.html", with_key=False)
-        executable = os.getenv("CHROMIUM_PATH") or "/usr/bin/google-chrome"
+        executable = os.getenv("CHROMIUM_PATH") or (
+            "/usr/bin/google-chrome"
+            if Path("/usr/bin/google-chrome").exists()
+            else "/home/user/.cache/ms-playwright/chromium-1200/chrome-linux64/chrome"
+        )
         launch_kwargs = {
             "headless": True,
             "args": ["--no-sandbox", "--disable-dev-shm-usage"],

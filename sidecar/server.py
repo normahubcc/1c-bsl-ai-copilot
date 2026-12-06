@@ -4,9 +4,11 @@ import hmac
 import json
 import os
 from http.server import BaseHTTPRequestHandler, HTTPServer
+import secrets
 import socketserver
 from urllib.parse import urlparse
 from typing import Any, Dict
+from sidecar import SIDECAR_VERSION
 from sidecar.config import SidecarConfig
 from sidecar.core import SidecarCore
 
@@ -44,11 +46,23 @@ class SidecarHandler(BaseHTTPRequestHandler):
             host_only = host_hdr.split("]")[0].lstrip("[")
         else:
             host_only = host_hdr.split(":")[0]
-        allowed = {"127.0.0.1", "localhost", "::1", (self.config.host or "").lower()}
+        extra_hosts = {
+            item.strip().lower()
+            for item in os.getenv("SIDECAR_ALLOWED_HOSTS", "").split(",")
+            if item.strip()
+        }
+        allowed = {"127.0.0.1", "localhost", "::1", (self.config.host or "").lower()} | extra_hosts
         if host_only in allowed:
             return True
         self._json(403, {"error": "Host header is not allowed"})
         return False
+
+    def _check_origin_policy(self) -> bool:
+        origin = (self.headers.get("Origin") or "").strip()
+        if origin and not self._allowed_origin(origin):
+            self._json(403, {"error": "Origin is not allowed"})
+            return False
+        return True
 
     def _check_auth(self) -> bool:
         """Validates bearer token when SIDECAR_AUTH_TOKEN is configured or SIDECAR_REQUIRE_AUTH=1."""
@@ -72,6 +86,7 @@ class SidecarHandler(BaseHTTPRequestHandler):
     def _set_headers(self, status: int = 200):
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Vary", "Origin")
         # Restrict CORS to VS Code webview origins and localhost only
         origin = self.headers.get("Origin", "")
         if origin and self._allowed_origin(origin):
@@ -90,16 +105,18 @@ class SidecarHandler(BaseHTTPRequestHandler):
         self.wfile.write(json.dumps(value, ensure_ascii=False).encode("utf-8"))
 
     def do_OPTIONS(self):
+        if not self._check_host_header() or not self._check_origin_policy():
+            return
         self._set_headers(204)
 
     def do_GET(self):
-        if not self._check_host_header() or not self._check_auth():
+        if not self._check_host_header() or not self._check_origin_policy() or not self._check_auth():
             return
         if self.path in ("/health", "/status", "/", "/v1/health", "/v1/status"):
             resp = {
                 "status": "ok",
                 "service": "1c-configurator-sidecar",
-                "version": "0.1.0",
+                "version": SIDECAR_VERSION,
                 "model": self.config.autocomplete_model,
                 "hasKey": bool(self.config.api_key)
             }
@@ -110,11 +127,13 @@ class SidecarHandler(BaseHTTPRequestHandler):
             self.wfile.write(json.dumps({"error": "Not Found"}).encode("utf-8"))
 
     def do_POST(self):
-        origin = self.headers.get("Origin", "")
-        if origin and not self._allowed_origin(origin):
-            self._json(403, {"error": "Origin is not allowed"})
+        if not self._check_origin_policy():
             return
         if not self._check_host_header() or not self._check_auth():
+            return
+        content_type = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+        if content_type != "application/json":
+            self._json(415, {"error": "Unsupported Media Type: expected application/json"})
             return
         if getattr(self, "connection", None) is not None:
             try:
@@ -302,16 +321,22 @@ class SidecarHandler(BaseHTTPRequestHandler):
         pass
 
 
-def run_server(config: SidecarConfig):
-    import os
+def run_server(config: SidecarConfig, allow_unauthenticated_local: bool = False):
     config.validate()
     SidecarHandler.config = config
-    SidecarHandler._auth_token = os.getenv("SIDECAR_AUTH_TOKEN", "")
+    env_token = os.getenv("SIDECAR_AUTH_TOKEN", "").strip()
+    if not env_token and not allow_unauthenticated_local:
+        env_token = secrets.token_hex(24)
+        SidecarHandler._require_auth = True
+        print("✓ Generated ephemeral Sidecar bearer token (pass --allow-unauthenticated-local or set SIDECAR_AUTH_TOKEN to override).")
+    else:
+        SidecarHandler._require_auth = bool(env_token)
+    SidecarHandler._auth_token = env_token
     server = ThreadingHTTPServer((config.host, config.port), SidecarHandler)
     if SidecarHandler._auth_token:
         print("✓ Sidecar auth token is configured (bearer authentication enabled)")
     else:
-        print("⚠ No SIDECAR_AUTH_TOKEN set — sidecar is open to any local process")
+        print("⚠ Running unauthenticated local sidecar daemon (--allow-unauthenticated-local)")
     print(f"✓ 1C Configurator Global Sidecar listening on http://{config.host}:{config.port}")
     try:
         server.serve_forever()

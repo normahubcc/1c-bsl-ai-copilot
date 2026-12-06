@@ -15,6 +15,7 @@ if out.exists():
 package = json.loads((ROOT / 'packages/mcp/package.json').read_text())
 assert package['version'] == json.loads((ROOT / 'package.json').read_text())['version']
 assert package['version'] == json.loads((ROOT / 'packages/mcp/server.json').read_text())['version']
+assert package['version'] == json.loads((ROOT / 'server.json').read_text())['version']
 files = {'packages/mcp/package.json': 'package.json', 'packages/mcp/README.md': 'README.md',
          'packages/mcp/server.json': 'server.json', 'LICENSE': 'LICENSE',
          'bin/mcp-server-1c.js': 'bin/mcp-server-1c.js', 'dist/mcp-server.js': 'dist/mcp-server.js'}

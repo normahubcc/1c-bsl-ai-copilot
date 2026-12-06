@@ -4,6 +4,7 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { NormaHubClient } from '../../../normahubClient';
 import { AutoModelRouter } from '../../../shared/api/autoModelRouter';
+import { readProtectedSetting } from '../../../shared/api/corporateNetwork';
 import { DEFAULT_AUTOCOMPLETE_MODEL, isAutoModel, normalizeTaskTimeoutMs, resolvePurposeModel } from '../../../shared/config/models';
 import { detectProviderPreset } from '../../../shared/config/providers';
 import { DlpScrubSession } from '../../../shared/security/dlpScrubber';
@@ -187,17 +188,31 @@ export async function buildSidecarEnv(
     env.SIDECAR_PORT = SIDECAR_PORT;
     env.SIDECAR_AUTH_TOKEN = token;
     env.SIDECAR_REQUIRE_AUTH = '1';
-    env.SIDECAR_RETRY_UNCERTAIN = config.get<boolean>('retryUncertainRequests', true) ? '1' : '0';
-    env.NORMAHUB_ALLOW_PRIVATE_HTTP = config.get<boolean>('allowInsecurePrivateHttp', false) ? '1' : '0';
-    env.NORMAHUB_AIR_GAPPED_ONLY = config.get<boolean>('airGappedOnly', false) ? '1' : '0';
-    env.NORMAHUB_DLP_ENABLED = config.get<boolean>('dlpEnabled', true) ? '1' : '0';
-    env.NORMAHUB_DLP_REDACT_PII = config.get<boolean>('dlpRedactPii', false) ? '1' : '0';
+    env.SIDECAR_RETRY_UNCERTAIN = readProtectedSetting<boolean>(config, 'retryUncertainRequests', true) ? '1' : '0';
+    env.NORMAHUB_ALLOW_PRIVATE_HTTP = readProtectedSetting<boolean>(config, 'allowInsecurePrivateHttp', false) ? '1' : '0';
+    env.NORMAHUB_AIR_GAPPED_ONLY = readProtectedSetting<boolean>(config, 'airGappedOnly', false) ? '1' : '0';
+    env.NORMAHUB_DLP_ENABLED = readProtectedSetting<boolean>(config, 'dlpEnabled', true) ? '1' : '0';
+    env.NORMAHUB_DLP_REDACT_PII = readProtectedSetting<boolean>(config, 'dlpRedactPii', false) ? '1' : '0';
     env.PYTHONUTF8 = '1';
     env.PYTHONIOENCODING = 'utf-8';
 
-    const proxyUrl = config.get<string>('proxyUrl', '').trim();
+    const rawAllowed = readProtectedSetting<unknown>(config, 'allowedEndpoints', []);
+    if (Array.isArray(rawAllowed)) {
+        const endpoints = rawAllowed.filter((x): x is string => typeof x === 'string' && x.trim().length > 0).map(x => x.trim());
+        if (endpoints.length > 0) env.NORMAHUB_ALLOWED_ENDPOINTS = endpoints.join(',');
+    }
+
+    const folders = vscode.workspace?.workspaceFolders;
+    if (Array.isArray(folders) && folders.length === 1 && folders[0]?.uri?.fsPath) {
+        env.MCP_ALLOWED_WORKSPACE_ROOT = folders[0].uri.fsPath;
+        if (!env.SIDECAR_WORKSPACE_PATH) {
+            env.SIDECAR_WORKSPACE_PATH = folders[0].uri.fsPath;
+        }
+    }
+
+    const proxyUrl = String(readProtectedSetting<string>(config, 'proxyUrl', '') || '').trim();
     if (proxyUrl) env.NORMAHUB_PROXY_URL = proxyUrl;
-    const caCertPath = config.get<string>('caCertPath', '').trim();
+    const caCertPath = String(readProtectedSetting<string>(config, 'caCertPath', '') || '').trim();
     if (caCertPath) env.NORMAHUB_CA_BUNDLE = caCertPath;
 
     return env;
@@ -271,8 +286,15 @@ export class ManagedSidecarLauncher implements vscode.Disposable {
         }
 
         const existingToken = await getStoredSidecarToken(this._context);
-        const existingStatus = await this._deps.checkHealth(existingToken ?? process.env.SIDECAR_AUTH_TOKEN);
+        const candidateToken = existingToken ?? process.env.SIDECAR_AUTH_TOKEN;
+        const existingStatus = await this._deps.checkHealth(candidateToken);
         if (existingStatus.online) {
+            const unauthProbe = await this._deps.checkHealth('');
+            if (!candidateToken || unauthProbe.online) {
+                const unauthMsg = 'Обнаружен Sidecar на 127.0.0.1:18833 без обязательной bearer-аутентификации; подключение отклонено.';
+                this._log(unauthMsg);
+                return { ok: false, error: unauthMsg };
+            }
             this._log('Sidecar уже запущен на http://127.0.0.1:18833.');
             return { ok: true, alreadyRunning: true, managed: false };
         }

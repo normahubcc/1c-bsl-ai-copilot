@@ -1,4 +1,5 @@
 import { extractAllBslMethods, ExtractedBslMethod } from '../../cfe/model/cfeToolkit';
+import { queryExecutable } from '../../../entities/query/model/source';
 
 export interface YAxUnitGenerationResult {
     readonly code: string;
@@ -8,7 +9,29 @@ export interface YAxUnitGenerationResult {
 }
 
 function sanitizeId(raw: string): string {
-    return (raw || 'Метод').replace(/[^А-Яа-яЁёA-Za-z0-9_]/g, '_') || 'Метод';
+    let cleaned = (raw || 'Метод').replace(/[^А-Яа-яЁёA-Za-z0-9_]/g, '_') || 'Метод';
+    if (/^\d/.test(cleaned)) cleaned = `_${cleaned}`;
+    return cleaned;
+}
+
+function extractParamVarName(rawDecl: string): string {
+    const clean = String(rawDecl || '')
+        .replace(/^\s*(?:Знач|Val)(?![\w\u0400-\u04FF])\s*/i, '')
+        .replace(/\s*=[\s\S]*$/, '')
+        .trim();
+    return sanitizeId(clean || 'Параметр');
+}
+
+function sanitizeModuleIdentifier(rawModuleName?: string): string {
+    const raw = String(rawModuleName || '').trim();
+    if (!raw) return 'ТестируемыйМодуль';
+    const noExt = raw.replace(/\.(?:bsl|os|1c)$/i, '');
+    const pathParts = noExt.split(/[\\/]/).filter(Boolean);
+    const meaningful = [...pathParts].reverse().find(p => !/^(?:ext|module|objectmodule|recordsetmodule|managermodule)$/i.test(p))
+        || pathParts[pathParts.length - 1]
+        || noExt;
+    const tail = meaningful.split('.').pop()?.trim() || meaningful;
+    return sanitizeId(tail);
 }
 
 function defaultArgValue(paramName: string): string {
@@ -21,7 +44,7 @@ function defaultArgValue(paramName: string): string {
 }
 
 /**
- * Generate a ready-to-run YAxUnit BSL unit-test module for functions, procedures, or Posting handlers.
+ * Generate a ready-to-run YAxUnit BSL unit-test module for exported functions/procedures or object modules.
  */
 export function generateYAxUnitTest(input: {
     code: string;
@@ -37,16 +60,17 @@ export function generateYAxUnitTest(input: {
     const methods = extractAllBslMethods(code);
     const desired = (input.targetMethod || '').trim().toLowerCase();
     const candidates: ExtractedBslMethod[] = desired
-        ? methods.filter(m => m.name.toLowerCase() === desired)
-        : methods.filter(m => m.isExport || /^(обработкапроведения|обработказаполнения|призаписи)$/i.test(m.name));
+        ? methods.filter(m => m.name.toLowerCase() === desired && (m.isExport || input.isObjectModule))
+        : methods.filter(m => m.isExport);
 
-    const selected = candidates.length > 0 ? candidates.slice(0, 6) : methods.slice(0, 4);
-    const modPrefix = (input.moduleName || 'ТестируемыйМодуль').trim();
+    const selected = candidates.slice(0, 6);
+    const modPrefix = sanitizeModuleIdentifier(input.moduleName);
 
-    // Detect external CommonModule calls for Мокито hints
+    // Detect external CommonModule calls for Мокито hints on comment/string-masked code
     const extDeps = new Set<string>();
     const ownNames = new Set(methods.map(m => m.name.toLowerCase()));
-    for (const cm of code.matchAll(/(?<![\wа-яё.])([А-Яа-яЁёA-Za-z_][А-Яа-яЁёA-Za-z0-9_]*)\s*\.\s*([А-Яа-яЁёA-Za-z_][А-Яа-яЁёA-Za-z0-9_]*)\s*\(/g)) {
+    const executableCode = queryExecutable(code);
+    for (const cm of executableCode.matchAll(/(?<![\w\u0400-\u04FF.])([А-Яа-яЁёA-Za-z_][А-Яа-яЁёA-Za-z0-9_]*)\s*\.\s*([А-Яа-яЁёA-Za-z_][А-Яа-яЁёA-Za-z0-9_]*)\s*\(/g)) {
         const obj = cm[1];
         if (/^(?:Запрос|ТаблицаЗначений|Массив|Соответствие|Структура|СтрокиКлиентСервер|МенеджерВременныхТаблиц|Объект|ЭтаФорма|Элементы|Документы|Справочники|РегистрыНакопления|РегистрыСведений|ЮТест|Мокито)$/i.test(obj)) continue;
         if (!ownNames.has(obj.toLowerCase())) {
@@ -71,19 +95,24 @@ export function generateYAxUnitTest(input: {
 
     if (selected.length === 0) {
         scenariosCount = 1;
-        const testProc = `Тест_${sanitizeId(modPrefix)}_БазовыйСценарий`;
+        const testProc = `Тест_${modPrefix}_БазовыйСценарий`;
         regLines.push(`\tЮТТесты.ДобавитьТест("${testProc}");`);
         implLines.push(
             `Процедура ${testProc}() Экспорт`,
             `\tНачатьТранзакцию();`,
             `\tПопытка`,
-            `\t\t// TODO: подготовьте тестовые данные и вызовите тестируемый алгоритм`,
-            `\t\tЮТест.ОжидаетЧто(Истина).Равно(Истина);`,
+            `\t\t// Примечание: в модуле не найдено экспортных методов для прямого внешнего вызова (приватные методы тестируются через публичный API или объект конфигурации).`,
+            `\t\tТестируемыйОбъект = Новый Структура; // Замените на создание объекта через ЮТест.Данные()`,
+            `\t\tЮТест.ОжидаетЧто(ТестируемыйОбъект).Заполнено();`,
             `\tИсключение`,
-            `\t\tОтменитьТранзакцию();`,
+            `\t\tЕсли ТранзакцияАктивна() Тогда`,
+            `\t\t\tОтменитьТранзакцию();`,
+            `\t\tКонецЕсли;`,
             `\t\tВызватьИсключение;`,
             `\tКонецПопытки;`,
-            `\tОтменитьТранзакцию();`,
+            `\tЕсли ТранзакцияАктивна() Тогда`,
+            `\t\tОтменитьТранзакцию();`,
+            `\tКонецЕсли;`,
             `КонецПроцедуры`,
             ''
         );
@@ -91,8 +120,9 @@ export function generateYAxUnitTest(input: {
         for (const m of selected) {
             const isPosting = m.name.toLowerCase() === 'обработкапроведения';
             const cleanName = sanitizeId(m.name);
-            const argsInit = m.parameters.map(p => `\t\t${sanitizeId(p)} = ${defaultArgValue(p)};`);
-            const argsCall = m.parameters.map(p => sanitizeId(p)).join(', ');
+            const paramNames = m.parameters.map(extractParamVarName);
+            const argsInit = paramNames.map(name => `\t\t${name} = ${defaultArgValue(name)};`);
+            const argsCall = paramNames.join(', ');
             const callTarget = input.isObjectModule
                 ? `ТестируемыйОбъект.${m.name}(${argsCall})`
                 : `${modPrefix}.${m.name}(${argsCall})`;
@@ -107,9 +137,13 @@ export function generateYAxUnitTest(input: {
             if (mockedDependencies.length > 0 && !isPosting) {
                 implLines.push(`\t\t// Мокито.Обучение(${mockedDependencies[0].split('.')[0]}).Когда("${mockedDependencies[0].split('.')[1]}").Вернуть(Истина);`);
             }
+            if (input.isObjectModule && !isPosting) {
+                implLines.push(`\t\t// Инициализируйте ссылку/объект конфигурации перед вызовом:`);
+                implLines.push(`\t\tТестируемыйОбъект = Неопределено;`);
+            }
             implLines.push(...argsInit);
             if (input.isObjectModule || isPosting) {
-                implLines.push(`\t\t// Создайте фикстуру через ЮТест.Данные() или конструктор объекта конфигурации`);
+                implLines.push(`\t\t// Создайте фикстуру через ЮТест.Данные() или конструктор объекта конфигурации и вызовите ${callTarget}`);
                 implLines.push(`\t\tОтказ = Ложь;`);
                 implLines.push(`\t\tЮТест.ОжидаетЧто(Отказ).ЭтоЛожь();`);
             } else if (m.isFunction) {
@@ -117,35 +151,43 @@ export function generateYAxUnitTest(input: {
                 implLines.push(`\t\tЮТест.ОжидаетЧто(Результат).НеРавно(Неопределено);`);
             } else {
                 implLines.push(`\t\t${callTarget};`);
-                if (m.parameters.some(p => /^отказ$/i.test(p))) {
+                if (paramNames.some(p => /^отказ$/i.test(p))) {
                     implLines.push(`\t\tЮТест.ОжидаетЧто(Отказ).ЭтоЛожь();`);
                 } else {
                     implLines.push(`\t\tЮТест.ОжидаетЧто(Истина).Равно(Истина);`);
                 }
             }
             implLines.push(`\tИсключение`);
-            implLines.push(`\t\tОтменитьТранзакцию();`);
+            implLines.push(`\t\tЕсли ТранзакцияАктивна() Тогда`);
+            implLines.push(`\t\t\tОтменитьТранзакцию();`);
+            implLines.push(`\t\tКонецЕсли;`);
             implLines.push(`\t\tВызватьИсключение;`);
             implLines.push(`\tКонецПопытки;`);
-            implLines.push(`\tОтменитьТранзакцию();`);
+            implLines.push(`\tЕсли ТранзакцияАктивна() Тогда`);
+            implLines.push(`\t\tОтменитьТранзакцию();`);
+            implLines.push(`\tКонецЕсли;`);
             implLines.push(`КонецПроцедуры`, '');
 
             // Scenario 2: Boundary / Negative parameters
-            if (m.parameters.length > 0 || isPosting) {
+            if (paramNames.length > 0 || isPosting) {
                 scenariosCount += 1;
                 const negName = `Тест_${cleanName}_ГраничныеДанные`;
                 regLines.push(`\tЮТТесты.ДобавитьТест("${negName}");`);
                 implLines.push(`Процедура ${negName}() Экспорт`);
                 implLines.push(`\tНачатьТранзакцию();`);
                 implLines.push(`\tПопытка`);
-                const edgeArgs = m.parameters.map(p => `\t\t${sanitizeId(p)} = ${/^отказ$/i.test(p) ? 'Ложь' : (/^(количество|сумма|цена)/i.test(p) ? '0' : 'Неопределено')};`);
+                if (input.isObjectModule && !isPosting) {
+                    implLines.push(`\t\tТестируемыйОбъект = Неопределено; // Подставьте тестовый объект ЮТест.Данные()`);
+                }
+                const edgeArgs = paramNames.map(name => `\t\t${name} = ${/^отказ$/i.test(name) ? 'Ложь' : (/^(количество|сумма|цена)/i.test(name) ? '0' : 'Неопределено')};`);
                 implLines.push(...edgeArgs);
-                if (isPosting) {
-                    implLines.push(`\t\t// Проверьте поведение проведения при нулевых количествах / дефиците остатков`);
-                    implLines.push(`\t\tЮТест.ОжидаетЧто(Отказ).НеРавно(Неопределено);`);
+                if (isPosting || input.isObjectModule) {
+                    implLines.push(`\t\t// Проверьте поведение объекта при граничных/нулевых аргументах`);
+                    implLines.push(`\t\tОтказ = Ложь;`);
+                    implLines.push(`\t\tЮТест.ОжидаетЧто(Отказ).ЭтоЛожь();`);
                 } else if (m.isFunction) {
                     implLines.push(`\t\tРезультатГраничный = ${callTarget};`);
-                    implLines.push(`\t\tЮТест.ОжидаетЧто(ТипЗнч(РезультатГраничный)).НеРавно(Неопределено);`);
+                    implLines.push(`\t\tЮТест.ОжидаетЧто(РезультатГраничный).НеРавно(Неопределено);`);
                 } else {
                     implLines.push(`\t\t${callTarget};`);
                     implLines.push(`\t\tЮТест.ОжидаетЧто(Истина).Равно(Истина);`);
@@ -153,7 +195,9 @@ export function generateYAxUnitTest(input: {
                 implLines.push(`\tИсключение`);
                 implLines.push(`\t\t// Ожидаемое контролируемое исключение при некорректных граничных аргументах допустимо`);
                 implLines.push(`\tКонецПопытки;`);
-                implLines.push(`\tОтменитьТранзакцию();`);
+                implLines.push(`\tЕсли ТранзакцияАктивна() Тогда`);
+                implLines.push(`\t\tОтменитьТранзакцию();`);
+                implLines.push(`\tКонецЕсли;`);
                 implLines.push(`КонецПроцедуры`, '');
             }
         }

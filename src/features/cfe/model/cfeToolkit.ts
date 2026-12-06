@@ -69,6 +69,8 @@ const COMP_DIRECTIVE_ALLOWLIST = new Map<string, string>([
     ['&atclient', '&НаКлиенте'],
     ['&насервере', '&НаСервере'],
     ['&atserver', '&НаСервере'],
+    ['&наклиентенасервере', '&НаКлиентеНаСервере'],
+    ['&atclientatserver', '&НаКлиентеНаСервере'],
     ['&наклиентенасерверебезконтекста', '&НаКлиентеНаСервереБезКонтекста'],
     ['&atclientatservernocontext', '&НаКлиентеНаСервереБезКонтекста'],
     ['&насерверебезконтекста', '&НаСервереБезКонтекста'],
@@ -102,14 +104,28 @@ export function extractAllBslMethods(moduleCode: string): ExtractedBslMethod[] {
 
         if (tok.type === BSLTokenType.DIRECTIVE) {
             const extKind = DIRECTIVE_MAP[tok.value.slice(1).toLowerCase()];
-            if (
-                extKind
-                && tokens[i + 1]?.value === '('
-                && tokens[i + 2]?.type === BSLTokenType.STRING_LITERAL
-                && tokens[i + 3]?.value === ')'
-            ) {
-                pendingDirectives.push(`${tok.value}(${tokens[i + 2].value})`);
-                i += 3;
+            if (tokens[i + 1]?.value === '(') {
+                let depth = 0;
+                let endIdx = i + 1;
+                const argParts: string[] = [];
+                while (endIdx < tokens.length) {
+                    const inner = tokens[endIdx];
+                    if (inner.value === '(') {
+                        depth += 1;
+                    } else if (inner.value === ')') {
+                        depth -= 1;
+                        if (depth === 0) break;
+                    } else if (inner.type !== BSLTokenType.COMMENT) {
+                        argParts.push(inner.value);
+                    }
+                    endIdx += 1;
+                }
+                if (extKind && tokens[i + 2]?.type === BSLTokenType.STRING_LITERAL && endIdx === i + 3) {
+                    pendingDirectives.push(`${tok.value}(${tokens[i + 2].value})`);
+                } else {
+                    pendingDirectives.push(`${tok.value}(${argParts.join(' ')})`);
+                }
+                i = endIdx;
             } else {
                 pendingDirectives.push(tok.value.trim());
             }

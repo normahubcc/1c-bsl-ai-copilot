@@ -194,7 +194,7 @@ async function run() {
           active.stdout.emit('data', 'Starting with nr_hub_mock_key_value_1234\r\n');
           return { online: false, error: 'starting' };
         }
-        return { online: true, info: { version: '0.1.0' } };
+        return { online: true, info: { version: '2.0.0' } };
       },
       sleep: async () => {},
       readyTimeoutMs: 2000,

@@ -66,15 +66,38 @@ function readAutoFillSetting(xmlBlock: string): boolean {
 
 function extractDeclaredFieldDataPaths(xmlBlock: string): string[] {
     const out: string[] = [];
-    for (const m of xmlBlock.matchAll(/<(?:[A-Za-z0-9_-]+:)?field\b[^>]*>([\s\S]*?)<\/(?:[A-Za-z0-9_-]+:)?field>/gi)) {
-        const dp = readTagText(m[1], 'dataPath').trim() || readTagText(m[1], 'field').trim();
-        if (dp) out.push(dp.split('.')[0].trim());
+    const openRe = /<(?:[A-Za-z0-9_-]+:)?field\b([^>]*)>/gi;
+    let m: RegExpExecArray | null;
+    while ((m = openRe.exec(xmlBlock)) !== null) {
+        if (m[0].endsWith('/>')) continue;
+        const start = m.index + m[0].length;
+        const tokRe = /<(\/?)(?:[A-Za-z0-9_-]+:)?field\b[^>]*>/gi;
+        tokRe.lastIndex = start;
+        let depth = 1;
+        let inner: RegExpExecArray | null;
+        while ((inner = tokRe.exec(xmlBlock)) !== null) {
+            if (inner[1] === '/') {
+                depth--;
+                if (depth === 0) {
+                    const body = xmlBlock.slice(start, inner.index);
+                    const dp = readTagText(body, 'dataPath').trim() || readTagText(body, 'field').trim();
+                    if (dp) out.push(dp.split('.')[0].trim());
+                    openRe.lastIndex = inner.index + inner[0].length;
+                    break;
+                }
+            } else if (!inner[0].endsWith('/>')) {
+                depth++;
+            }
+        }
     }
     return [...new Set(out)];
 }
 
 function extractQuerySelectFields(rawQuery: string): { fields: string[]; hasWildcard: boolean } {
-    const cleaned = cleanSkdCurlySyntax(rawQuery).replace(/\/\/[^\r\n]*/g, ' ').replace(/"(?:""|[^"])*"/g, '""');
+    // Mask string literals before comments so `"https://..."` never eats the closing quote.
+    const cleaned = cleanSkdCurlySyntax(rawQuery)
+        .replace(/"(?:""|[^"])*"/g, '""')
+        .replace(/\/\/[^\r\n]*/g, ' ');
     const stmts = cleaned.split(';').map(s => s.trim()).filter(Boolean);
     // Pick last non-DROP SELECT without ПОМЕСТИТЬ (the main result statement of the DataSet)
     let target = '';
@@ -85,9 +108,25 @@ function extractQuerySelectFields(rawQuery: string): { fields: string[]; hasWild
         }
     }
     if (!target) return { fields: [], hasWildcard: false };
-    const headMatch = target.match(/^(?:ВЫБРАТЬ|SELECT)(?:\s+(?:РАЗРЕШЕННЫЕ|ALLOWED|РАЗЛИЧНЫЕ|DISTINCT))?(?:\s+(?:ПЕРВЫЕ|TOP)\s+\d+)?\s+([\s\S]*?)(?:\s+(?:ИЗ|FROM|ГДЕ|WHERE|СГРУППИРОВАТЬ|GROUP|УПОРЯДОЧИТЬ|ORDER|ИТОГИ|TOTALS|ОБЪЕДИНИТЬ|UNION)(?=\s|$)|$)/i);
-    if (!headMatch) return { fields: [], hasWildcard: false };
-    const selectClause = headMatch[1] || '';
+    const modMatch = target.match(/^(?:ВЫБРАТЬ|SELECT)(?:\s+(?:РАЗРЕШЕННЫЕ|ALLOWED|РАЗЛИЧНЫЕ|DISTINCT|ПЕРВЫЕ\s+\d+|TOP\s+\d+))*\s+/i);
+    if (!modMatch) return { fields: [], hasWildcard: false };
+    let selectClause = target.slice(modMatch[0].length);
+    let scanIdx = 0;
+    let pDepth = 0;
+    const stopKwRe = /^(?:ИЗ|FROM|ГДЕ|WHERE|СГРУППИРОВАТЬ|GROUP|УПОРЯДОЧИТЬ|ORDER|ИТОГИ|TOTALS|ОБЪЕДИНИТЬ|UNION)(?![\w\u0400-\u04FF])/i;
+    while (scanIdx < selectClause.length) {
+        const ch = selectClause[scanIdx];
+        if (ch === '(') pDepth++;
+        else if (ch === ')') pDepth = Math.max(0, pDepth - 1);
+        else if (pDepth === 0 && (scanIdx === 0 || /\s/.test(selectClause[scanIdx - 1]))) {
+            if (stopKwRe.test(selectClause.slice(scanIdx))) {
+                selectClause = selectClause.slice(0, scanIdx);
+                break;
+            }
+        }
+        scanIdx++;
+    }
+    selectClause = selectClause.trim();
     if (/(?:^|\.|,|\s)\*(?=\s|,|$)/.test(selectClause)) {
         return { fields: [], hasWildcard: true };
     }
@@ -247,7 +286,7 @@ export function inspectSkdSchema(input: {
     const dataSetsByName = new Map(dataSets.map(d => [d.name, d]));
     const objectDataSetNames = new Set(dataSets.filter(d => d.kind === 'DataSetObject').map(d => d.name));
 
-    const links = [...rawXml.matchAll(/<dataSetLink\b[^>]*>([\s\S]*?)<\/dataSetLink>/gi)];
+    const links = [...rawXml.matchAll(/<(?:[A-Za-z0-9_-]+:)?dataSetLink\b[^>]*>([\s\S]*?)<\/(?:[A-Za-z0-9_-]+:)?dataSetLink>/gi)];
     const paramBlocks = [...rawXml.matchAll(/<(?:[A-Za-z0-9_-]+:)?parameter\b[^>]*>([\s\S]*?)<\/(?:[A-Za-z0-9_-]+:)?parameter>/gi)];
     const calcBlocks = [...rawXml.matchAll(/<(?:[A-Za-z0-9_-]+:)?calculatedField\b[^>]*>([\s\S]*?)<\/(?:[A-Za-z0-9_-]+:)?calculatedField>/gi)];
     const totalBlocks = [...rawXml.matchAll(/<(?:[A-Za-z0-9_-]+:)?totalField\b[^>]*>([\s\S]*?)<\/(?:[A-Za-z0-9_-]+:)?totalField>/gi)];
@@ -307,9 +346,12 @@ export function inspectSkdSchema(input: {
             }
             args.push(cur.trim());
 
-            const hasCurly = rawArgs.includes('{');
-            const condIdx = (vtMethod === 'обороты' || vtMethod === 'остаткииобороты' || vtMethod === 'оборотыдткт') ? 2 : 1;
-            const hasConditionParam = args.slice(condIdx).some(a => a.includes('&'));
+            const condIdx = (vtMethod === 'обороты' || vtMethod === 'остаткииобороты' || vtMethod === 'оборотыдткт' || vtMethod === 'движенияссубконто' || vtMethod === 'данныеграфика')
+                ? 2
+                : (vtMethod === 'фактическийпериоддействия' ? 0 : 1);
+            const conditionArgs = args.slice(condIdx);
+            const hasCurly = conditionArgs.some(a => a.includes('{')) || /,\s*\{/.test(rawArgs);
+            const hasConditionParam = conditionArgs.some(a => a.includes('&'));
             if (!hasCurly && !hasConditionParam) {
                 issues.push({
                     code: 'SKD-OPT-001',

@@ -1,4 +1,26 @@
 # Generated bundles contain whitespace emitted by esbuild; source files remain checked.
 dist/*.js -whitespace
+dist/* linguist-generated=true
+*.min.js linguist-generated=true
+
 # Official 1C XML fixture uses CRLF. Preserve byte-for-byte for import tests.
-tests/onec_engine/fixture/Languages/*.xml whitespace=cr-at-eol
+tests/onec_engine/fixture/Languages/*.xml text eol=crlf whitespace=cr-at-eol
+
+# Consistent LF line endings for TypeScript, Python, Shell, and JSON sources across Windows & Linux.
+*.ts text eol=lf
+*.js text eol=lf
+*.mjs text eol=lf
+*.cjs text eol=lf
+*.py text eol=lf
+*.sh text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.json text eol=lf
+
+# Keep GitHub Linguist classification focused on core TypeScript engineering code.
+docs/** linguist-documentation=true
+benchmarks/** linguist-documentation=true
+media/*.md linguist-documentation=true
+epf/xml/** linguist-generated=true
+locales/*.json linguist-vendored=true
+package.nls*.json linguist-vendored=true

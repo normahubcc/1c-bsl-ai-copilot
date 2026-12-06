@@ -1,0 +1,74 @@
+name: Publish MCP Registry & npm
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Git ref or tag containing server.json & package.json"
+        required: false
+        default: "main"
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish-mcp-registry:
+    name: Publish to Official MCP Registry
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.ref || github.ref }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build and verify standalone MCP package + server.json
+        run: |
+          npm ci
+          npm run compile
+          npm run build
+          python3 scripts/build_mcp_package.py --output "$RUNNER_TEMP/mcp-stage"
+          npm pack "$RUNNER_TEMP/mcp-stage" --ignore-scripts --pack-destination "$RUNNER_TEMP"
+          mkdir "$RUNNER_TEMP/mcp-clean"
+          npm install --prefix "$RUNNER_TEMP/mcp-clean" --offline --ignore-scripts --no-audit --no-fund "$RUNNER_TEMP/normahub-1c-copilot-mcp-$(node -p 'require("./package.json").version').tgz"
+          python3 tests/mcp_standalone_qa.py "$RUNNER_TEMP/mcp-clean/node_modules/@normahub/1c-copilot-mcp"
+
+      - name: Verify npm package availability before MCP Registry publish
+        id: npm_check
+        run: |
+          PKG_VER="$(node -p 'require("./packages/mcp/package.json").version')"
+          if npm view "@normahub/1c-copilot-mcp@${PKG_VER}" version >/dev/null 2>&1; then
+            echo "published=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "published=false" >> "$GITHUB_OUTPUT"
+            if [ "${{ github.event_name }}" = "release" ]; then
+              echo "::notice::@normahub/1c-copilot-mcp@${PKG_VER} is not yet published on npm (awaiting interactive 2FA/OTP). Run npm publish then trigger publish-mcp.yml via workflow_dispatch."
+              exit 0
+            fi
+            echo "Error: @normahub/1c-copilot-mcp@${PKG_VER} must be published on npm first." >&2
+            exit 1
+          fi
+
+      - name: Install mcp-publisher (pinned v1.8.23 + SHA256)
+        if: steps.npm_check.outputs.published == 'true'
+        run: |
+          curl -fsSL "https://github.com/modelcontextprotocol/registry/releases/download/v1.8.23/mcp-publisher_linux_amd64.tar.gz" -o /tmp/mcp-publisher.tar.gz
+          echo "d338561760933e87af6dfce4673b0b9e76d2bb7b954f8d090a9285a77a2d449c  /tmp/mcp-publisher.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/mcp-publisher.tar.gz -C /usr/local/bin mcp-publisher
+          rm -f /tmp/mcp-publisher.tar.gz
+
+      - name: Publish server.json via GitHub OIDC
+        if: steps.npm_check.outputs.published == 'true'
+        run: |
+          mcp-publisher login github-oidc
+          mcp-publisher publish

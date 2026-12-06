@@ -24,7 +24,6 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
 
 // src/toolboxCli.ts
 var fs8 = __toESM(require("node:fs"));
-var path6 = __toESM(require("node:path"));
 var readline2 = __toESM(require("node:readline"));
 
 // src/bslTokenizer.ts
@@ -381,23 +380,27 @@ function withoutComments(text2) {
 
 // src/shared/bsl/parameters.ts
 function splitParameters(source) {
+  const cleanSource = withoutComments(String(source || ""));
   const result = [];
   let start = 0, quoted = false;
-  for (let i = 0; i < source.length; i++) {
-    if (source[i] === '"') {
-      if (quoted && source[i + 1] === '"') {
+  for (let i = 0; i < cleanSource.length; i++) {
+    if (cleanSource[i] === '"') {
+      if (quoted && cleanSource[i + 1] === '"') {
         i++;
         continue;
       }
       quoted = !quoted;
     }
-    if (source[i] === "," && !quoted) {
-      result.push(source.slice(start, i).trim());
+    if (cleanSource[i] === "," && !quoted) {
+      const item = cleanSource.slice(start, i).replace(/\s+/g, " ").trim();
+      if (item) result.push(item);
       start = i + 1;
     }
   }
-  if (quoted) throw new Error("Незакрытая строка в значении параметра.");
-  if (source.trim()) result.push(source.slice(start).trim());
+  if (cleanSource.trim()) {
+    const tail = cleanSource.slice(start).replace(/\s+/g, " ").trim();
+    if (tail) result.push(tail);
+  }
   return result;
 }
 function methodParameter(source) {
@@ -1304,7 +1307,8 @@ ${fromTable ? [...new Set(mappings.filter((m) => m.header).map((m) => m.source))
   static refactorQuery(rawQuery) {
     const unchanged = (reason) => ({ refactoredQuery: rawQuery, appliedOptimizations: [], reason });
     const text2 = withoutComments(normalizeBslQueryInput(rawQuery)).trim().replace(/;\s*$/, "");
-    if (/\bFOR\s+UPDATE\b|ДЛЯ\s+ИЗМЕНЕНИЯ|РАЗРЕШЕННЫЕ/i.test(text2)) {
+    const execText = text2.replace(/"(?:""|[^"])*"|'(?:''|[^'])*'/g, '""');
+    if (/\bFOR\s+UPDATE\b|(?<![\w\u0400-\u04FF])(?:ДЛЯ\s+ИЗМЕНЕНИЯ|РАЗРЕШЕННЫЕ)(?![\w\u0400-\u04FF])/i.test(execText)) {
       return unchanged("Запрос с блокировками или РАЗРЕШЕННЫЕ требует ручного анализа транзакций и прав. Автоматическое преобразование отменено.");
     }
     const hasWildcardProjection = /(?:^|\s)ВЫБРАТЬ(?:\s+РАЗЛИЧНЫЕ)?(?:\s+ПЕРВЫЕ\s+\d+)?\s+\*(?=\s|,|$)|(?:\.|,)\s*\*(?=\s|,|$)/i.test(text2);
@@ -1684,6 +1688,8 @@ var COMP_DIRECTIVE_ALLOWLIST = /* @__PURE__ */ new Map([
   ["&atclient", "&НаКлиенте"],
   ["&насервере", "&НаСервере"],
   ["&atserver", "&НаСервере"],
+  ["&наклиентенасервере", "&НаКлиентеНаСервере"],
+  ["&atclientatserver", "&НаКлиентеНаСервере"],
   ["&наклиентенасерверебезконтекста", "&НаКлиентеНаСервереБезКонтекста"],
   ["&atclientatservernocontext", "&НаКлиентеНаСервереБезКонтекста"],
   ["&насерверебезконтекста", "&НаСервереБезКонтекста"],
@@ -1711,9 +1717,28 @@ function extractAllBslMethods(moduleCode) {
     if (tok.type === "COMMENT" /* COMMENT */) continue;
     if (tok.type === "DIRECTIVE" /* DIRECTIVE */) {
       const extKind = DIRECTIVE_MAP[tok.value.slice(1).toLowerCase()];
-      if (extKind && tokens[i + 1]?.value === "(" && tokens[i + 2]?.type === "STRING_LITERAL" /* STRING_LITERAL */ && tokens[i + 3]?.value === ")") {
-        pendingDirectives.push(`${tok.value}(${tokens[i + 2].value})`);
-        i += 3;
+      if (tokens[i + 1]?.value === "(") {
+        let depth = 0;
+        let endIdx = i + 1;
+        const argParts = [];
+        while (endIdx < tokens.length) {
+          const inner = tokens[endIdx];
+          if (inner.value === "(") {
+            depth += 1;
+          } else if (inner.value === ")") {
+            depth -= 1;
+            if (depth === 0) break;
+          } else if (inner.type !== "COMMENT" /* COMMENT */) {
+            argParts.push(inner.value);
+          }
+          endIdx += 1;
+        }
+        if (extKind && tokens[i + 2]?.type === "STRING_LITERAL" /* STRING_LITERAL */ && endIdx === i + 3) {
+          pendingDirectives.push(`${tok.value}(${tokens[i + 2].value})`);
+        } else {
+          pendingDirectives.push(`${tok.value}(${argParts.join(" ")})`);
+        }
+        i = endIdx;
       } else {
         pendingDirectives.push(tok.value.trim());
       }
@@ -2136,9 +2161,72 @@ function readDirectOrFirstTag(body, tagName) {
 function stripNestedBlock(body, tagName) {
   return body.replace(new RegExp(`<(?:[A-Za-z0-9_-]+:)?${tagName}\\b[^>]*>[\\s\\S]*?<\\/(?:[A-Za-z0-9_-]+:)?${tagName}>`, "gi"), "");
 }
+function parseFormElements(xml, isEdt) {
+  const elements = [];
+  const seenNames = /* @__PURE__ */ new Set();
+  const collectEvents = (ownBody) => {
+    const events = {};
+    for (const ev of ownBody.matchAll(/<(?:[A-Za-z0-9_-]+:)?Event\b[^>]*name\s*=\s*"([^"]+)"[^>]*>([^<]+)<\/(?:[A-Za-z0-9_-]+:)?Event>/gi)) {
+      events[ev[1].trim()] = ev[2].trim();
+    }
+    for (const ev of ownBody.matchAll(/<(?:[A-Za-z0-9_-]+:)?handlers\b[^>]*>\s*<(?:[A-Za-z0-9_-]+:)?event>([^<]+)<\/(?:[A-Za-z0-9_-]+:)?event>\s*<(?:[A-Za-z0-9_-]+:)?name>([^<]+)<\/(?:[A-Za-z0-9_-]+:)?name>\s*<\/(?:[A-Za-z0-9_-]+:)?handlers>/gi)) {
+      events[ev[1].trim()] = ev[2].trim();
+    }
+    return events;
+  };
+  const pushElement = (kind, attrs, body, childTags) => {
+    if (elements.length >= 120) return;
+    let strippedOwn = body;
+    for (const ct of childTags) {
+      strippedOwn = stripNestedBlock(strippedOwn, ct);
+    }
+    const name = attrs.match(/\bname\s*=\s*"([^"]+)"/i)?.[1]?.trim() || readDirectOrFirstTag(strippedOwn, "name") || readDirectOrFirstTag(strippedOwn, "Name");
+    if (name && !seenNames.has(name)) {
+      seenNames.add(name);
+      const dataPath = readDirectOrFirstTag(strippedOwn, "DataPath") || readDirectOrFirstTag(strippedOwn, "dataPath") || void 0;
+      const events = collectEvents(strippedOwn);
+      elements.push({ name, kind, ...dataPath ? { dataPath } : {}, events });
+    }
+    for (const ct of childTags) {
+      for (const subContainer of extractBalancedTagBlocks(body, ct)) {
+        walkContainer(subContainer.body, ct);
+      }
+    }
+  };
+  const designerTags = ["InputField", "Table", "Button", "CheckBoxField", "LabelField", "RadioButtonField", "SpreadSheetDocumentField", "UsualGroup", "Pages", "Page", "CommandBar"];
+  const walkContainer = (containerBody, tagHint) => {
+    if (elements.length >= 120) return;
+    if (isEdt) {
+      for (const blk of extractBalancedTagBlocks(containerBody, "items")) {
+        const kind = blk.attrs.match(/xsi:type\s*=\s*"(?:[^:]+:)?([^"]+)"/i)?.[1] || "FormField";
+        pushElement(kind, blk.attrs, blk.body, ["items", "extendedTooltip", "contextMenu", "autoCommandBar"]);
+      }
+      return;
+    }
+    if (tagHint === "AutoCommandBar") return;
+    const cleanBody = containerBody.replace(/<(?:[A-Za-z0-9_-]+:)?AutoCommandBar\b[^>]*>[\s\S]*?<\/(?:[A-Za-z0-9_-]+:)?AutoCommandBar>/gi, "");
+    for (const tag of designerTags) {
+      for (const blk of extractBalancedTagBlocks(cleanBody, tag)) {
+        pushElement(tag, blk.attrs, blk.body, ["ChildItems"]);
+      }
+    }
+  };
+  if (isEdt) {
+    const rootFormBody = xml;
+    for (const blk of extractBalancedTagBlocks(rootFormBody, "items")) {
+      const kind = blk.attrs.match(/xsi:type\s*=\s*"(?:[^:]+:)?([^"]+)"/i)?.[1] || "FormField";
+      pushElement(kind, blk.attrs, blk.body, ["items", "extendedTooltip", "contextMenu", "autoCommandBar"]);
+    }
+  } else {
+    const withoutAcb = xml.replace(/<(?:[A-Za-z0-9_-]+:)?AutoCommandBar\b[^>]*>[\s\S]*?<\/(?:[A-Za-z0-9_-]+:)?AutoCommandBar>/gi, "");
+    const rootChildren = extractBalancedTagBlocks(withoutAcb, "ChildItems")[0]?.body || "";
+    if (rootChildren) walkContainer(rootChildren);
+  }
+  return elements;
+}
 function parseManagedFormXml(rawXml) {
   const xml = (rawXml || "").replace(/^\uFEFF/, "");
-  const isEdt = /<(?:[A-Za-z0-9_-]+:)?Form\b[^>]*xmlns(?::form)?=["'][^"']*xcore\/forms/i.test(xml) || /<form:Form\b/i.test(xml);
+  const isEdt = /<(?:[A-Za-z0-9_-]+:)?Form\b[^>]*xmlns(?::form)?=["'][^"']*(?:xcore\/forms|g5\.1c\.ru\/v8\/dt\/form)/i.test(xml) || /<form:Form\b/i.test(xml);
   const isDesigner = /<(?:[A-Za-z0-9_-]+:)?Form\b/i.test(xml);
   if (!isDesigner) return null;
   const format = isEdt ? "edt" : "designer";
@@ -2161,8 +2249,8 @@ function parseManagedFormXml(rawXml) {
       if (colName) columns.push(colName);
     }
     let dynamicList;
-    if (types.some((t) => /DynamicList/i.test(t)) || /<(?:CustomQuery|customQuery|MainTable|mainTable)\b/i.test(ownBody)) {
-      const customQuery = /<(?:CustomQuery|customQuery)>\s*true\s*<\/(?:CustomQuery|customQuery)>/i.test(ownBody);
+    if (types.some((t) => /DynamicList/i.test(t)) || /<(?:CustomQuery|customQuery|ManualQuery|manualQuery|MainTable|mainTable)\b/i.test(ownBody)) {
+      const customQuery = /<(?:CustomQuery|customQuery|ManualQuery|manualQuery)>\s*true\s*<\/(?:CustomQuery|customQuery|ManualQuery|manualQuery)>/i.test(ownBody);
       const mainTable = readDirectOrFirstTag(ownBody, "MainTable") || readDirectOrFirstTag(ownBody, "mainTable") || void 0;
       const queryText = readDirectOrFirstTag(ownBody, "QueryText") || readDirectOrFirstTag(ownBody, "queryText") || void 0;
       dynamicList = { mainTable, customQuery, queryText };
@@ -2177,26 +2265,7 @@ function parseManagedFormXml(rawXml) {
     const action = readDirectOrFirstTag(block.body, "Action") || readDirectOrFirstTag(block.body, "action") || void 0;
     if (name) commands.push({ name, action });
   }
-  const elements = [];
-  const itemsScope = format === "edt" ? xml : extractBalancedTagBlocks(xml, "ChildItems")[0]?.body || "";
-  const elPattern = format === "edt" ? /<(?:[A-Za-z0-9_-]+:)?items\b([^>]*)>([\s\S]*?)<\/(?:[A-Za-z0-9_-]+:)?items>/gi : /<(InputField|Table|Button|CheckBoxField|LabelField|RadioButtonField|SpreadSheetDocumentField)\b([^>]*)>([\s\S]*?)<\/\1>/gi;
-  for (const m of itemsScope.matchAll(elPattern)) {
-    const kind = format === "edt" ? m[1].match(/xsi:type\s*=\s*"(?:[^:]+:)?([^"]+)"/i)?.[1] || "FormField" : m[1];
-    const attrs = format === "edt" ? m[1] : m[2];
-    const body = format === "edt" ? m[2] : m[3];
-    const name = attrs.match(/\bname\s*=\s*"([^"]+)"/i)?.[1]?.trim() || readDirectOrFirstTag(body, "name");
-    if (!name || elements.some((e) => e.name === name)) continue;
-    const dataPath = readDirectOrFirstTag(body, "DataPath") || readDirectOrFirstTag(body, "dataPath") || void 0;
-    const events = {};
-    for (const ev of body.matchAll(/<Event\b[^>]*name\s*=\s*"([^"]+)"[^>]*>([^<]+)<\/Event>/gi)) {
-      events[ev[1].trim()] = ev[2].trim();
-    }
-    for (const ev of body.matchAll(/<handlers\b[^>]*>\s*<event>([^<]+)<\/event>\s*<name>([^<]+)<\/name>\s*<\/handlers>/gi)) {
-      events[ev[1].trim()] = ev[2].trim();
-    }
-    elements.push({ name, kind, ...dataPath ? { dataPath } : {}, events });
-    if (elements.length >= 120) break;
-  }
+  const elements = parseFormElements(xml, isEdt);
   return { format, attributes, commands, elements };
 }
 function formatFormContextForPrompt(parsed, maxChars = 3500) {
@@ -2229,7 +2298,18 @@ function detectInlineFormAuditIssues(tokens) {
   for (let i = 0; i < clean.length; i++) {
     const tok = clean[i];
     if (tok.type === "DIRECTIVE" /* DIRECTIVE */) {
-      pendingDir = tok.value.toLowerCase();
+      const dirLow = tok.value.toLowerCase();
+      if (/^&(?:наклиенте|насервере|насерверебезконтекста|наклиентенасервере|наклиентенасерверебезконтекста|atclient|atserver|atservernocontext|atclientatserver|atclientatservernocontext)$/i.test(dirLow)) {
+        pendingDir = dirLow;
+      } else if (clean[i + 1]?.value === "(") {
+        let pDepth = 1;
+        i += 2;
+        while (i < clean.length && pDepth > 0) {
+          if (clean[i].value === "(") pDepth++;
+          else if (clean[i].value === ")") pDepth--;
+          if (pDepth > 0) i++;
+        }
+      }
       continue;
     }
     const low = tok.value.toLowerCase();
@@ -2249,7 +2329,7 @@ function detectInlineFormAuditIssues(tokens) {
         }
       }
       if (name) {
-        procs.push({ name, nameLower, startIdx: i, endIdx, startLine: tok.line });
+        procs.push({ name, nameLower, directive: pendingDir, startIdx: i, endIdx, startLine: tok.line });
       }
       pendingDir = "";
       continue;
@@ -2258,10 +2338,10 @@ function detectInlineFormAuditIssues(tokens) {
       pendingDir = "";
     }
   }
-  if (serverMethods.size === 0) return [];
   const issues = [];
   for (const proc of procs) {
     if (!/(?:приактивизациистроки|onactivaterow)$/i.test(proc.nameLower)) continue;
+    if (proc.directive && !/^&(?:наклиенте|atclient)$/i.test(proc.directive)) continue;
     let usesIdleHandler = false;
     let serverCallLine = 0;
     let calledServerName = "";
@@ -2271,9 +2351,15 @@ function detectInlineFormAuditIssues(tokens) {
         usesIdleHandler = true;
         break;
       }
-      if (!serverCallLine && clean[k].type === "IDENTIFIER" /* IDENTIFIER */ && clean[k - 1]?.value !== "." && clean[k + 1]?.value === "(" && serverMethods.has(vLow)) {
-        serverCallLine = clean[k].line;
-        calledServerName = clean[k].value;
+      if (!serverCallLine && clean[k].type === "IDENTIFIER" /* IDENTIFIER */ && clean[k + 1]?.value === "(") {
+        const prevDot = clean[k - 1]?.value === ".";
+        const receiverLow = prevDot ? (clean[k - 2]?.value || "").toLowerCase() : "";
+        const isLocalServerCall = (!prevDot || receiverLow === "этаформа" || receiverLow === "thisform") && serverMethods.has(vLow);
+        const isCommonServerModuleCall = prevDot && /(?:вызовсервера|servercall)$/i.test(receiverLow);
+        if (isLocalServerCall || isCommonServerModuleCall) {
+          serverCallLine = clean[k].line;
+          calledServerName = prevDot ? `${clean[k - 2]?.value}.${clean[k].value}` : clean[k].value;
+        }
       }
     }
     if (!usesIdleHandler && serverCallLine > 0) {
@@ -2295,8 +2381,13 @@ var FORM_STATE_SYMBOLS = [
   "модифицированность",
   "параметры",
   "толькопросмотр",
+  "команды",
+  "заголовок",
+  "условноеоформление",
   "реквизитформывзначение",
   "значениевреквизитформы",
+  "данныеформывзначение",
+  "значениевданныеформы",
   "поместитьвобъектформы",
   "thisobject",
   "thisform",
@@ -2304,9 +2395,33 @@ var FORM_STATE_SYMBOLS = [
   "modified",
   "parameters",
   "readonly",
+  "commands",
+  "title",
   "formattributetovalue",
-  "valuetoformattribute"
+  "valuetoformattribute",
+  "formdatatovalue",
+  "valuetoformdata"
 ];
+var MANDATORY_SERVER_FORM_HANDLERS = /* @__PURE__ */ new Set([
+  "присозданиинасервере",
+  "oncreateatserver",
+  "причтениинасервере",
+  "onreadatserver",
+  "передзаписьюнасервере",
+  "beforewriteatserver",
+  "призаписинасервере",
+  "onwriteatserver",
+  "послезаписинасервере",
+  "afterwriteatserver",
+  "обработкапроверкизаполнениянасервере",
+  "fillcheckprocessingatserver",
+  "призагрузкеданныхизнастроекнасервере",
+  "onloaddatafromsettingsatserver",
+  "присохраненииданныхвнастройкахнасервере",
+  "onsavedatainsettingsatserver",
+  "обработкаоповещения",
+  "notificationprocessing"
+]);
 function inspectManagedForm(input) {
   let rawXml = input.formXml || "";
   if (!rawXml.trim() && input.formPath?.trim()) {
@@ -2375,10 +2490,17 @@ function inspectManagedForm(input) {
     }
     const formAttrNames = new Set((parsed?.attributes || []).map((a) => a.name.toLowerCase()));
     const methods = extractAllBslMethods(moduleCode);
+    const contextServerMethods = new Set(
+      methods.filter((m) => m.compilationDirective && /^&(?:НаСервере|AtServer)$/i.test(m.compilationDirective)).map((m) => m.name.toLowerCase())
+    );
     for (const m of methods) {
       if (!m.compilationDirective || !/^&(?:НаСервере|AtServer)$/i.test(m.compilationDirective)) continue;
-      const bodyLow = m.bodyText.toLowerCase();
-      const usesFormState = FORM_STATE_SYMBOLS.some((sym) => new RegExp(`(?<![\\wа-яё])${sym}(?![\\wа-яё])`, "i").test(bodyLow)) || [...formAttrNames].some((attr) => attr !== "объект" && new RegExp(`(?<![\\wа-яё.])${attr.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\wа-яё])`, "i").test(bodyLow));
+      if (MANDATORY_SERVER_FORM_HANDLERS.has(m.name.toLowerCase())) continue;
+      const bodyLow = queryExecutable(m.bodyText).toLowerCase();
+      const callsSiblingContextServer = [...contextServerMethods].some(
+        (targetName) => targetName !== m.name.toLowerCase() && new RegExp(`(?<![\\w\\u0400-\\u04FF.])${targetName.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\$&")}\\s*\\(`, "i").test(bodyLow)
+      );
+      const usesFormState = callsSiblingContextServer || FORM_STATE_SYMBOLS.some((sym) => new RegExp(`(?<![\\w\\u0400-\\u04FF.])${sym}(?![\\w\\u0400-\\u04FF])`, "i").test(bodyLow)) || [...formAttrNames].some((attr) => attr !== "объект" && new RegExp(`(?<![\\w\\u0400-\\u04FF.])${attr.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\$&")}(?![\\w\\u0400-\\u04FF])`, "i").test(bodyLow));
       if (!usesFormState) {
         issues.push({
           code: "ITS-FORM-003",
@@ -3923,7 +4045,7 @@ function parseContextLocation(context) {
   return void 0;
 }
 function escapeXmlAttr(value) {
-  return value.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  return value.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/'/g, "&apos;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 function extractDbmsTables(text2) {
   if (!text2) return [];
@@ -4635,7 +4757,7 @@ var fs5 = __toESM(require("node:fs"));
 var path4 = __toESM(require("node:path"));
 var MAX_RULES_FILE_BYTES = 64 * 1024;
 var MAX_DIFF_REPORT_CHARS = 52e3;
-var GIT_REF_RE = /^[A-Za-z0-9._/~^]{1,120}$/;
+var GIT_REF_RE = /^[A-Za-zА-Яа-яЁё0-9._/~^-]{1,120}$/;
 function assertSafePathInput(rawPath) {
   if (rawPath.includes("\0")) {
     throw new Error("Доступ запрещён Path-Jail: путь содержит недопустимый нулевой символ.");
@@ -4651,30 +4773,39 @@ function isPathInside(parentReal, childReal) {
 function resolveJailedWorkspace(workspacePath) {
   assertSafePathInput(workspacePath);
   const resolved = path4.resolve(workspacePath);
-  const allowedEnv = process.env.MCP_ALLOWED_WORKSPACE_ROOT?.trim();
-  if (allowedEnv) {
-    assertSafePathInput(allowedEnv);
-    const allowedReal = fs5.realpathSync(path4.resolve(allowedEnv));
-    const candidateReal = fs5.realpathSync(resolved);
-    if (!isPathInside(allowedReal, candidateReal)) {
-      throw new Error("Доступ запрещён Path-Jail: путь находится за пределами MCP_ALLOWED_WORKSPACE_ROOT.");
-    }
-  }
+  assertAllowedMcpPath(resolved, resolved);
   const stats = fs5.lstatSync(resolved);
   const realRoot = fs5.realpathSync(resolved);
+  assertAllowedMcpPath(realRoot, realRoot);
   const realStats = stats.isSymbolicLink() ? fs5.lstatSync(realRoot) : stats;
   if (!realStats.isDirectory()) {
     throw new Error("Указанный путь к рабочему пространству не является директорией.");
   }
   return realRoot;
 }
+function isPotentiallyExponentialRegex(body) {
+  if (/(?:\+|\*|\{[0-9,]+\})\??\s*\)\s*(?:\+|\*|\?|\{[0-9,]+\})/.test(body)) {
+    return true;
+  }
+  if (/\([^()]*[+*?{][^()]*\)\s*(?:[+*?]|\{\d)/.test(body)) {
+    return true;
+  }
+  const altMatch = body.match(/\(([^()]+)\)\s*(?:[+*?]|\{\d)/);
+  if (altMatch && altMatch[1].includes("|")) {
+    const branches = altMatch[1].split("|").map((b) => b.trim());
+    if (new Set(branches).size < branches.length) {
+      return true;
+    }
+  }
+  return false;
+}
 function parseRegexLiteral(spec) {
   const m = spec.match(/^\/(.+)\/([gimsuvy]*)$/);
-  if (!m || m[1].length === 0 || m[1].length > 200) return null;
-  if (/(?:\+|\*|\{[0-9,]+\})\??\s*\)\s*(?:\+|\*|\?|\{[0-9,]+\})/.test(m[1])) {
+  if (!m || m[1].length === 0 || m[1].length > 240) return null;
+  if (isPotentiallyExponentialRegex(m[1])) {
     return null;
   }
-  const flags = m[2].replace(/g/g, "");
+  const flags = m[2].replace(/[gy]/g, "");
   try {
     return new RegExp(m[1], flags);
   } catch {
@@ -4836,7 +4967,20 @@ function parseUnifiedBslDiff(diffText) {
 function collectWorkspaceGitDiff(rootPath, options = {}) {
   const realRoot = resolveJailedWorkspace(rootPath);
   const runGitDiff = (extraArgs) => {
-    const args = ["-C", realRoot, "-c", "core.quotePath=false", "diff", "--no-color", "--unified=3", ...extraArgs];
+    const args = [
+      "-C",
+      realRoot,
+      "-c",
+      "core.quotePath=false",
+      "-c",
+      "core.fsmonitor=false",
+      "diff",
+      "--no-ext-diff",
+      "--no-textconv",
+      "--no-color",
+      "--unified=3",
+      ...extraArgs
+    ];
     try {
       return (0, import_node_child_process.execFileSync)("git", args, {
         encoding: "utf8",
@@ -4858,10 +5002,10 @@ function collectWorkspaceGitDiff(rootPath, options = {}) {
   }
   if (options.baseRef && options.baseRef.trim()) {
     const ref = options.baseRef.trim();
-    if (ref.startsWith("-") || !GIT_REF_RE.test(ref)) {
+    if (ref.startsWith("-") || ref.includes("..") || ref.includes("@{") || !GIT_REF_RE.test(ref)) {
       throw new Error("Некорректный baseRef для git diff.");
     }
-    extra.push(ref);
+    extra.push("--end-of-options", ref, "--");
   }
   let output = runGitDiff(extra);
   if (!output.trim() && !options.staged && !options.baseRef?.trim()) {
@@ -4913,22 +5057,26 @@ function prepareFilteredGitDiffReview(params) {
           pushIssue(file.filePath, { ...item, line: targetLine });
         }
       }
-      if (/(?:ВЫБРАТЬ|SELECT)\s+/i.test(hunk.hunkCode)) {
-        const qResult = QueryBuilder.inspectQuery(hunk.hunkCode);
+      const qSources = querySources(hunk.hunkCode);
+      for (const qSrc of qSources) {
+        const qResult = QueryBuilder.inspectQuery(qSrc.text);
         for (const qi of qResult.issues) {
-          const targetLine = file.addedLines[0]?.lineNumber ?? hunk.targetStartLine;
-          pushIssue(file.filePath, {
-            line: targetLine,
-            rule: qi.code,
-            severity: qi.severity === "error" ? "error" : "warning",
-            message: qi.message,
-            suggestion: qi.recommendation
-          });
+          const hunkOffsetLine = qSrc.line - 1 + Math.max(1, qi.line || 1) - 1;
+          const targetLine = hunk.lineMap[hunkOffsetLine] ?? hunk.targetStartLine + hunkOffsetLine;
+          if (hunk.addedLineSet.has(targetLine) || qi.severity === "error") {
+            pushIssue(file.filePath, {
+              line: targetLine,
+              rule: qi.code,
+              severity: qi.severity === "error" ? "error" : "warning",
+              message: qi.message,
+              suggestion: qi.recommendation
+            });
+          }
         }
       }
     }
     for (const added of file.addedLines) {
-      const bounded = added.text.slice(0, 2e3);
+      const bounded = added.text.slice(0, 1e3);
       for (const rule of teamRules.declarativeRules) {
         if (rule.pattern.test(bounded)) {
           pushIssue(file.filePath, {
@@ -4942,6 +5090,8 @@ function prepareFilteredGitDiffReview(params) {
       }
     }
   }
+  const severityOrder = { error: 0, warning: 1, info: 2 };
+  issues.sort((a, b) => (severityOrder[a.severity] ?? 2) - (severityOrder[b.severity] ?? 2) || a.file.localeCompare(b.file) || a.line - b.line);
   const lines = [
     `## Review Git Diff BSL (файлов: ${allFiles.length}, добавленных строк: ${changedLinesCount})`
   ];
@@ -4982,16 +5132,39 @@ function reviewGitDiff(params) {
   return prepareFilteredGitDiffReview(params).review;
 }
 
+// src/shared/config/version.ts
+var EXTENSION_VERSION = "2.0.0";
+var USER_AGENT = `NormaHub-1C-Copilot/${EXTENSION_VERSION}`;
+
 // src/features/git-review/model/ciReportFormatters.ts
+function toSarifUri(filePath) {
+  const posix2 = filePath.replace(/\\/g, "/").replace(/^\/+/, "");
+  return posix2.split("/").filter((seg) => seg.length > 0).map((seg) => encodeURIComponent(seg)).join("/");
+}
+function escapeXmlAttr2(value) {
+  return String(value ?? "").replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/'/g, "&apos;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+function escapeXmlText(value) {
+  return String(value ?? "").replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+var RULE_CATALOG_SUMMARIES = {
+  "ITS-PERF-001": { short: "Query or DB execution inside a loop", help: "Move query execution out of loops using batch/temporary tables or IN clauses." },
+  "ITS-LOCK-001": { short: "Managed lock usage audit", help: "Always specify DataLockMode.Exclusive and lock source/values before database writes." },
+  "ITS-SEC-001": { short: "Dynamic query string concatenation", help: "Use parameterized queries (&Param) instead of raw string concatenation." },
+  "ITS-UI-003": { short: "Deprecated modal UI call in BSL", help: "Replace modal DoQueryBox/ShowMessageBox/Warning calls with non-blocking callbacks/Async." },
+  "ITS-BSP-001": { short: "GetObject().Field chain in server code", help: 'Use CommonUse.ObjectAttributeValue(Ref, "Field") instead of loading the entire object.' },
+  "ITS-QUERY-003": { short: "Direct JOIN against a virtual table", help: "Materialize virtual tables into an indexed temporary table before joining." }
+};
 function formatGitDiffAsSarif(review) {
   const ruleMap = /* @__PURE__ */ new Map();
   const results = review.issues.map((iss) => {
     const level = iss.severity === "error" ? "error" : iss.severity === "warning" ? "warning" : "note";
     if (!ruleMap.has(iss.rule)) {
+      const known = RULE_CATALOG_SUMMARIES[iss.rule];
       ruleMap.set(iss.rule, {
         id: iss.rule,
-        shortDescription: { text: iss.message },
-        help: { text: iss.suggestion || iss.message },
+        shortDescription: { text: known ? known.short : `1C BSL rule ${iss.rule}` },
+        help: { text: known ? known.help : iss.suggestion || `Check ${iss.rule} finding details in the result message.` },
         defaultConfiguration: { level }
       });
     }
@@ -5002,7 +5175,10 @@ function formatGitDiffAsSarif(review) {
 Решение: ${iss.suggestion}` : ""}` },
       locations: [{
         physicalLocation: {
-          artifactLocation: { uri: iss.file.replace(/\\/g, "/") },
+          artifactLocation: {
+            uri: toSarifUri(iss.file),
+            uriBaseId: "%SRCROOT%"
+          },
           region: { startLine: Math.max(1, iss.line || 1) }
         }
       }]
@@ -5015,7 +5191,7 @@ function formatGitDiffAsSarif(review) {
       tool: {
         driver: {
           name: "1C Copilot (Norma)",
-          version: "0.1.0",
+          version: EXTENSION_VERSION,
           informationUri: "https://normahub.cc",
           rules: [...ruleMap.values()]
         }
@@ -5025,11 +5201,16 @@ function formatGitDiffAsSarif(review) {
   };
 }
 function formatGitDiffAsGitLabCodeQuality(review) {
+  const seenCounts = /* @__PURE__ */ new Map();
   return review.issues.map((iss) => {
     const severity = iss.severity === "error" ? "critical" : iss.severity === "warning" ? "major" : "minor";
     const line = Math.max(1, iss.line || 1);
     const filePath = iss.file.replace(/\\/g, "/");
-    const fingerprint = sha256Text(`${iss.rule}|${filePath}|${line}|${iss.message}`).slice(0, 32);
+    const normalizedMsg = iss.message.replace(/\s+/g, " ").trim();
+    const occKey = `${iss.rule}|${filePath}|${normalizedMsg}`;
+    const occIndex = (seenCounts.get(occKey) || 0) + 1;
+    seenCounts.set(occKey, occIndex);
+    const fingerprint = sha256Text(`${occKey}|#${occIndex}`).slice(0, 32);
     return {
       type: "issue",
       check_name: iss.rule,
@@ -5043,6 +5224,37 @@ function formatGitDiffAsGitLabCodeQuality(review) {
       }
     };
   });
+}
+function formatGitDiffAsJunitXml(review) {
+  const totalCases = Math.max(1, review.issues.length);
+  const failures = review.issues.filter((i) => i.severity === "error" || i.severity === "warning").length;
+  const suiteHeader = `<testsuite name="1c-copilot-bsl-review" tests="${totalCases}" failures="${failures}" errors="0" skipped="0">`;
+  const cases = [];
+  if (review.issues.length === 0) {
+    cases.push('    <testcase classname="1c.bsl.review" name="git-diff-clean" time="0"/>');
+  } else {
+    for (const iss of review.issues) {
+      const line = Math.max(1, iss.line || 1);
+      const filePath = (iss.file || "module.bsl").replace(/\\/g, "/");
+      const caseName = escapeXmlAttr2(`${iss.rule} @ ${filePath}:${line}`);
+      const msgAttr = escapeXmlAttr2(iss.message);
+      const body = escapeXmlText(`${filePath}:${line} [${iss.severity.toUpperCase()}] ${iss.message}${iss.suggestion ? `
+Suggestion: ${iss.suggestion}` : ""}`);
+      cases.push(
+        `    <testcase classname="${escapeXmlAttr2(iss.rule)}" name="${caseName}" time="0">
+      <failure message="${msgAttr}" type="${escapeXmlAttr2(iss.severity)}">${body}</failure>
+    </testcase>`
+      );
+    }
+  }
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    `<testsuites tests="${totalCases}" failures="${failures}" errors="0">`,
+    `  ${suiteHeader}`,
+    ...cases,
+    "  </testsuite>",
+    "</testsuites>"
+  ].join("\n");
 }
 
 // src/features/skd/model/skdInspector.ts
@@ -5069,14 +5281,34 @@ function readAutoFillSetting(xmlBlock) {
 }
 function extractDeclaredFieldDataPaths(xmlBlock) {
   const out = [];
-  for (const m of xmlBlock.matchAll(/<(?:[A-Za-z0-9_-]+:)?field\b[^>]*>([\s\S]*?)<\/(?:[A-Za-z0-9_-]+:)?field>/gi)) {
-    const dp = readTagText(m[1], "dataPath").trim() || readTagText(m[1], "field").trim();
-    if (dp) out.push(dp.split(".")[0].trim());
+  const openRe = /<(?:[A-Za-z0-9_-]+:)?field\b([^>]*)>/gi;
+  let m;
+  while ((m = openRe.exec(xmlBlock)) !== null) {
+    if (m[0].endsWith("/>")) continue;
+    const start = m.index + m[0].length;
+    const tokRe = /<(\/?)(?:[A-Za-z0-9_-]+:)?field\b[^>]*>/gi;
+    tokRe.lastIndex = start;
+    let depth = 1;
+    let inner;
+    while ((inner = tokRe.exec(xmlBlock)) !== null) {
+      if (inner[1] === "/") {
+        depth--;
+        if (depth === 0) {
+          const body = xmlBlock.slice(start, inner.index);
+          const dp = readTagText(body, "dataPath").trim() || readTagText(body, "field").trim();
+          if (dp) out.push(dp.split(".")[0].trim());
+          openRe.lastIndex = inner.index + inner[0].length;
+          break;
+        }
+      } else if (!inner[0].endsWith("/>")) {
+        depth++;
+      }
+    }
   }
   return [...new Set(out)];
 }
 function extractQuerySelectFields(rawQuery) {
-  const cleaned = cleanSkdCurlySyntax(rawQuery).replace(/\/\/[^\r\n]*/g, " ").replace(/"(?:""|[^"])*"/g, '""');
+  const cleaned = cleanSkdCurlySyntax(rawQuery).replace(/"(?:""|[^"])*"/g, '""').replace(/\/\/[^\r\n]*/g, " ");
   const stmts = cleaned.split(";").map((s) => s.trim()).filter(Boolean);
   let target = "";
   for (let i = stmts.length - 1; i >= 0; i--) {
@@ -5086,9 +5318,25 @@ function extractQuerySelectFields(rawQuery) {
     }
   }
   if (!target) return { fields: [], hasWildcard: false };
-  const headMatch = target.match(/^(?:ВЫБРАТЬ|SELECT)(?:\s+(?:РАЗРЕШЕННЫЕ|ALLOWED|РАЗЛИЧНЫЕ|DISTINCT))?(?:\s+(?:ПЕРВЫЕ|TOP)\s+\d+)?\s+([\s\S]*?)(?:\s+(?:ИЗ|FROM|ГДЕ|WHERE|СГРУППИРОВАТЬ|GROUP|УПОРЯДОЧИТЬ|ORDER|ИТОГИ|TOTALS|ОБЪЕДИНИТЬ|UNION)(?=\s|$)|$)/i);
-  if (!headMatch) return { fields: [], hasWildcard: false };
-  const selectClause = headMatch[1] || "";
+  const modMatch = target.match(/^(?:ВЫБРАТЬ|SELECT)(?:\s+(?:РАЗРЕШЕННЫЕ|ALLOWED|РАЗЛИЧНЫЕ|DISTINCT|ПЕРВЫЕ\s+\d+|TOP\s+\d+))*\s+/i);
+  if (!modMatch) return { fields: [], hasWildcard: false };
+  let selectClause = target.slice(modMatch[0].length);
+  let scanIdx = 0;
+  let pDepth = 0;
+  const stopKwRe = /^(?:ИЗ|FROM|ГДЕ|WHERE|СГРУППИРОВАТЬ|GROUP|УПОРЯДОЧИТЬ|ORDER|ИТОГИ|TOTALS|ОБЪЕДИНИТЬ|UNION)(?![\w\u0400-\u04FF])/i;
+  while (scanIdx < selectClause.length) {
+    const ch = selectClause[scanIdx];
+    if (ch === "(") pDepth++;
+    else if (ch === ")") pDepth = Math.max(0, pDepth - 1);
+    else if (pDepth === 0 && (scanIdx === 0 || /\s/.test(selectClause[scanIdx - 1]))) {
+      if (stopKwRe.test(selectClause.slice(scanIdx))) {
+        selectClause = selectClause.slice(0, scanIdx);
+        break;
+      }
+    }
+    scanIdx++;
+  }
+  selectClause = selectClause.trim();
   if (/(?:^|\.|,|\s)\*(?=\s|,|$)/.test(selectClause)) {
     return { fields: [], hasWildcard: true };
   }
@@ -5306,7 +5554,7 @@ function inspectSkdSchema(input) {
   const dataSets = parseSkdDataSets(rawXml);
   const dataSetsByName = new Map(dataSets.map((d) => [d.name, d]));
   const objectDataSetNames = new Set(dataSets.filter((d) => d.kind === "DataSetObject").map((d) => d.name));
-  const links = [...rawXml.matchAll(/<dataSetLink\b[^>]*>([\s\S]*?)<\/dataSetLink>/gi)];
+  const links = [...rawXml.matchAll(/<(?:[A-Za-z0-9_-]+:)?dataSetLink\b[^>]*>([\s\S]*?)<\/(?:[A-Za-z0-9_-]+:)?dataSetLink>/gi)];
   const paramBlocks = [...rawXml.matchAll(/<(?:[A-Za-z0-9_-]+:)?parameter\b[^>]*>([\s\S]*?)<\/(?:[A-Za-z0-9_-]+:)?parameter>/gi)];
   const calcBlocks = [...rawXml.matchAll(/<(?:[A-Za-z0-9_-]+:)?calculatedField\b[^>]*>([\s\S]*?)<\/(?:[A-Za-z0-9_-]+:)?calculatedField>/gi)];
   const totalBlocks = [...rawXml.matchAll(/<(?:[A-Za-z0-9_-]+:)?totalField\b[^>]*>([\s\S]*?)<\/(?:[A-Za-z0-9_-]+:)?totalField>/gi)];
@@ -5361,9 +5609,10 @@ function inspectSkdSchema(input) {
         }
       }
       args.push(cur.trim());
-      const hasCurly = rawArgs.includes("{");
-      const condIdx = vtMethod === "обороты" || vtMethod === "остаткииобороты" || vtMethod === "оборотыдткт" ? 2 : 1;
-      const hasConditionParam = args.slice(condIdx).some((a) => a.includes("&"));
+      const condIdx = vtMethod === "обороты" || vtMethod === "остаткииобороты" || vtMethod === "оборотыдткт" || vtMethod === "движенияссубконто" || vtMethod === "данныеграфика" ? 2 : vtMethod === "фактическийпериоддействия" ? 0 : 1;
+      const conditionArgs = args.slice(condIdx);
+      const hasCurly = conditionArgs.some((a) => a.includes("{")) || /,\s*\{/.test(rawArgs);
+      const hasConditionParam = conditionArgs.some((a) => a.includes("&"));
       if (!hasCurly && !hasConditionParam) {
         issues.push({
           code: "SKD-OPT-001",
@@ -5633,23 +5882,60 @@ function splitQueryBatchStatements(query) {
 
 // src/features/skd/model/skdGenerator.ts
 var RESOURCE_HINT_RE = /(?:сумма|количество|остаток|оборот|приход|расход|стоимость|цена|вес|объем|объём|долг|выручка|маржа|прибыль|налог|ндс|скидка|amount|qty|quantity|balance|turnover|total|sum|price|weight)/i;
-function escapeXmlText(value) {
+function escapeXmlText2(value) {
   return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
-function escapeXmlAttr2(value) {
-  return escapeXmlText(value).replace(/"/g, "&quot;").replace(/'/g, "&apos;");
+function escapeXmlComment(value) {
+  return String(value ?? "").replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, "").replace(/-+/g, "-").replace(/^-+|-+$/g, "");
 }
 function normalizeSkdQueryInput(raw) {
-  let text2 = String(raw || "").replace(/^\uFEFF/, "").trim();
-  if (!text2) return "";
-  const bslAssigned = text2.match(/=\s*"([\s\S]+)"\s*;?\s*$/);
-  if (bslAssigned && (/\n\s*\|/.test(bslAssigned[1]) || !/^\s*(?:ВЫБРАТЬ|SELECT|УНИЧТОЖИТЬ|DROP)(?:\s|$)/i.test(text2))) {
-    text2 = bslAssigned[1].replace(/""/g, '"');
+  const rawStr = String(raw || "").replace(/^\uFEFF/, "");
+  const commentsRemoved = withoutComments(rawStr).trim();
+  if (!commentsRemoved) return "";
+  let text2 = rawStr.trim();
+  if (!/^\s*(?:ВЫБРАТЬ|SELECT|УНИЧТОЖИТЬ|DROP)(?:\s|$)/i.test(commentsRemoved)) {
+    const bslAssigned = commentsRemoved.match(/^\s*[А-Яа-яЁёA-Za-z_][\w\u0400-\u04FF.]*\s*=\s*"([\s\S]+)"\s*;?\s*$/);
+    if (bslAssigned) {
+      text2 = bslAssigned[1].replace(/""/g, '"');
+    } else if (commentsRemoved.startsWith('"') && commentsRemoved.endsWith('"') && commentsRemoved.length >= 2) {
+      text2 = commentsRemoved.slice(1, -1).replace(/""/g, '"');
+    }
   } else if (text2.startsWith('"') && text2.endsWith('"') && text2.length >= 2) {
     text2 = text2.slice(1, -1).replace(/""/g, '"');
   }
   text2 = text2.split(/\r?\n/).map((line) => line.replace(/^(\s*)\|/, "$1 ")).join("\n");
   return withoutComments(text2).trim();
+}
+function findTopLevelSelectClause(stmt) {
+  const modMatch = stmt.match(/^\s*(?:ВЫБРАТЬ|SELECT)(?:\s+(?:РАЗРЕШЕННЫЕ|ALLOWED|РАЗЛИЧНЫЕ|DISTINCT|ПЕРВЫЕ\s+\d+|TOP\s+\d+))*\s+/i);
+  if (!modMatch) return "";
+  let i = modMatch[0].length;
+  let depth = 0;
+  let inStr = false;
+  const stopRe = /^(?:ИЗ|FROM|ГДЕ|WHERE|СГРУППИРОВАТЬ|GROUP|УПОРЯДОЧИТЬ|ORDER|ИТОГИ|TOTALS|ОБЪЕДИНИТЬ|UNION)(?![\w\u0400-\u04FF])/i;
+  while (i < stmt.length) {
+    const ch = stmt[i];
+    if (ch === '"') {
+      if (inStr && stmt[i + 1] === '"') {
+        i += 2;
+        continue;
+      }
+      inStr = !inStr;
+      i++;
+      continue;
+    }
+    if (!inStr) {
+      if (ch === "(") depth++;
+      else if (ch === ")") depth = Math.max(0, depth - 1);
+      else if (depth === 0 && (i === 0 || /\s/.test(stmt[i - 1]))) {
+        if (stopRe.test(stmt.slice(i))) {
+          return stmt.slice(modMatch[0].length, i).trim();
+        }
+      }
+    }
+    i++;
+  }
+  return stmt.slice(modMatch[0].length).trim();
 }
 function extractResultSelectColumns(queryText) {
   let stmts;
@@ -5660,15 +5946,15 @@ function extractResultSelectColumns(queryText) {
   }
   let resultStmt = "";
   for (let i = stmts.length - 1; i >= 0; i--) {
-    if (/^\s*(?:ВЫБРАТЬ|SELECT)(?:\s|$)/i.test(stmts[i]) && !/(?:ПОМЕСТИТЬ|INTO)\s+[А-Яа-яЁёA-Za-z_]/i.test(stmts[i])) {
+    const maskedStmt = stmts[i].replace(/"(?:""|[^"])*"/g, '""');
+    if (/^\s*(?:ВЫБРАТЬ|SELECT)(?:\s|$)/i.test(stmts[i]) && !/(?:ПОМЕСТИТЬ|INTO)\s+[А-Яа-яЁёA-Za-z_]/i.test(maskedStmt)) {
       resultStmt = stmts[i];
       break;
     }
   }
   if (!resultStmt) return [];
-  const headMatch = resultStmt.match(/^\s*(?:ВЫБРАТЬ|SELECT)(?:\s+(?:РАЗРЕШЕННЫЕ|ALLOWED|РАЗЛИЧНЫЕ|DISTINCT))?(?:\s+(?:ПЕРВЫЕ|TOP)\s+\d+)?\s+([\s\S]*?)(?:\s+(?:ИЗ|FROM|ГДЕ|WHERE|СГРУППИРОВАТЬ|GROUP|УПОРЯДОЧИТЬ|ORDER|ИТОГИ|TOTALS|ОБЪЕДИНИТЬ|UNION)(?=\s|$)|$)/i);
-  if (!headMatch) return [];
-  const clause = headMatch[1] || "";
+  const clause = findTopLevelSelectClause(resultStmt);
+  if (!clause) return [];
   const parts = [];
   let cur = "";
   let depth = 0;
@@ -5727,29 +6013,29 @@ function generateSkdSchemaXml(input) {
   );
   const fieldNodes = fields.map((fieldName) => [
     '		<field xsi:type="DataSetFieldField">',
-    `			<dataPath>${escapeXmlText(fieldName)}</dataPath>`,
-    `			<field>${escapeXmlText(fieldName)}</field>`,
+    `			<dataPath>${escapeXmlText2(fieldName)}</dataPath>`,
+    `			<field>${escapeXmlText2(fieldName)}</field>`,
     '			<title xsi:type="v8:LocalStringType">',
-    `				<v8:item><v8:lang>ru</v8:lang><v8:content>${escapeXmlText(fieldName)}</v8:content></v8:item>`,
+    `				<v8:item><v8:lang>ru</v8:lang><v8:content>${escapeXmlText2(fieldName)}</v8:content></v8:item>`,
     "			</title>",
     "		</field>"
   ].join("\n")).join("\n");
   const totalNodes = resources.map((resName) => [
     "	<totalField>",
-    `		<dataPath>${escapeXmlText(resName)}</dataPath>`,
-    `		<expression>Сумма(${escapeXmlText(resName)})</expression>`,
+    `		<dataPath>${escapeXmlText2(resName)}</dataPath>`,
+    `		<expression>Сумма(${escapeXmlText2(resName)})</expression>`,
     "	</totalField>"
   ].join("\n")).join("\n");
   const paramNodes = parameters.map((pName) => [
     "	<parameter>",
-    `		<name>${escapeXmlText(pName)}</name>`,
+    `		<name>${escapeXmlText2(pName)}</name>`,
     '		<title xsi:type="v8:LocalStringType">',
-    `			<v8:item><v8:lang>ru</v8:lang><v8:content>${escapeXmlText(pName)}</v8:content></v8:item>`,
+    `			<v8:item><v8:lang>ru</v8:lang><v8:content>${escapeXmlText2(pName)}</v8:content></v8:item>`,
     "		</title>",
     "		<useRestriction>false</useRestriction>",
     "	</parameter>"
   ].join("\n")).join("\n");
-  const selectedFieldsXml = fields.map((f) => `					<dcsset:item xsi:type="dcsset:SelectedItemField"><dcsset:field>${escapeXmlText(f)}</dcsset:field></dcsset:item>`).join("\n");
+  const selectedFieldsXml = fields.map((f) => `					<dcsset:item xsi:type="dcsset:SelectedItemField"><dcsset:field>${escapeXmlText2(f)}</dcsset:field></dcsset:item>`).join("\n");
   const reportTitle = (input.title || "ОсновнойОтчётСКД").trim();
   const xmlLines = [
     '<?xml version="1.0" encoding="UTF-8"?>',
@@ -5758,13 +6044,13 @@ function generateSkdSchemaXml(input) {
     "		<name>ИсточникДанных1</name>",
     "		<dataSourceType>Local</dataSourceType>",
     "	</dataSource>",
-    `	<!-- ${escapeXmlAttr2(reportTitle)} -->`,
+    `	<!-- ${escapeXmlComment(reportTitle)} -->`,
     '	<dataSet xsi:type="DataSetQuery">',
     "		<name>ОсновнойНабор</name>",
     fieldNodes,
     "		<dataSource>ИсточникДанных1</dataSource>",
     "		<query>",
-    escapeXmlText(queryText),
+    escapeXmlText2(queryText),
     "</query>",
     `		<autoFillFields>${fields.length === 0 ? "true" : "false"}</autoFillFields>`,
     "	</dataSet>",
@@ -5773,7 +6059,7 @@ function generateSkdSchemaXml(input) {
     "	<settingsVariant>",
     "		<dcsset:name>Основной</dcsset:name>",
     '		<dcsset:presentation xsi:type="v8:LocalStringType">',
-    `			<v8:item><v8:lang>ru</v8:lang><v8:content>${escapeXmlText(reportTitle)}</v8:content></v8:item>`,
+    `			<v8:item><v8:lang>ru</v8:lang><v8:content>${escapeXmlText2(reportTitle)}</v8:content></v8:item>`,
     "		</dcsset:presentation>",
     "		<dcsset:settings>",
     "			<dcsset:selection>",
@@ -5800,11 +6086,16 @@ var fs7 = __toESM(require("node:fs"));
 var path5 = __toESM(require("node:path"));
 var MAX_CFE_BSL_MODULES = 2e3;
 var MAX_MODULE_BYTES = 4 * 1024 * 1024;
+var MAX_CFE_WALK_DEPTH = 16;
+var MAX_CFE_VISITED_DIRS = 5e3;
+var MAX_CFE_TOTAL_READ_BYTES = 64 * 1024 * 1024;
 function collectBslRelativePaths(rootDir) {
   const out = [];
-  const stack = [""];
-  while (stack.length > 0 && out.length < MAX_CFE_BSL_MODULES) {
-    const relDir = stack.pop();
+  const stack = [{ relDir: "", depth: 0 }];
+  let visitedDirs = 0;
+  while (stack.length > 0 && out.length < MAX_CFE_BSL_MODULES && visitedDirs < MAX_CFE_VISITED_DIRS) {
+    const { relDir, depth } = stack.pop();
+    visitedDirs += 1;
     const absDir = relDir ? path5.join(rootDir, relDir) : rootDir;
     let entries;
     try {
@@ -5817,8 +6108,8 @@ function collectBslRelativePaths(rootDir) {
       const relChild = relDir ? path5.join(relDir, entry.name) : entry.name;
       if (entry.isSymbolicLink()) continue;
       if (entry.isDirectory()) {
-        if (entry.name === ".git" || entry.name === "node_modules") continue;
-        stack.push(relChild);
+        if (entry.name === ".git" || entry.name === "node_modules" || depth >= MAX_CFE_WALK_DEPTH) continue;
+        stack.push({ relDir: relChild, depth: depth + 1 });
       } else if (entry.isFile() && /\.(?:bsl|os)$/i.test(entry.name)) {
         out.push(relChild);
         if (out.length >= MAX_CFE_BSL_MODULES) break;
@@ -5871,7 +6162,9 @@ function auditCfeProjectUpgrade(input) {
   let modulesWithInterceptors = 0;
   let criticalCount = 0;
   let warningCount = 0;
+  let totalBytesRead = 0;
   for (const rel of bslRelFiles) {
+    if (totalBytesRead >= MAX_CFE_TOTAL_READ_BYTES) break;
     const absExt = path5.join(extRoot, rel);
     let stats;
     try {
@@ -5880,9 +6173,11 @@ function auditCfeProjectUpgrade(input) {
       continue;
     }
     if (!stats.isFile() || stats.size > MAX_MODULE_BYTES) continue;
+    if (totalBytesRead + stats.size > MAX_CFE_TOTAL_READ_BYTES) break;
+    totalBytesRead += stats.size;
     const extCode = fs7.readFileSync(absExt, "utf8");
-    const hasInterceptor = extractAllBslMethods(extCode).some((m) => Boolean(m.extensionAnnotation));
-    if (!hasInterceptor) continue;
+    const extInterceptors = extractAllBslMethods(extCode).filter((m) => Boolean(m.extensionAnnotation));
+    if (extInterceptors.length === 0) continue;
     modulesWithInterceptors += 1;
     const matchedNew = resolveMatchingVendorModule(rel, newVendorRoot);
     if (!matchedNew) {
@@ -5890,7 +6185,7 @@ function auditCfeProjectUpgrade(input) {
       findings.push({
         relativePath: rel.replace(/\\/g, "/"),
         vendorRelativePath: rel.replace(/\\/g, "/"),
-        interceptorsCount: extractAllBslMethods(extCode).filter((m) => Boolean(m.extensionAnnotation)).length,
+        interceptorsCount: extInterceptors.length,
         status: "missing_vendor_module",
         issues: [{
           code: "CFE-PRJ-001",
@@ -5903,8 +6198,10 @@ function auditCfeProjectUpgrade(input) {
       continue;
     }
     const newVendorCode = fs7.readFileSync(matchedNew.vendorPath, "utf8");
+    totalBytesRead += Buffer.byteLength(newVendorCode, "utf8");
     const matchedOld = oldVendorRoot ? resolveMatchingVendorModule(rel, oldVendorRoot) : void 0;
     const oldVendorCode = matchedOld ? fs7.readFileSync(matchedOld.vendorPath, "utf8") : void 0;
+    if (oldVendorCode) totalBytesRead += Buffer.byteLength(oldVendorCode, "utf8");
     const single = analyzeCfeUpgradeConflicts({
       extensionModuleCode: extCode,
       newVendorModuleCode: newVendorCode,
@@ -5975,43 +6272,63 @@ function generateModulePassport(input) {
   const methods = extractAllBslMethods(code);
   const exportedMethods = methods.filter((m) => m.isExport);
   const moduleRole = classifyModuleRole(methods.map((m) => m.name), moduleName);
+  const codeWithoutComments = code.replace(/"(?:""|[^"\r\n])*"|\/\/[^\r\n]*/g, (m) => m.startsWith('"') ? m : "");
+  const maskedCode = code.replace(/"(?:""|[^"\r\n])*"|\/\/[^\r\n]*/g, (m) => m.startsWith('"') ? '""' : "");
   const registerSet = /* @__PURE__ */ new Set();
   const writeFlags = /* @__PURE__ */ new Map();
-  for (const m of code.matchAll(/(?:Движения|RegisterRecords)\s*\.\s*([А-Яа-яЁёA-Za-z_][А-Яа-яЁёA-Za-z0-9_]*)/gi)) {
+  const varToReg = /* @__PURE__ */ new Map();
+  for (const m of maskedCode.matchAll(/(?:Движения|RegisterRecords)\s*\.\s*([А-Яа-яЁёA-Za-z_][А-Яа-яЁёA-Za-z0-9_]*)/gi)) {
     const regName = m[1];
     if (!["записать", "write", "очистить", "clear", "прочитать", "read"].includes(regName.toLowerCase())) {
       registerSet.add(regName);
       if (!writeFlags.has(regName)) writeFlags.set(regName, /* @__PURE__ */ new Set());
     }
   }
-  for (const m of code.matchAll(/ВидДвиженияНакопления\s*\.\s*(Приход|Расход)/gi)) {
-    for (const flags of writeFlags.values()) flags.add(m[1]);
+  for (const m of maskedCode.matchAll(/([А-Яа-яЁёA-Za-z_][А-Яа-яЁёA-Za-z0-9_]*)\s*=\s*(?:Движения|RegisterRecords)\s*\.\s*([А-Яа-яЁёA-Za-z_][А-Яа-яЁёA-Za-z0-9_]*)\s*\.\s*(?:Добавить|Add)\s*\(/gi)) {
+    varToReg.set(m[1].toLowerCase(), m[2]);
+  }
+  for (const m of maskedCode.matchAll(/([А-Яа-яЁёA-Za-z_][А-Яа-яЁёA-Za-z0-9_]*)\s*\.\s*(?:ВидДвижения|RecordType)\s*=\s*(?:ВидДвиженияНакопления|AccumulationRecordType)\s*\.\s*(Приход|Расход|Receipt|Expense)/gi)) {
+    const regName = varToReg.get(m[1].toLowerCase());
+    const kind = /Приход|Receipt/i.test(m[2]) ? "Приход" : "Расход";
+    if (regName && writeFlags.has(regName)) {
+      writeFlags.get(regName).add(kind);
+    }
+  }
+  if (registerSet.size === 1) {
+    const onlyReg = [...registerSet][0];
+    for (const m of maskedCode.matchAll(/(?:ВидДвиженияНакопления|AccumulationRecordType)\s*\.\s*(Приход|Расход|Receipt|Expense)/gi)) {
+      writeFlags.get(onlyReg)?.add(/Приход|Receipt/i.test(m[1]) ? "Приход" : "Расход");
+    }
   }
   const registersAffected = [...registerSet];
   const tableSet = /* @__PURE__ */ new Set();
-  for (const src of querySources(code)) {
-    for (const tm of src.text.matchAll(/(?:ИЗ|СОЕДИНЕНИЕ|FROM|JOIN)\s+((?:Справочник|Документ|РегистрНакопления|РегистрСведений|РегистрБухгалтерии|РегистрРасчета|Перечисление|Catalog|Document|AccumulationRegister|InformationRegister)\.[А-Яа-яЁёA-Za-z0-9_]+(?:\.[А-Яа-яЁёA-Za-z0-9_]+)?)/gi)) {
+  const metadataPrefixPattern = "(?:Справочник|Документ|РегистрНакопления|РегистрСведений|РегистрБухгалтерии|РегистрРасчета|Перечисление|ПланВидовХарактеристик|ПланСчетов|ПланВидовРасчета|ПланОбмена|БизнесПроцесс|Задача|Константа|ЖурналДокументов|Catalog|Document|AccumulationRegister|InformationRegister|AccountingRegister|CalculationRegister|Enum|ChartOfCharacteristicTypes|ChartOfAccounts|ChartOfCalculationTypes|ExchangePlan|BusinessProcess|Task|Constant|DocumentJournal)";
+  const tableRegex = new RegExp(`(?:ИЗ|СОЕДИНЕНИЕ|FROM|JOIN)\\s+(${metadataPrefixPattern}\\.[А-Яа-яЁёA-Za-z0-9_]+(?:\\.[А-Яа-яЁёA-Za-z0-9_]+)?)`, "gi");
+  for (const src of querySources(codeWithoutComments)) {
+    const execSql = queryExecutable(src.text);
+    for (const tm of execSql.matchAll(tableRegex)) {
       tableSet.add(tm[1]);
     }
   }
   const queriedTables = [...tableSet];
   const foSet = /* @__PURE__ */ new Set();
-  for (const m of code.matchAll(/ПолучитьФункциональнуюОпцию(?:ИЗначение)?\s*\(\s*"([^"]+)"/gi)) {
+  for (const m of codeWithoutComments.matchAll(/ПолучитьФункциональнуюОпцию(?:ИЗначение)?\s*\(\s*"([^"]+)"/gi)) {
     foSet.add(m[1]);
   }
   const functionalOptions = [...foSet];
   const accessChecks = [];
-  if (/ПравоДоступа\s*\(/i.test(code)) accessChecks.push("Явная проверка `ПравоДоступа(...)`");
-  if (/УстановитьПривилегированныйРежим\s*\(\s*Истина/i.test(code)) accessChecks.push("Внимание: используется `УстановитьПривилегированныйРежим(Истина)` (обход RLS)");
-  if (/ОбменДанными\.Загрузка/i.test(code)) accessChecks.push("Учитывается флаг `ОбменДанными.Загрузка`");
+  if (/ПравоДоступа\s*\(/i.test(maskedCode)) accessChecks.push("Явная проверка `ПравоДоступа(...)`");
+  if (/УстановитьПривилегированныйРежим\s*\(\s*(?:Истина|True)/i.test(maskedCode)) accessChecks.push("Внимание: используется `УстановитьПривилегированныйРежим(Истина)` (обход RLS)");
+  if (/ОбменДанными\.Загрузка/i.test(maskedCode)) accessChecks.push("Учитывается флаг `ОбменДанными.Загрузка`");
   let roundingRisksCount = 0;
   const riskNotes = [];
-  if (/(?:Для\s+Каждого|Пока)(?:\s|$)[\s\S]{0,600}(?:Окр\s*\(|Round\s*\()/i.test(code) && !/ОстатокКопеек|Распредел|РазницаКопеек|Максимальн/i.test(code)) {
+  if (/(?:Для\s+Каждого|Пока)(?:\s|$)[\s\S]{0,600}(?:Окр\s*\(|Round\s*\()/i.test(maskedCode) && !/ОстатокКопеек|Распредел|РазницаКопеек|Максимальн/i.test(maskedCode)) {
     roundingRisksCount += 1;
     riskNotes.push("В цикле используется округление `Окр(...)` — проверьте распределение погрешности копеек на последнюю/крупнейшую строку.");
   }
   const stdIssues = StandardsChecker.auditCode(code).filter((i) => i.rule !== "INPUT-EMPTY");
-  const safeNodeLabel = (label) => label.replace(/["\[\]()]/g, "");
+  const safeNodeLabel = (label) => label.replace(/\\/g, "\\\\").replace(/[\r\n\t]+/g, " ").replace(/["`\[\]()<>{}#;]/g, "").trim() || "node";
+  const safeModuleTitle = moduleName.replace(/[`\r\n]/g, "");
   const mermaidLines = ["```mermaid", "flowchart LR", `    Src["${safeNodeLabel(moduleName)}"]`];
   if (queriedTables.length > 0) {
     queriedTables.slice(0, 6).forEach((tbl, idx) => {
@@ -6034,12 +6351,12 @@ function generateModulePassport(input) {
   mermaidLines.push("```");
   const mermaidDiagram = mermaidLines.join("\n");
   const mdLines = [
-    `## Бизнес-паспорт модуля: \`${moduleName}\``,
+    `## Бизнес-паспорт модуля: \`${safeModuleTitle}\``,
     `**Назначение:** ${moduleRole}`,
     input.metadata && !input.metadata.isDemoFallback && input.metadata.name ? `**Конфигурация:** ${input.metadata.name}` : "",
     "",
     "### 1. Публичный интерфейс и обработчики",
-    methods.length > 0 ? methods.slice(0, 20).map((m) => `- ${m.isFunction ? "Функция" : "Процедура"} \`${m.name}(${m.parameters.join(", ")})\`${m.isExport ? " **Экспорт**" : ""}${m.compilationDirective ? ` \`${m.compilationDirective}\`` : ""}`).join("\n") : "- Исполняемый код верхнего уровня без выделенных процедур.",
+    methods.length > 0 ? methods.slice(0, 20).map((m) => `- ${m.isAsync ? "Асинх " : ""}${m.isFunction ? "Функция" : "Процедура"} \`${m.name}(${m.parameters.join(", ")})\`${m.isExport ? " **Экспорт**" : ""}${m.compilationDirective ? ` \`${m.compilationDirective}\`` : ""}`).join("\n") : "- Исполняемый код верхнего уровня без выделенных процедур.",
     "",
     "### 2. Движения по регистрам и данные",
     registersAffected.length > 0 ? registersAffected.map((r) => `- Записывает движения в регистр \`${r}\``).join("\n") : "- Прямые записи в `Движения.<Регистр>` не обнаружены.",
@@ -6070,7 +6387,22 @@ function generateModulePassport(input) {
 
 // src/features/yaxunit/model/yaxunitGenerator.ts
 function sanitizeId(raw) {
-  return (raw || "Метод").replace(/[^А-Яа-яЁёA-Za-z0-9_]/g, "_") || "Метод";
+  let cleaned = (raw || "Метод").replace(/[^А-Яа-яЁёA-Za-z0-9_]/g, "_") || "Метод";
+  if (/^\d/.test(cleaned)) cleaned = `_${cleaned}`;
+  return cleaned;
+}
+function extractParamVarName(rawDecl) {
+  const clean = String(rawDecl || "").replace(/^\s*(?:Знач|Val)(?![\w\u0400-\u04FF])\s*/i, "").replace(/\s*=[\s\S]*$/, "").trim();
+  return sanitizeId(clean || "Параметр");
+}
+function sanitizeModuleIdentifier(rawModuleName) {
+  const raw = String(rawModuleName || "").trim();
+  if (!raw) return "ТестируемыйМодуль";
+  const noExt = raw.replace(/\.(?:bsl|os|1c)$/i, "");
+  const pathParts = noExt.split(/[\\/]/).filter(Boolean);
+  const meaningful = [...pathParts].reverse().find((p) => !/^(?:ext|module|objectmodule|recordsetmodule|managermodule)$/i.test(p)) || pathParts[pathParts.length - 1] || noExt;
+  const tail = meaningful.split(".").pop()?.trim() || meaningful;
+  return sanitizeId(tail);
 }
 function defaultArgValue(paramName) {
   const low = paramName.toLowerCase();
@@ -6087,12 +6419,13 @@ function generateYAxUnitTest(input) {
   }
   const methods = extractAllBslMethods(code);
   const desired = (input.targetMethod || "").trim().toLowerCase();
-  const candidates = desired ? methods.filter((m) => m.name.toLowerCase() === desired) : methods.filter((m) => m.isExport || /^(обработкапроведения|обработказаполнения|призаписи)$/i.test(m.name));
-  const selected = candidates.length > 0 ? candidates.slice(0, 6) : methods.slice(0, 4);
-  const modPrefix = (input.moduleName || "ТестируемыйМодуль").trim();
+  const candidates = desired ? methods.filter((m) => m.name.toLowerCase() === desired && (m.isExport || input.isObjectModule)) : methods.filter((m) => m.isExport);
+  const selected = candidates.slice(0, 6);
+  const modPrefix = sanitizeModuleIdentifier(input.moduleName);
   const extDeps = /* @__PURE__ */ new Set();
   const ownNames = new Set(methods.map((m) => m.name.toLowerCase()));
-  for (const cm of code.matchAll(/(?<![\wа-яё.])([А-Яа-яЁёA-Za-z_][А-Яа-яЁёA-Za-z0-9_]*)\s*\.\s*([А-Яа-яЁёA-Za-z_][А-Яа-яЁёA-Za-z0-9_]*)\s*\(/g)) {
+  const executableCode = queryExecutable(code);
+  for (const cm of executableCode.matchAll(/(?<![\w\u0400-\u04FF.])([А-Яа-яЁёA-Za-z_][А-Яа-яЁёA-Za-z0-9_]*)\s*\.\s*([А-Яа-яЁёA-Za-z_][А-Яа-яЁёA-Za-z0-9_]*)\s*\(/g)) {
     const obj = cm[1];
     if (/^(?:Запрос|ТаблицаЗначений|Массив|Соответствие|Структура|СтрокиКлиентСервер|МенеджерВременныхТаблиц|Объект|ЭтаФорма|Элементы|Документы|Справочники|РегистрыНакопления|РегистрыСведений|ЮТест|Мокито)$/i.test(obj)) continue;
     if (!ownNames.has(obj.toLowerCase())) {
@@ -6114,19 +6447,24 @@ function generateYAxUnitTest(input) {
   let scenariosCount = 0;
   if (selected.length === 0) {
     scenariosCount = 1;
-    const testProc = `Тест_${sanitizeId(modPrefix)}_БазовыйСценарий`;
+    const testProc = `Тест_${modPrefix}_БазовыйСценарий`;
     regLines.push(`	ЮТТесты.ДобавитьТест("${testProc}");`);
     implLines.push(
       `Процедура ${testProc}() Экспорт`,
       `	НачатьТранзакцию();`,
       `	Попытка`,
-      `		// TODO: подготовьте тестовые данные и вызовите тестируемый алгоритм`,
-      `		ЮТест.ОжидаетЧто(Истина).Равно(Истина);`,
+      `		// Примечание: в модуле не найдено экспортных методов для прямого внешнего вызова (приватные методы тестируются через публичный API или объект конфигурации).`,
+      `		ТестируемыйОбъект = Новый Структура; // Замените на создание объекта через ЮТест.Данные()`,
+      `		ЮТест.ОжидаетЧто(ТестируемыйОбъект).Заполнено();`,
       `	Исключение`,
-      `		ОтменитьТранзакцию();`,
+      `		Если ТранзакцияАктивна() Тогда`,
+      `			ОтменитьТранзакцию();`,
+      `		КонецЕсли;`,
       `		ВызватьИсключение;`,
       `	КонецПопытки;`,
-      `	ОтменитьТранзакцию();`,
+      `	Если ТранзакцияАктивна() Тогда`,
+      `		ОтменитьТранзакцию();`,
+      `	КонецЕсли;`,
       `КонецПроцедуры`,
       ""
     );
@@ -6134,8 +6472,9 @@ function generateYAxUnitTest(input) {
     for (const m of selected) {
       const isPosting = m.name.toLowerCase() === "обработкапроведения";
       const cleanName = sanitizeId(m.name);
-      const argsInit = m.parameters.map((p) => `		${sanitizeId(p)} = ${defaultArgValue(p)};`);
-      const argsCall = m.parameters.map((p) => sanitizeId(p)).join(", ");
+      const paramNames = m.parameters.map(extractParamVarName);
+      const argsInit = paramNames.map((name) => `		${name} = ${defaultArgValue(name)};`);
+      const argsCall = paramNames.join(", ");
       const callTarget = input.isObjectModule ? `ТестируемыйОбъект.${m.name}(${argsCall})` : `${modPrefix}.${m.name}(${argsCall})`;
       scenariosCount += 1;
       const posName = `Тест_${cleanName}_ПоложительныйСценарий`;
@@ -6146,9 +6485,13 @@ function generateYAxUnitTest(input) {
       if (mockedDependencies.length > 0 && !isPosting) {
         implLines.push(`		// Мокито.Обучение(${mockedDependencies[0].split(".")[0]}).Когда("${mockedDependencies[0].split(".")[1]}").Вернуть(Истина);`);
       }
+      if (input.isObjectModule && !isPosting) {
+        implLines.push(`		// Инициализируйте ссылку/объект конфигурации перед вызовом:`);
+        implLines.push(`		ТестируемыйОбъект = Неопределено;`);
+      }
       implLines.push(...argsInit);
       if (input.isObjectModule || isPosting) {
-        implLines.push(`		// Создайте фикстуру через ЮТест.Данные() или конструктор объекта конфигурации`);
+        implLines.push(`		// Создайте фикстуру через ЮТест.Данные() или конструктор объекта конфигурации и вызовите ${callTarget}`);
         implLines.push(`		Отказ = Ложь;`);
         implLines.push(`		ЮТест.ОжидаетЧто(Отказ).ЭтоЛожь();`);
       } else if (m.isFunction) {
@@ -6156,33 +6499,41 @@ function generateYAxUnitTest(input) {
         implLines.push(`		ЮТест.ОжидаетЧто(Результат).НеРавно(Неопределено);`);
       } else {
         implLines.push(`		${callTarget};`);
-        if (m.parameters.some((p) => /^отказ$/i.test(p))) {
+        if (paramNames.some((p) => /^отказ$/i.test(p))) {
           implLines.push(`		ЮТест.ОжидаетЧто(Отказ).ЭтоЛожь();`);
         } else {
           implLines.push(`		ЮТест.ОжидаетЧто(Истина).Равно(Истина);`);
         }
       }
       implLines.push(`	Исключение`);
-      implLines.push(`		ОтменитьТранзакцию();`);
+      implLines.push(`		Если ТранзакцияАктивна() Тогда`);
+      implLines.push(`			ОтменитьТранзакцию();`);
+      implLines.push(`		КонецЕсли;`);
       implLines.push(`		ВызватьИсключение;`);
       implLines.push(`	КонецПопытки;`);
-      implLines.push(`	ОтменитьТранзакцию();`);
+      implLines.push(`	Если ТранзакцияАктивна() Тогда`);
+      implLines.push(`		ОтменитьТранзакцию();`);
+      implLines.push(`	КонецЕсли;`);
       implLines.push(`КонецПроцедуры`, "");
-      if (m.parameters.length > 0 || isPosting) {
+      if (paramNames.length > 0 || isPosting) {
         scenariosCount += 1;
         const negName = `Тест_${cleanName}_ГраничныеДанные`;
         regLines.push(`	ЮТТесты.ДобавитьТест("${negName}");`);
         implLines.push(`Процедура ${negName}() Экспорт`);
         implLines.push(`	НачатьТранзакцию();`);
         implLines.push(`	Попытка`);
-        const edgeArgs = m.parameters.map((p) => `		${sanitizeId(p)} = ${/^отказ$/i.test(p) ? "Ложь" : /^(количество|сумма|цена)/i.test(p) ? "0" : "Неопределено"};`);
+        if (input.isObjectModule && !isPosting) {
+          implLines.push(`		ТестируемыйОбъект = Неопределено; // Подставьте тестовый объект ЮТест.Данные()`);
+        }
+        const edgeArgs = paramNames.map((name) => `		${name} = ${/^отказ$/i.test(name) ? "Ложь" : /^(количество|сумма|цена)/i.test(name) ? "0" : "Неопределено"};`);
         implLines.push(...edgeArgs);
-        if (isPosting) {
-          implLines.push(`		// Проверьте поведение проведения при нулевых количествах / дефиците остатков`);
-          implLines.push(`		ЮТест.ОжидаетЧто(Отказ).НеРавно(Неопределено);`);
+        if (isPosting || input.isObjectModule) {
+          implLines.push(`		// Проверьте поведение объекта при граничных/нулевых аргументах`);
+          implLines.push(`		Отказ = Ложь;`);
+          implLines.push(`		ЮТест.ОжидаетЧто(Отказ).ЭтоЛожь();`);
         } else if (m.isFunction) {
           implLines.push(`		РезультатГраничный = ${callTarget};`);
-          implLines.push(`		ЮТест.ОжидаетЧто(ТипЗнч(РезультатГраничный)).НеРавно(Неопределено);`);
+          implLines.push(`		ЮТест.ОжидаетЧто(РезультатГраничный).НеРавно(Неопределено);`);
         } else {
           implLines.push(`		${callTarget};`);
           implLines.push(`		ЮТест.ОжидаетЧто(Истина).Равно(Истина);`);
@@ -6190,7 +6541,9 @@ function generateYAxUnitTest(input) {
         implLines.push(`	Исключение`);
         implLines.push(`		// Ожидаемое контролируемое исключение при некорректных граничных аргументах допустимо`);
         implLines.push(`	КонецПопытки;`);
-        implLines.push(`	ОтменитьТранзакцию();`);
+        implLines.push(`	Если ТранзакцияАктивна() Тогда`);
+        implLines.push(`		ОтменитьТранзакцию();`);
+        implLines.push(`	КонецЕсли;`);
         implLines.push(`КонецПроцедуры`, "");
       }
     }
@@ -6234,7 +6587,7 @@ async function executeTool(name, args) {
   const strings = (key, required = false) => {
     const value = args[key];
     if ((value === void 0 || value === null) && !required) return [];
-    if (!Array.isArray(value) || value.some((v) => typeof v !== "string") || value.length > 100) throw new Error(`${key} должен быть массивом строк (до 100).`);
+    if (!Array.isArray(value) || value.some((v) => typeof v !== "string" || v.length > 5e4) || value.length > 100) throw new Error(`${key} должен быть массивом строк (до 100 элементов, до 50000 символов).`);
     return value;
   };
   const boolean = (key, fallback) => {
@@ -6380,6 +6733,9 @@ async function executeTool(name, args) {
       const topN = integer("topN", 5, 1, 20);
       if (logPath) {
         const workspacePath = text2("workspacePath", false) || void 0;
+        if (!workspacePath && !process.env.MCP_ALLOWED_WORKSPACE_ROOT?.trim()) {
+          throw new Error("Для чтения logPath укажите workspacePath или задайте MCP_ALLOWED_WORKSPACE_ROOT.");
+        }
         return TechLogAnalyzer.analyzeLogPath(logPath, { workspacePath, topN });
       }
       const rawLog = text2("rawLog");
@@ -6400,8 +6756,8 @@ async function executeTool(name, args) {
       const baseRef = text2("baseRef", false) || void 0;
       const disabledRules = strings("disabledRules");
       const outputFormat = (text2("outputFormat", false) || "markdown").toLowerCase();
-      if (!["markdown", "sarif", "gitlab"].includes(outputFormat)) {
-        throw new Error("outputFormat должен быть markdown, sarif или gitlab.");
+      if (!["markdown", "sarif", "gitlab", "junit"].includes(outputFormat)) {
+        throw new Error("outputFormat должен быть markdown, sarif, gitlab или junit.");
       }
       const review = reviewGitDiff({ workspacePath: workspacePath || void 0, diffText: diffText || void 0, staged, baseRef, disabledRules });
       if (outputFormat === "sarif") {
@@ -6412,27 +6768,43 @@ async function executeTool(name, args) {
         const gitlabCodeQuality = formatGitDiffAsGitLabCodeQuality(review);
         return { ...review, outputFormat: "gitlab", gitlabCodeQuality, report: JSON.stringify(gitlabCodeQuality, null, 2) };
       }
+      if (outputFormat === "junit") {
+        const junitXml = formatGitDiffAsJunitXml(review);
+        return { ...review, outputFormat: "junit", junitXml, report: junitXml };
+      }
       return review;
     }
-    case "1c_inspect_skd":
+    case "1c_inspect_skd": {
+      const schemaPath = text2("schemaPath", false) || void 0;
+      const workspacePath = text2("workspacePath", false) || void 0;
+      if (schemaPath && !workspacePath && !process.env.MCP_ALLOWED_WORKSPACE_ROOT?.trim()) {
+        throw new Error("Для чтения schemaPath укажите workspacePath или задайте MCP_ALLOWED_WORKSPACE_ROOT.");
+      }
       return inspectSkdSchema({
         schemaXml: text2("schemaXml", false) || void 0,
-        schemaPath: text2("schemaPath", false) || void 0,
-        workspacePath: text2("workspacePath", false) || void 0
+        schemaPath,
+        workspacePath
       });
+    }
     case "1c_generate_skd":
       return generateSkdSchemaXml({
         queryText: text2("queryText"),
         title: text2("title", false) || void 0,
         resources: strings("resources")
       });
-    case "1c_inspect_managed_form":
+    case "1c_inspect_managed_form": {
+      const formPath = text2("formPath", false) || void 0;
+      const workspacePath = text2("workspacePath", false) || void 0;
+      if (formPath && !workspacePath && !process.env.MCP_ALLOWED_WORKSPACE_ROOT?.trim()) {
+        throw new Error("Для чтения formPath укажите workspacePath или задайте MCP_ALLOWED_WORKSPACE_ROOT.");
+      }
       return inspectManagedForm({
         formXml: text2("formXml", false) || void 0,
-        formPath: text2("formPath", false) || void 0,
+        formPath,
         moduleCode: text2("moduleCode", false) || void 0,
-        workspacePath: text2("workspacePath", false) || void 0
+        workspacePath
       });
+    }
     case "1c_audit_cfe_project_upgrade":
       return auditCfeProjectUpgrade({
         extensionRootPath: text2("extensionRootPath"),
@@ -6484,6 +6856,7 @@ async function executeTool(name, args) {
 
 // src/toolboxCli.ts
 var MAX_REQUEST_BYTES = 2 * 1024 * 1024;
+var MAX_DIFF_FILE_BYTES = 16 * 1024 * 1024;
 function runWorkerLoop() {
   const rl = readline2.createInterface({
     input: process.stdin,
@@ -6574,26 +6947,36 @@ async function runCli(argv) {
   try {
     if (subcommand === "review-diff") {
       const format = (strFlag(flags, "format") || "markdown").toLowerCase();
-      if (!["markdown", "json", "sarif", "gitlab"].includes(format)) {
-        process.stderr.write(`Invalid --format value "${format}". Expected: markdown | json | sarif | gitlab
+      if (!["markdown", "json", "sarif", "gitlab", "junit"].includes(format)) {
+        process.stderr.write(`Invalid --format value "${format}". Expected: markdown | json | sarif | gitlab | junit
 `);
         process.exitCode = 1;
         return;
       }
       const workspacePath = strFlag(flags, "workspace");
       const diffFile = strFlag(flags, "diff-file");
-      const diffText = diffFile ? fs8.readFileSync(path6.resolve(diffFile), "utf8") : void 0;
+      let diffText;
+      if (diffFile) {
+        const resolvedDiff = assertAllowedMcpPath(diffFile, workspacePath);
+        const diffStats = fs8.statSync(resolvedDiff);
+        if (!diffStats.isFile() || diffStats.size > MAX_DIFF_FILE_BYTES) {
+          throw new Error("Файл --diff-file должен быть обычным файлом размером не более 16 МБ.");
+        }
+        diffText = fs8.readFileSync(resolvedDiff, "utf8");
+      }
       const res = await executeTool("1c_review_git_diff", {
         workspacePath,
         diffText,
         staged: flags.staged === true,
         baseRef: strFlag(flags, "base"),
-        outputFormat: format === "sarif" || format === "gitlab" ? format : "markdown"
+        outputFormat: format === "sarif" || format === "gitlab" || format === "junit" ? format : "markdown"
       });
       if (format === "sarif") {
         process.stdout.write(JSON.stringify(res.sarif, null, 2) + "\n");
       } else if (format === "gitlab") {
         process.stdout.write(JSON.stringify(res.gitlabCodeQuality, null, 2) + "\n");
+      } else if (format === "junit") {
+        process.stdout.write((res.junitXml || res.report || "") + "\n");
       } else if (format === "json") {
         process.stdout.write(JSON.stringify(res, null, 2) + "\n");
       } else {

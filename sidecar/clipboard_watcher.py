@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -10,28 +11,19 @@ from typing import Optional
 from sidecar.config import SidecarConfig
 from sidecar.core import SidecarCore
 
-_EXPLICIT_MARKER_PREFIXES = (
-    "// перехват ",
-    "// расширение ",
-    "// запрос ",
-    "// создать запрос ",
-    "// ии ",
-    "// copilot ",
-    "// объясни",
-    "// ванесса ",
-    "// bdd ",
-    "// yaxunit",
-    "// тж",
-    "// techlog",
-    "// аудит",
-    "// проверить",
+_MAX_CLIPBOARD_CHARS = 262_144
+_EXPLICIT_MARKER_RE = re.compile(
+    r"^//\s*(?:(?:перехват|расширение|создать\s+запрос|запрос|ии|copilot|ванесса|bdd)(?::\s*|\s+)|(?:объясни|yaxunit|тж|techlog|аудит|проверить)(?::\s*|\s|$))",
+    re.IGNORECASE,
 )
 
 
 def has_explicit_marker(text: str) -> bool:
     """True when clipboard text starts with an explicit Norma 1C command marker."""
-    low = (text or "").lstrip().lower()
-    return any(low.startswith(prefix) for prefix in _EXPLICIT_MARKER_PREFIXES)
+    stripped = (text or "").lstrip()
+    if len(stripped) > _MAX_CLIPBOARD_CHARS:
+        return False
+    return bool(_EXPLICIT_MARKER_RE.match(stripped))
 
 
 def _win32_get_clipboard() -> Optional[str]:
@@ -92,6 +84,8 @@ def _win32_set_clipboard(text: str) -> bool:
         kernel32.GlobalLock.restype = ctypes.c_void_p
         kernel32.GlobalUnlock.argtypes = [ctypes.c_void_p]
         kernel32.GlobalUnlock.restype = wintypes.BOOL
+        kernel32.GlobalFree.argtypes = [ctypes.c_void_p]
+        kernel32.GlobalFree.restype = ctypes.c_void_p
 
         buf = ctypes.create_unicode_buffer(text)
         byte_len = ctypes.sizeof(buf)
@@ -100,14 +94,19 @@ def _win32_set_clipboard(text: str) -> bool:
             return False
         ptr = kernel32.GlobalLock(h_mem)
         if not ptr:
+            kernel32.GlobalFree(h_mem)
             return False
         ctypes.memmove(ptr, ctypes.addressof(buf), byte_len)
         kernel32.GlobalUnlock(h_mem)
         if not user32.OpenClipboard(None):
+            kernel32.GlobalFree(h_mem)
             return False
         try:
             user32.EmptyClipboard()
-            return bool(user32.SetClipboardData(13, h_mem))
+            if not user32.SetClipboardData(13, h_mem):
+                kernel32.GlobalFree(h_mem)
+                return False
+            return True
         finally:
             user32.CloseClipboard()
     except Exception:
@@ -214,20 +213,22 @@ class ClipboardWatcher:
 
     def process_text(self, text: str) -> Optional[str]:
         """Transforms clipboard 1C snippet based on explicit marker or direct BSL audit."""
+        if not isinstance(text, str) or len(text) > _MAX_CLIPBOARD_CHARS:
+            return None
         trimmed = text.strip()
         if not trimmed:
             return None
-        low = trimmed.lower()
+        first_line, _, rest_lines = trimmed.partition("\n")
+        first_low = first_line.strip().lower()
 
-        # 1. Extension generation request (e.g. "// перехват ОбработкаПроведения")
-        if low.startswith("// перехват ") or low.startswith("// расширение "):
-            method_name = trimmed.split(maxsplit=2)[-1]
+        # 1. Extension generation request (e.g. "// перехват ОбработкаПроведения" or "// перехват: ОбработкаПроведения")
+        if re.match(r"^//\s*(?:перехват|расширение)(?::\s*|\s+)", first_low):
+            method_name = re.sub(r"^//\s*(?:перехват|расширение)\s*:?\s*", "", first_line.strip(), flags=re.IGNORECASE).strip()
             return SidecarCore.generate_extension_method(method_name, "Вместо")
 
         # 2. Query intent: strict offline JSON template OR natural language query via Norma AI
-        if low.startswith("// запрос ") or low.startswith("// создать запрос "):
-            raw = trimmed.split(" ", 2)[-1] if not low.startswith("// создать запрос ") else trimmed[len("// создать запрос "):].strip()
-            raw = raw.strip()
+        if re.match(r"^//\s*(?:создать\s+запрос|запрос)(?::\s*|\s+)", first_low):
+            raw = re.sub(r"^//\s*(?:создать\s+запрос|запрос)\s*:?\s*", "", trimmed, count=1, flags=re.IGNORECASE).strip()
             if raw.startswith("{"):
                 try:
                     args = json.loads(raw)
@@ -239,41 +240,40 @@ class ClipboardWatcher:
             return "// Для генерации запроса по описанию задайте NORMAHUB_API_KEY или используйте JSON для // запрос {...}.\n" + text
 
         # 2b. General AI / Explain intent from Configurator ("// ии <задача>" or "// объясни\n<код>")
-        if low.startswith("// ии ") or low.startswith("// copilot "):
-            rest = trimmed.split(" ", 2)[2].strip() if len(trimmed.split(" ", 2)) > 2 else ""
+        if re.match(r"^//\s*(?:ии|copilot)(?::\s*|\s+)", first_low):
+            prompt_head = re.sub(r"^//\s*(?:ии|copilot)\s*:?\s*", "", first_line.strip(), flags=re.IGNORECASE).strip()
             if not self._can_call_llm():
                 return "// Для AI-задачи в Конфигураторе задайте NORMAHUB_API_KEY (или локальный Ollama/LM Studio).\n" + text
-            first_line, _, code_ctx = rest.partition("\n")
-            return SidecarCore.complete_1c_task(self.config, prompt=first_line, code=code_ctx, mode="code")
+            return SidecarCore.complete_1c_task(self.config, prompt=prompt_head, code=rest_lines, mode="code")
 
-        if low.startswith("// объясни"):
-            code_ctx = trimmed.split("\n", 1)[1].strip() if "\n" in trimmed else trimmed[len("// объясни"):].strip()
+        if re.match(r"^//\s*объясни(?::\s*|\s|$)", first_low):
+            inline_tail = re.sub(r"^//\s*объясни\b\s*:?\s*", "", first_line.strip(), flags=re.IGNORECASE).strip()
+            code_ctx = rest_lines.strip() if rest_lines.strip() else inline_tail
             if not self._can_call_llm():
                 return "// Для AI-объяснения в Конфигураторе задайте NORMAHUB_API_KEY.\n" + text
             explanation = SidecarCore.complete_1c_task(self.config, prompt="Объясни этот код 1С простым языком:", code=code_ctx, mode="explain")
             return "\n".join(f"// {line}" if line.strip() else "//" for line in explanation.splitlines())
 
-        # 2c. YAxUnit unit test intent ("// yaxunit ОбработкаПроведения\n<код>" or "// yaxunit")
-        if low.startswith("// yaxunit"):
-            first_line, _, rest_code = trimmed.partition("\n")
-            target = first_line[len("// yaxunit"):].strip()
-            res = SidecarCore.generate_yaxunit(rest_code or text, target_method=target)
+        # 2c. YAxUnit unit test intent ("// yaxunit: ОбработкаПроведения\n<код>" or "// yaxunit")
+        if re.match(r"^//\s*yaxunit(?::\s*|\s|$)", first_low):
+            target = re.sub(r"^//\s*yaxunit\b\s*:?\s*", "", first_line.strip(), flags=re.IGNORECASE).strip()
+            res = SidecarCore.generate_yaxunit(rest_lines or text, target_method=target)
             return res.get("code", "")
 
         # 3. Vanessa BDD feature
-        if low.startswith("// ванесса ") or low.startswith("// bdd "):
-            doc_name = trimmed.split(maxsplit=2)[-1]
+        if re.match(r"^//\s*(?:ванесса|bdd)(?::\s*|\s+)", first_low):
+            doc_name = re.sub(r"^//\s*(?:ванесса|bdd)\s*:?\s*", "", first_line.strip(), flags=re.IGNORECASE).strip()
             return SidecarCore.generate_bdd_feature(doc_name)
 
         # 4. 1C Tech Log snippet
-        if low.startswith("// тж") or low.startswith("// techlog") or ("\n" in trimmed and any(ev in trimmed for ev in ("TLOCK", "TDEADLOCK", "EXCP", "SDBL", "DBPOSTGRS", "DBMSSQL"))):
-            raw_text = trimmed[len("// тж"):].strip() if low.startswith("// тж") else (trimmed[len("// techlog"):].strip() if low.startswith("// techlog") else trimmed)
+        if re.match(r"^//\s*(?:тж|techlog)(?::\s*|\s|$)", first_low) or ("\n" in trimmed and any(ev in trimmed for ev in ("TLOCK", "TDEADLOCK", "EXCP", "SDBL", "DBPOSTGRS", "DBMSSQL"))):
+            raw_text = re.sub(r"^//\s*(?:тж|techlog)\s*:?\s*", "", trimmed, count=1, flags=re.IGNORECASE).strip() if re.match(r"^//\s*(?:тж|techlog)(?::\s*|\s|$)", first_low) else trimmed
             if any(ev in raw_text for ev in ("TLOCK", "TDEADLOCK", "EXCP", "SDBL", "DBPOSTGRS", "DBPOSTGR", "DBMSSQL")):
                 res = SidecarCore.analyze_tech_log(raw_text)
                 return res.get("report", "")
 
-        # 5. Direct BSL snippet audit (hotkey /explicit `// аудит` or direct `process_text`)
-        audit_target = trimmed[len("// аудит"):].strip() if low.startswith("// аудит") else (trimmed[len("// проверить"):].strip() if low.startswith("// проверить") else trimmed)
+        # 5. Direct BSL snippet audit (hotkey / explicit `// аудит` or direct `process_text`)
+        audit_target = re.sub(r"^//\s*(?:аудит|проверить)\s*:?\s*", "", trimmed, count=1, flags=re.IGNORECASE).strip() if re.match(r"^//\s*(?:аудит|проверить)(?::\s*|\s|$)", first_low) else trimmed
         issues = SidecarCore.audit_bsl_code(audit_target)
         if issues and any(i["rule"] != "INPUT-EMPTY" for i in issues):
             report_lines = [f"// [Norma 1C Audit] Найдено замечаний ИТС: {len(issues)}"]

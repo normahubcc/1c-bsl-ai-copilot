@@ -115,7 +115,7 @@ export function captureRangeTarget(document: vscode.TextDocument, range: vscode.
 export class PreviewStore {
     private nextId = 0;
     private applying = new Set<string>();
-    private records = new Map<string, { code: string; language: string; target?: EditorTarget; change?: SingleFileChange; binding?: PreviewTaskBinding; meta?: PreviewRefinementMeta }>();
+    private records = new Map<string, { code: string; language: string; target?: EditorTarget; change?: SingleFileChange; binding?: PreviewTaskBinding; meta?: PreviewRefinementMeta; applied?: boolean }>();
 
     add(code: string, language = 'bsl', target?: EditorTarget, binding?: PreviewTaskBinding, meta?: PreviewRefinementMeta) {
         if (binding && sha256Text(code) !== binding.contentHash) throw new Error('Содержимое результата изменилось. Повторите генерацию.');
@@ -136,7 +136,7 @@ export class PreviewStore {
 
     public getRefinementBase(id: string): { readonly code: string; readonly iteration: number; readonly history: readonly string[] } | undefined {
         const record = this.records.get(id);
-        if (!record || record.language !== 'bsl' || !record.meta?.refinable) {
+        if (!record || record.applied || record.language !== 'bsl' || !record.meta?.refinable) {
             return undefined;
         }
         return {
@@ -148,6 +148,7 @@ export class PreviewStore {
 
     captureReview(id: string) {
         const record = this.get(id), { target, change } = record;
+        if (record.applied) throw new Error('Этот результат уже применён; предпросмотр устарел.');
         if (!target || !change || typeof target.baseText !== 'string') throw new Error('Для этого результата нет снимка изменения.');
         const isCurrent = () => this.records.get(id) === record && vscode.workspace.isTrusted === true &&
             snapshotMatches(target.document, targetRevision(target.uri), target.source) && (!record.binding || record.binding.isCurrent());
@@ -191,6 +192,7 @@ export class PreviewStore {
         this.applying.add(id);
         try {
         const record = this.get(id), target = record.target;
+        if (record.applied) throw new Error('Этот результат уже применён; предпросмотр устарел.');
         if (record.language !== 'bsl' || !target) throw new Error('Для результата нет исходного BSL-модуля. Откройте результат в отдельном редакторе.');
         const closed = () => target.document.isClosed || targetRevision(target.uri) !== target.lifecycleRevision;
         const assertCurrent = (document: vscode.TextDocument) => {
@@ -213,7 +215,7 @@ export class PreviewStore {
             else edit.replace(new vscode.Range(start, end), record.code);
         });
         if (!applied) throw new Error('Не удалось вставить: файл может быть только для чтения.');
-        this.records.delete(id);
+        record.applied = true;
         return `Код применён в ${target.name}`;
         } finally { this.applying.delete(id); }
     }
