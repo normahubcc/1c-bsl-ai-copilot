@@ -44,7 +44,7 @@ export const NATIVE_ENGLISH: Record<string, string> = {
     'Ключ не задан': 'API key not set',
     '$(symbol-structure) Обновить метаданные конфигурации': '$(symbol-structure) Refresh configuration metadata',
     'Повторно сканировать Configuration.xml в проекте': 'Rescan configuration metadata in this project',
-    'NormaHub 1C BSL Copilot: Управление инструментами разработчика': 'NormaHub 1C BSL Copilot: Developer tools',
+    '1C Copilot — NormaHub: Управление инструментами разработчика': '1C Copilot — NormaHub: Developer tools',
     'Документ': 'Document',
     'Табличная часть': 'Tabular section',
     'Регистр накопления': 'Accumulation register',

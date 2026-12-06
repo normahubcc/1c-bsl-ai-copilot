@@ -1317,7 +1317,7 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
         const normahubLogoUri = this._view?.webview.asWebviewUri && vscode.Uri?.joinPath
             ? this._view.webview.asWebviewUri(vscode.Uri.joinPath(this._extensionUri, 'media', 'normahub-logo.png'))?.toString() || ''
             : '';
-        const brandBadge = `<span class="brand-badge" role="img" aria-label="NormaHub 1C"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19V5l14 14V5"/><path d="M8.5 14.5l1.5 1.2-1.5 1.2M11.5 16.9h2.2"/></svg></span>`;
+        const brandBadge = `<span class="brand-badge" role="img" aria-label="NormaHub 1C"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 18.5V5.5l13 13V5.5"/><path class="brand-prompt" d="M8.6 14.2l1.6 1.3-1.6 1.3M11.8 16.8h2.4" stroke-width="2"/></svg></span>`;
         const isGatewayActive = balance && balance.status === 'active';
         const isInsufficient = balance && balance.status === 'insufficient_funds';
         const isLimitReached = balance && balance.status === 'limit_reached';
@@ -2880,6 +2880,44 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
             try { input.focus({ preventScroll: true }); } catch (_) {}
         }
 
+        const BSL_KW_SET = new Set('процедура|конецпроцедуры|функция|конецфункции|экспорт|знач|перем|новый|возврат|если|тогда|иначеесли|иначе|конецесли|для|каждого|из|по|цикл|конеццикла|пока|прервать|продолжить|попытка|исключение|конецпопытки|вызватьисключение|истина|ложь|неопределено|продолжитьвызов|асинх|ждать|выбрать|разрешенные|первые|различные|как|поместить|левое|правое|полное|внутреннее|соединение|где|сгруппировать|имеющие|объединить|все|упорядочить|итоги|индексировать|уничтожить|естьnull|выбор|когда|конец|между|иерархии|подобно|значение|типзначения|и|или|не|null|select|from|where|join|left|inner|group|by|order|into'.split('|'));
+        const BSL_TYPE_SET = new Set('запрос|таблицазначений|структура|соответствие|массив|списокзначений|менеджервременныхтаблиц|блокировкаданных|наборзаписей|регистрнакопления|регистрсведений|регистрбухгалтерии|справочник|документ|перечисление|общегоназначения|длительныеоперации|строковыефункцииклиентсервер'.split('|'));
+        const BSL_TOK_RE = new RegExp('(' + '/' + '/[^' + String.fromCharCode(13, 10) + ']*)|("(?:""|[^"])*"?)|([&#][А-Яа-яЁёA-Za-z_][А-Яа-яЁёA-Za-z0-9_]*)|([А-Яа-яЁёA-Za-z_][А-Яа-яЁёA-Za-z0-9_]*)', 'g');
+        const BSL_STR_PARAM_RE = new RegExp('(&[А-Яа-яЁёA-Za-z_][А-Яа-яЁёA-Za-z0-9_]*)', 'g');
+
+        function highlightBslCode(src) {
+            const text = String(src || '');
+            if (!text) return '';
+            BSL_TOK_RE.lastIndex = 0;
+            let out = '', last = 0, m;
+            while ((m = BSL_TOK_RE.exec(text)) !== null) {
+                if (m.index > last) out += escapeWebviewHtml(text.slice(last, m.index));
+                const tok = m[0];
+                if (m[1] !== undefined) {
+                    out += '<span class="bsl-cmt">' + escapeWebviewHtml(tok) + '</span>';
+                } else if (m[2] !== undefined) {
+                    let sOut = '<span class="bsl-str">', sLast = 0, pm;
+                    BSL_STR_PARAM_RE.lastIndex = 0;
+                    while ((pm = BSL_STR_PARAM_RE.exec(tok)) !== null) {
+                        if (pm.index > sLast) sOut += escapeWebviewHtml(tok.slice(sLast, pm.index));
+                        sOut += '<span class="bsl-param">' + escapeWebviewHtml(pm[0]) + '</span>';
+                        sLast = pm.index + pm[0].length;
+                    }
+                    sOut += escapeWebviewHtml(tok.slice(sLast)) + '</span>';
+                    out += sOut;
+                } else if (m[3] !== undefined) {
+                    out += '<span class="bsl-param">' + escapeWebviewHtml(tok) + '</span>';
+                } else {
+                    const lw = tok.toLowerCase();
+                    const cls = BSL_KW_SET.has(lw) ? 'bsl-kw' : (BSL_TYPE_SET.has(lw) ? 'bsl-type' : '');
+                    out += cls ? '<span class="' + cls + '">' + escapeWebviewHtml(tok) + '</span>' : escapeWebviewHtml(tok);
+                }
+                last = m.index + tok.length;
+            }
+            out += escapeWebviewHtml(text.slice(last));
+            return out;
+        }
+
         function showInCockpitStudio(code, badgeText, metaText, preview = {}) {
             currentCockpitPreview = preview;
             currentCockpitCode = code || '';
@@ -2922,7 +2960,7 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                     );
                 }
             }
-            if (pre) pre.innerText = currentCockpitCode;
+            if (pre) pre.innerHTML = highlightBslCode(currentCockpitCode);
             setElementVisible('pilotEmptyHint', false);
             setElementVisible(studio, true, 'block');
             updateContextActions(Boolean(currentEditorContext.isBsl));
@@ -2967,7 +3005,7 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
             }
             if (pre) {
                 const nearBottom = (pre.scrollHeight - pre.scrollTop - pre.clientHeight) < 48;
-                pre.textContent = currentCockpitCode;
+                pre.innerHTML = highlightBslCode(currentCockpitCode);
                 if (nearBottom) pre.scrollTop = pre.scrollHeight;
             }
             setElementVisible('pilotEmptyHint', false);

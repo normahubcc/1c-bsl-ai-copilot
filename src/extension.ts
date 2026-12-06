@@ -456,7 +456,7 @@ async function showStatusMenu(context: vscode.ExtensionContext, sidebarProvider?
     ];
 
     const pick = await vscode.window.showQuickPick(items.map(item => ({...item,label:uiText(item.label),detail:uiText(item.detail)})), {
-        placeHolder: uiText('NormaHub 1C BSL Copilot: Управление инструментами разработчика')
+        placeHolder: uiText('1C Copilot — NormaHub: Управление инструментами разработчика')
     });
 
     if (!pick) return;

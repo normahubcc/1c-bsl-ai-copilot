@@ -129,13 +129,13 @@ export const authSplashStyles = `
 
         .auth-splash-dock {
             width: 100%;
-            max-width: 332px;
+            max-width: 336px;
             margin-top: auto;
             flex-shrink: 0;
             padding: 12px 10px 4px;
-            border-radius: 20px;
+            border-radius: 18px;
             background: rgba(9, 9, 13, 0.90);
-            box-shadow: 0 0 38px 22px rgba(9, 9, 13, 0.90);
+            box-shadow: 0 0 36px 20px rgba(9, 9, 13, 0.90);
             display: flex;
             flex-direction: column;
             align-items: center;
@@ -143,8 +143,8 @@ export const authSplashStyles = `
             box-sizing: border-box;
         }
         body.theme-warm-sand .auth-splash-dock {
-            background: rgba(248, 247, 250, 0.93);
-            box-shadow: 0 0 38px 22px rgba(248, 247, 250, 0.93);
+            background: rgba(248, 247, 250, 0.94);
+            box-shadow: 0 0 36px 20px rgba(248, 247, 250, 0.94);
         }
 
         .auth-splash-actions {
@@ -156,11 +156,11 @@ export const authSplashStyles = `
         }
         .auth-splash-primary-btn {
             width: 100%;
-            min-height: 42px;
+            min-height: 40px;
             padding: 9px 14px;
             margin-top: 0;
             border: none;
-            border-radius: 11px;
+            border-radius: 10px;
             background-color: var(--btn-primary);
             background-image: none;
             color: #FFFFFF;
@@ -174,8 +174,8 @@ export const authSplashStyles = `
             justify-content: center;
             gap: 8px;
             cursor: pointer;
-            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 1px 2px rgba(0, 0, 0, 0.45), 0 8px 22px -6px rgba(124, 58, 237, 0.50);
-            transition: transform 120ms ease, box-shadow 160ms ease;
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 1px 2px rgba(0, 0, 0, 0.45), 0 8px 20px -6px rgba(124, 58, 237, 0.48);
+            transition: transform 120ms ease, box-shadow 160ms ease, background-color 140ms ease;
         }
         .auth-splash-primary-btn:hover {
             background-color: #6D28D9;
@@ -251,20 +251,20 @@ export const authSplashStyles = `
             align-items: center;
             gap: 8px;
             width: 100%;
-            min-height: 40px;
+            min-height: 38px;
             margin-top: 0;
             padding: 8px 12px;
-            border-radius: 11px;
-            background: rgba(19, 16, 29, 0.82);
+            border-radius: 10px;
+            background: rgba(20, 20, 24, 0.90);
             background-image: none;
             backdrop-filter: blur(12px);
-            border: 1px solid rgba(196, 181, 253, 0.14);
-            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 4px 14px -6px rgba(0, 0, 0, 0.55);
+            border: 1px solid rgba(255, 255, 255, 0.095);
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 2px 8px rgba(0, 0, 0, 0.32);
             font-family: inherit;
-            font-size: 12.5px;
+            font-size: 12px;
             font-weight: 500;
             text-align: center;
-            color: #E6DFF5;
+            color: #ECECF2;
             cursor: pointer;
             text-decoration: none;
             transition: none;
@@ -272,49 +272,49 @@ export const authSplashStyles = `
         .auth-splash-secondary-btn:hover,
         .auth-splash-secondary-btn:focus-visible,
         .auth-splash-secondary-btn[aria-expanded="true"] {
-            background: rgba(31, 24, 48, 0.94);
-            border-color: rgba(196, 181, 253, 0.38);
-            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 6px 18px -8px rgba(124, 58, 237, 0.35);
+            background: rgba(30, 30, 37, 0.96);
+            border-color: rgba(255, 255, 255, 0.18);
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10), 0 4px 12px rgba(0, 0, 0, 0.38);
             color: #FFFFFF;
         }
         body.theme-warm-sand .auth-splash-secondary-btn {
-            background: rgba(255, 255, 255, 0.94);
-            border-color: #DDD4EE;
-            box-shadow: inset 0 1px 0 #FFFFFF, 0 2px 6px rgba(31, 27, 41, 0.05);
-            color: #2E2346;
+            background: #FFFFFF;
+            border-color: rgba(20, 20, 24, 0.11);
+            box-shadow: 0 1px 3px rgba(16, 16, 20, 0.05);
+            color: #18181C;
         }
         body.theme-warm-sand .auth-splash-secondary-btn:hover,
         body.theme-warm-sand .auth-splash-secondary-btn:focus-visible,
         body.theme-warm-sand .auth-splash-secondary-btn[aria-expanded="true"] {
-            background: #F6F2FF;
-            border-color: #A78BFA;
-            box-shadow: inset 0 1px 0 #FFFFFF, 0 4px 12px -4px rgba(109, 40, 217, 0.18);
-            color: #1E1533;
+            background: #F7F6F2;
+            border-color: rgba(20, 20, 24, 0.20);
+            box-shadow: 0 2px 6px rgba(16, 16, 20, 0.07);
+            color: #141417;
         }
         .auth-btn-lead-icon {
             width: 14px;
             height: 14px;
             justify-self: start;
-            color: #9D8AC4;
+            color: #A1A1AE;
             flex-shrink: 0;
         }
         body.theme-warm-sand .auth-btn-lead-icon {
-            color: #6D28D9;
+            color: #52525B;
         }
         .auth-btn-chevron {
             width: 13px;
             height: 13px;
             justify-self: end;
-            color: #8B7CAE;
+            color: #828290;
             flex-shrink: 0;
             transition: transform 160ms ease;
         }
         .auth-splash-secondary-btn[aria-expanded="true"] .auth-btn-chevron {
             transform: rotate(180deg);
-            color: #C4B5FD;
+            color: #E4E4EC;
         }
         body.theme-warm-sand .auth-splash-secondary-btn[aria-expanded="true"] .auth-btn-chevron {
-            color: #6D28D9;
+            color: #18181C;
         }
         .auth-manual-box {
             width: 100%;
@@ -335,20 +335,20 @@ export const authSplashStyles = `
             align-items: center;
             gap: 4px;
             padding: 4px 4px 4px 10px;
-            border-radius: 11px;
-            background: rgba(12, 10, 19, 0.95);
-            border: 1px solid rgba(196, 181, 253, 0.22);
-            box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.48), 0 8px 22px -10px rgba(0, 0, 0, 0.72);
+            border-radius: 10px;
+            background: #141418;
+            border: 1px solid rgba(255, 255, 255, 0.11);
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 4px 14px rgba(0, 0, 0, 0.42);
             transition: border-color 140ms ease, box-shadow 140ms ease;
         }
         .auth-key-shell:focus-within {
-            border-color: #9F6BFF;
-            box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.42), 0 0 0 3px rgba(124, 58, 237, 0.24);
+            border-color: #9D7AFF;
+            box-shadow: 0 0 0 2px rgba(157, 122, 255, 0.22);
         }
         body.theme-warm-sand .auth-key-shell {
             background: #FFFFFF;
-            border-color: #CFC3E6;
-            box-shadow: inset 0 1px 3px rgba(76, 29, 149, 0.06), 0 2px 8px rgba(31, 27, 41, 0.05);
+            border-color: rgba(20, 20, 24, 0.14);
+            box-shadow: 0 1px 3px rgba(16, 16, 20, 0.05);
         }
         body.theme-warm-sand .auth-key-shell:focus-within {
             border-color: #6D28D9;
@@ -450,15 +450,15 @@ export const authSplashStyles = `
             min-height: 32px;
             height: 32px;
             margin: 0;
-            padding: 0 10px;
-            border-radius: 8px;
+            padding: 0 11px;
+            border-radius: 7px;
             flex-shrink: 0;
             white-space: nowrap;
-            background-color: #7C3AED;
+            background-color: #F4F4F6;
             background-image: none;
-            color: #FFFFFF;
+            color: #0C0C0E;
             border: none;
-            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15), 0 1px 2px rgba(0, 0, 0, 0.28);
+            box-shadow: none;
             font-family: inherit;
             font-size: 11.5px;
             font-weight: 600;
@@ -466,25 +466,27 @@ export const authSplashStyles = `
             transition: none;
         }
         .auth-key-submit-btn:hover {
-            background-color: #6D28D9;
+            background-color: #E4E4E9;
             background-image: none;
-            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.20), 0 2px 4px rgba(0, 0, 0, 0.32);
-            color: #FFFFFF;
+            box-shadow: none;
+            color: #0C0C0E;
         }
         .auth-key-submit-btn:focus-visible {
             outline: 2px solid #C4B5FD;
             outline-offset: 2px;
         }
         body.theme-warm-sand .auth-key-submit-btn {
-            background-color: #6D28D9;
+            background-color: #18181C;
             background-image: none;
             border: none;
-            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15), 0 1px 2px rgba(31, 27, 41, 0.18);
+            color: #FFFFFF;
+            box-shadow: none;
         }
         body.theme-warm-sand .auth-key-submit-btn:hover {
-            background-color: #5B21B6;
+            background-color: #27272E;
             background-image: none;
-            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.20), 0 2px 4px rgba(31, 27, 41, 0.22);
+            color: #FFFFFF;
+            box-shadow: none;
         }
         .auth-splash-error {
             padding: 2px 4px 0;
@@ -546,19 +548,19 @@ export const authSplashStyles = `
             border-radius: 999px;
             padding: 4px 10px;
             font-family: inherit;
-            font-size: 11.5px;
-            font-weight: 400;
+            font-size: 11px;
+            font-weight: 500;
             line-height: 1.35;
             white-space: normal;
             text-align: center;
-            color: #8C8894;
+            color: #9696A3;
             cursor: pointer;
             transition: none;
         }
         body.theme-warm-sand .auth-splash-guest-btn {
             background: rgba(248, 247, 250, 0.94);
             box-shadow: none;
-            color: #5C5866;
+            color: #52525E;
         }
         .auth-splash-guest-btn:hover,
         .auth-splash-guest-btn:focus-visible {

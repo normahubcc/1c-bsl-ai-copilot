@@ -143,7 +143,7 @@ def main() -> None:
         if model_settings.get("normahub1c.customModel", {}).get("type") != "string":
             fail("normahub1c.customModel setting must be declared")
         banner = packaged.get("galleryBanner") or {}
-        if banner.get("color") != "#16151C" or banner.get("theme") != "dark":
+        if banner.get("color") != "#0C0C0E" or banner.get("theme") != "dark":
             fail(f"Invalid galleryBanner: {banner}")
         if "onStartupFinished" in (packaged.get("activationEvents") or []):
             fail("onStartupFinished must not be present in scoped activationEvents")
