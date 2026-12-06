@@ -156,7 +156,8 @@ async function run() {
     const rootDir = path.resolve(__dirname, '..');
     const tmpDirs = [];
     const mkTmp = prefix => {
-        const d = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+        const realpathNative = fs.realpathSync.native || fs.realpathSync;
+        const d = realpathNative(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
         tmpDirs.push(d);
         return d;
     };

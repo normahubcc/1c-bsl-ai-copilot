@@ -103,8 +103,15 @@ const mockVscode = {
         textDocuments: mockOpenDocs,
         workspaceFolders: mockFolders,
         getWorkspaceFolder: uri => {
-            const target = typeof uri?.toString === 'function' ? uri.toString() : String(uri || '');
-            return mockFolders.find(f => target.startsWith(f.uri.toString() + '/') || target === f.uri.toString());
+            const norm = s => {
+                const clean = String(s || '').replace(/\\/g, '/').replace(/\/+$/, '');
+                return process.platform === 'win32' ? clean.toLowerCase() : clean;
+            };
+            const target = norm(typeof uri?.toString === 'function' ? uri.toString() : uri);
+            return mockFolders.find(f => {
+                const base = norm(f.uri.toString());
+                return target === base || target.startsWith(`${base}/`);
+            });
         },
         getConfiguration: section => section === 'http'
             ? { get: (_k, d) => d }
@@ -197,7 +204,8 @@ function makeDoc(filePath, lines, rootFolder) {
 async function run() {
     const tempDirs = [];
     const mkTmp = prefix => {
-        const d = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+        const realpathNative = fs.realpathSync.native || fs.realpathSync;
+        const d = realpathNative(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
         tempDirs.push(d);
         return d;
     };
