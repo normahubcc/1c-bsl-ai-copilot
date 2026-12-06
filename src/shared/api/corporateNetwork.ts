@@ -89,7 +89,6 @@ export function getKeepAliveAgent(protocol: 'http:' | 'https:', ca?: string[]): 
         keepAliveMsecs: 15_000,
         maxSockets: 6,
         maxFreeSockets: 2,
-        timeout: 60_000,
     };
     const agent = isHttps
         ? new https.Agent({ ...commonOpts, ...(ca && ca.length > 0 ? { ca } : {}) })

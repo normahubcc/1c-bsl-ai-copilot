@@ -121,6 +121,7 @@ export function activate(context: vscode.ExtensionContext) {
                 || event.affectsConfiguration('normahub1c.customModel')
                 || event.affectsConfiguration('normahub1c.customReasoningModel')
                 || event.affectsConfiguration('normahub1c.customAutocompleteModel')
+                || event.affectsConfiguration('normahub1c.taskTimeoutMs')
                 || event.affectsConfiguration('normahub1c.proxyUrl')
                 || event.affectsConfiguration('normahub1c.caCertPath')
                 || event.affectsConfiguration('normahub1c.dlpEnabled')
@@ -130,6 +131,13 @@ export function activate(context: vscode.ExtensionContext) {
                 || event.affectsConfiguration('normahub1c.airGappedOnly')
             ) {
                 void sidecarLauncher.restartIfRunning().then(() => sidebarProvider.refreshSidecarStatus());
+            }
+            if (
+                event.affectsConfiguration('normahub1c.taskTimeoutMs')
+                || event.affectsConfiguration('normahub1c.reasoningModel')
+                || event.affectsConfiguration('normahub1c.autocompleteModel')
+            ) {
+                sidebarProvider.syncPreferences();
             }
         }),
         vscode.window.registerWebviewViewProvider('normahub1c.mainView', sidebarProvider)

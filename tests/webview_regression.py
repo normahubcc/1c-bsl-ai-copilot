@@ -1,6 +1,8 @@
 """Verify production Webview UI using a controlled host bridge, without preview demos."""
+import json
 from pathlib import Path
 import os
+import subprocess
 import tempfile
 from playwright.sync_api import sync_playwright, expect
 
@@ -696,12 +698,25 @@ def run_regression():
         page.locator("#cockpitModelInfoBtn").click()
         expect(page.locator("#cockpitModelInfoTip")).to_be_visible()
         expect(page.locator("#cockpitModelInfoTip")).to_contain_text("Norma")
+        align_box = page.evaluate("""() => {
+            const tip = document.getElementById('cockpitModelInfoTip').getBoundingClientRect();
+            const bar = document.querySelector('.pilot-composer-bar').getBoundingClientRect();
+            return { tipRight: tip.right, barRight: bar.right, tipLeft: tip.left, barLeft: bar.left };
+        }""")
+        assert abs(align_box["tipRight"] - align_box["barRight"]) <= 2.5, f"Popover must align to right edge of composer bar: {align_box}"
+        assert align_box["tipLeft"] > align_box["barLeft"] + 20, f"Popover should not hug left edge above Mode select: {align_box}"
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), "Cockpit popover overflow at 380px"
         page.set_viewport_size({"width": 220, "height": 760})
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), "Cockpit popover overflow at 220px"
         page.keyboard.press("Escape")
         expect(page.locator("#cockpitModelInfoTip")).to_be_hidden()
         page.set_viewport_size({"width": 380, "height": 760})
+
+        send({"type": "taskState", "busy": True})
+        expect(page.locator("#cockpitPromptStatus")).to_have_attribute("data-state", "loading")
+        send({"type": "taskState", "busy": False})
+        assert page.locator("#cockpitPromptStatus").inner_text().strip() == "", "Stale loading status remained after taskState(busy=false)"
+        assert (page.locator("#cockpitPromptStatus").get_attribute("data-state") or "") == ""
 
         send({"type": "taskState", "busy": True})
         send({
@@ -730,6 +745,32 @@ def run_regression():
         assert page.locator("#modelSelector").input_value() == "auto", "Fast retry must not mutate saved reasoningModel"
         send({"type": "queryResult", "code": "Запрос = Новый Запрос;", "previewId": "ref-fast-1", "targetName": "Module.bsl", "sourceCurrent": True, "message": "Готово."})
         expect(page.locator("#cockpitRetryBar")).to_be_hidden()
+
+        # English ("en") UI translation of Auto model, "?" tooltip, 1-click Retry button & queryResult autoResolvedReasoning*
+        en_cat = json.loads(subprocess.check_output(
+            ["node", "-e", "const {getWebviewCatalogue}=require('./out/shared/i18n/locales');process.stdout.write(JSON.stringify(getWebviewCatalogue('en')));"],
+            cwd=Path(__file__).resolve().parent.parent,
+            text=True,
+        ))
+        send({"type": "uiLanguageChanged", "language": "en", "catalogue": en_cat})
+        expect(page.locator("#cockpitModelSelect option[value='auto']")).to_contain_text("Auto")
+        page.locator("#cockpitModelInfoBtn").click()
+        expect(page.locator("#cockpitModelInfoTip")).to_be_visible()
+        expect(page.locator("#cockpitModelInfoTip")).to_contain_text("In Auto mode, the extension picks the fastest available model")
+        page.keyboard.press("Escape")
+        send({
+            "type": "queryResult",
+            "error": "Norma gateway timeout",
+            "canFallbackFast": True,
+            "fallbackModel": "gpt-6.1-sol",
+            "fallbackModelLabel": "GPT-6.1 Sol",
+            "retryIntent": "Остатки товаров",
+            "retryTaskKind": "query",
+            "autoResolvedReasoningModel": "claude-sonnet-5-5",
+            "autoResolvedReasoningLabel": "Claude Sonnet 5.5",
+        })
+        expect(page.locator("#btnRetryFastModel")).to_contain_text("Retry on GPT-6.1 Sol")
+        expect(page.locator("#cockpitModelInfoCurrent")).to_contain_text("Claude Sonnet 5.5")
 
         assert not errors, f"Webview runtime errors: {errors}"
         contrast_by_theme = {}
