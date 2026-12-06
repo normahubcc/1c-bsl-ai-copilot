@@ -53,5 +53,8 @@
   "setting.auditLogEnabled": "Metadaten-Audit-Einträge (Host, Modell, DLP-Anzahl, Tokens) ohne Code im Output protokollieren.",
   "command.editSelectionWithAi": "1C Copilot: Auswahl / Prozedur mit KI bearbeiten",
   "command.showDraftHistory": "1C Copilot: KI-Entwurfsverlauf",
-  "setting.draftHistoryLimit": "Maximale Anzahl der pro Arbeitsbereich gespeicherten KI-Entwürfe im Verlauf (0 deaktiviert das Speichern)."
+  "setting.draftHistoryLimit": "Maximale Anzahl der pro Arbeitsbereich gespeicherten KI-Entwürfe im Verlauf (0 deaktiviert das Speichern).",
+  "command.startSidecar": "1C Copilot: Sidecar starten",
+  "command.stopSidecar": "1C Copilot: Sidecar stoppen",
+  "command.copySidecarToken": "1C Copilot: Sidecar-Token kopieren"
 }

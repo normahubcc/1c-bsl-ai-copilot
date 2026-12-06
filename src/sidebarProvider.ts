@@ -5,6 +5,7 @@ import * as path from 'path';
 import * as crypto from 'crypto';
 import { compactCss, compactHtmlMarkup, compactInlineScript } from './shared/webview/compact';
 import { checkSidecarHealth } from './features/integrations/api/sidecarHealth';
+import { getStoredSidecarToken } from './features/integrations/api/sidecarLauncher';
 import { NormaHubClient } from './normahubClient';
 import { gatewayErrorMessage } from './shared/api/gatewayErrors';
 import { stripMarkdownCodeFenceStreaming } from './shared/api/sseParser';
@@ -138,6 +139,10 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
 
     public async notifyAuthChanged(): Promise<void> {
         await this._refreshAuthStatus?.();
+    }
+
+    public async refreshSidecarStatus(): Promise<void> {
+        if (this._ready) await this._handleCheckSidecar();
     }
 
     public async runSelectionEdit(instruction: string): Promise<void> {
@@ -722,6 +727,20 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                     await this._handleCheckSidecar();
                     break;
 
+                case 'startSidecar':
+                    await vscode.commands.executeCommand('normahub1c.startSidecar');
+                    await this._handleCheckSidecar();
+                    break;
+
+                case 'stopSidecar':
+                    await vscode.commands.executeCommand('normahub1c.stopSidecar');
+                    await this._handleCheckSidecar();
+                    break;
+
+                case 'copySidecarToken':
+                    await vscode.commands.executeCommand('normahub1c.copySidecarToken');
+                    break;
+
                 case 'openWorkspaceFile':
                     await this._handleOpenWorkspaceFile(data.relativePath);
                     break;
@@ -1263,7 +1282,8 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
     }
 
     private async _handleCheckSidecar() {
-        this._postMessage({ type: 'sidecarStatus', ...await checkSidecarHealth() });
+        const token = await getStoredSidecarToken(this._context) ?? process.env.SIDECAR_AUTH_TOKEN;
+        this._postMessage({ type: 'sidecarStatus', ...await checkSidecarHealth(token) });
     }
 
     private async _handleOpenWorkspaceFile(relativePath: string) {
@@ -1889,6 +1909,11 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                 </div>
                 <div id="sidecarStatusIndicator" class="sidecar-status-row">
                     <span class="badge badge-warn"><span data-i18n="Опрос статуса...">Опрос статуса...</span></span>
+                </div>
+                <div class="btn-group">
+                    <button id="btnStartSidecar" class="sm" type="button" data-action="startSidecar"><span data-i18n="Запустить">Запустить</span></button>
+                    <button id="btnStopSidecar" class="sm secondary" type="button" data-action="stopSidecar"><span data-i18n="Остановить">Остановить</span></button>
+                    <button id="btnCopySidecarToken" class="sm secondary" type="button" data-action="copySidecarToken"><span data-i18n="Токен">Токен</span></button>
                 </div>
                 <div class="form-hint"><span data-i18n="Sidecar слушает">Sidecar слушает</span> <code>http://127.0.0.1:18833</code> <span data-i18n="для работы внутри Конфигуратора 1С и TurboConf.">для работы внутри Конфигуратора 1С и TurboConf.</span></div>
             </section>
@@ -3128,6 +3153,9 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                 case 'scanMetadata': scanMetadata(); break;
                 case 'openWorkspaceFile': openWorkspaceFile(target.dataset.file || ''); break;
                 case 'checkSidecar': checkSidecar(); break;
+                case 'startSidecar': pm({ type: 'startSidecar' }); break;
+                case 'stopSidecar': pm({ type: 'stopSidecar' }); break;
+                case 'copySidecarToken': pm({ type: 'copySidecarToken' }); break;
                 case 'toggleSettingsKeyVisibility': toggleSettingsKeyVisibility(); break;
                 case 'saveKey': saveKey(); break;
                 case 'saveProviderConfig': saveProviderConfig(); break;

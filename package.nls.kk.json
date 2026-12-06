@@ -53,5 +53,8 @@
   "setting.auditLogEnabled": "Output арнасына кодсыз AI сұрау метадеректерін (хост, модель, DLP, токендер) жазу.",
   "command.editSelectionWithAi": "1С Copilot: Таңдауды / процедураны AI арқылы өңдеу",
   "command.showDraftHistory": "1С Copilot: AI нұсқалар тарихы",
-  "setting.draftHistoryLimit": "Жоба бойынша тарихта сақталатын соңғы AI нұсқалар саны (0 — сақтамау)."
+  "setting.draftHistoryLimit": "Жоба бойынша тарихта сақталатын соңғы AI нұсқалар саны (0 — сақтамау).",
+  "command.startSidecar": "1С Copilot: Sidecar іске қосу",
+  "command.stopSidecar": "1С Copilot: Sidecar тоқтату",
+  "command.copySidecarToken": "1С Copilot: Sidecar токенін көшіру"
 }

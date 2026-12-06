@@ -2,11 +2,11 @@ import * as http from 'http';
 
 export interface SidecarStatus { online: boolean; info?: { version: string }; error?: string }
 
-export function checkSidecarHealth(): Promise<SidecarStatus> {
+export function checkSidecarHealth(authToken?: string): Promise<SidecarStatus> {
     return new Promise(resolve => {
         let done = false;
         const finish = (result: SidecarStatus) => { if (!done) { done = true; resolve(result); } };
-        const token = process.env.SIDECAR_AUTH_TOKEN;
+        const token = authToken !== undefined ? authToken : process.env.SIDECAR_AUTH_TOKEN;
         const req = http.get('http://127.0.0.1:18833/health', {
             timeout: 1500, headers: token ? { Authorization: `Bearer ${token}` } : {}
         }, res => {

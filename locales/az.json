@@ -507,5 +507,12 @@
   "История AI-черновиков (последние генерации)": "AI qaralama tarixçəsi (son generasiyalar)",
   "История черновиков очищена.": "Qaralama tarixçəsi təmizləndi.",
   "$(history) История AI-черновиков": "$(history) AI qaralama tarixçəsi",
-  "Открыть ранее сгенерированные запросы и BSL-код": "Əvvəl yaradılmış sorğuları və BSL kodunu aç"
+  "Открыть ранее сгенерированные запросы и BSL-код": "Əvvəl yaradılmış sorğuları və BSL kodunu aç",
+  "Запустить": "Başlat",
+  "Токен": "Token",
+  "Sidecar уже запущен на 127.0.0.1:18833.": "Sidecar artıq 127.0.0.1:18833 ünvanında işləyir.",
+  "Sidecar запущен на 127.0.0.1:18833.": "Sidecar 127.0.0.1:18833 ünvanında işə salındı.",
+  "Не удалось запустить Sidecar.": "Sidecar işə salınmadı.",
+  "Sidecar остановлен.": "Sidecar dayandırıldı.",
+  "Токен авторизации Sidecar скопирован в буфер обмена.": "Sidecar avtorizasiya tokeni buferə kopyalandı."
 }

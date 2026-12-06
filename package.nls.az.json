@@ -53,5 +53,8 @@
   "setting.auditLogEnabled": "Output kanalına kod olmadan AI sorğu metadata qeydlərini (host, model, DLP, tokenlər) yazmaq.",
   "command.editSelectionWithAi": "1C Copilot: Seçimi / proseduru AI ilə dəyiş",
   "command.showDraftHistory": "1C Copilot: AI qaralama tarixçəsi",
-  "setting.draftHistoryLimit": "Hər layihə üçün tarixçədə saxlanılan AI qaralamalarının maksimum sayı (0 — yadda saxlamaq deaktivdir)."
+  "setting.draftHistoryLimit": "Hər layihə üçün tarixçədə saxlanılan AI qaralamalarının maksimum sayı (0 — yadda saxlamaq deaktivdir).",
+  "command.startSidecar": "1C Copilot: Sidecar-ı başlat",
+  "command.stopSidecar": "1C Copilot: Sidecar-ı dayandır",
+  "command.copySidecarToken": "1C Copilot: Sidecar tokenini kopyala"
 }

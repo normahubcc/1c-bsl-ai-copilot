@@ -53,5 +53,8 @@
   "setting.auditLogEnabled": "Записувати метадані AI-запитів (хост, модель, DLP, токени) в Output без коду.",
   "command.editSelectionWithAi": "1С Copilot: Змінити виділення / процедуру з AI",
   "command.showDraftHistory": "1С Copilot: Історія AI-чернеток",
-  "setting.draftHistoryLimit": "Максимум останніх AI-чернеток на проєкт в історії (0 — не зберігати)."
+  "setting.draftHistoryLimit": "Максимум останніх AI-чернеток на проєкт в історії (0 — не зберігати).",
+  "command.startSidecar": "1С Copilot: Запустити Sidecar",
+  "command.stopSidecar": "1С Copilot: Зупинити Sidecar",
+  "command.copySidecarToken": "1С Copilot: Скопіювати токен Sidecar"
 }

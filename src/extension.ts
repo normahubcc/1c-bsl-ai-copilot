@@ -17,11 +17,13 @@ import { watchEditorTargetLifecycle } from './features/apply-code/model/targetLi
 import { captureRangeTarget } from './features/apply-code/model/previewStore';
 import { registerNormahubAuthUriHandler } from './features/onboarding/api/authUriHandler';
 import { isPathIgnoredForAi } from './shared/security/ignorePolicy';
+import { ManagedSidecarLauncher, ensureSidecarToken } from './features/integrations/api/sidecarLauncher';
 
 let statusBarItem: vscode.StatusBarItem;
 let diagnostics: vscode.DiagnosticCollection;
 let extensionUiLanguage: UiLanguage = 'ru';
 let statusBarSource = '';
+let activeSidecarLauncher: ManagedSidecarLauncher | undefined;
 const uiText = (source: string) => translateText(source, extensionUiLanguage);
 function setStatusBarText(source: string) {
     statusBarSource = source;
@@ -94,7 +96,10 @@ export function activate(context: vscode.ExtensionContext) {
             void updateStatusBar(context);
         }
     );
+    const sidecarLauncher = new ManagedSidecarLauncher(context);
+    activeSidecarLauncher = sidecarLauncher;
     context.subscriptions.push(
+        sidecarLauncher,
         vscode.workspace.onDidChangeConfiguration(event => {
             if (event.affectsConfiguration('normahub1c.auditDisabledRules')) {
                 diagnosticsController.refreshOpenDocuments(vscode.workspace.textDocuments);
@@ -107,6 +112,23 @@ export function activate(context: vscode.ExtensionContext) {
             ) {
                 void updateStatusBar(context);
                 void sidebarProvider.notifyAuthChanged();
+            }
+            if (
+                event.affectsConfiguration('normahub1c.baseUrl')
+                || event.affectsConfiguration('normahub1c.reasoningModel')
+                || event.affectsConfiguration('normahub1c.autocompleteModel')
+                || event.affectsConfiguration('normahub1c.customModel')
+                || event.affectsConfiguration('normahub1c.customReasoningModel')
+                || event.affectsConfiguration('normahub1c.customAutocompleteModel')
+                || event.affectsConfiguration('normahub1c.proxyUrl')
+                || event.affectsConfiguration('normahub1c.caCertPath')
+                || event.affectsConfiguration('normahub1c.dlpEnabled')
+                || event.affectsConfiguration('normahub1c.dlpRedactPii')
+                || event.affectsConfiguration('normahub1c.retryUncertainRequests')
+                || event.affectsConfiguration('normahub1c.allowInsecurePrivateHttp')
+                || event.affectsConfiguration('normahub1c.airGappedOnly')
+            ) {
+                void sidecarLauncher.restartIfRunning().then(() => sidebarProvider.refreshSidecarStatus());
             }
         }),
         vscode.window.registerWebviewViewProvider('normahub1c.mainView', sidebarProvider)
@@ -124,11 +146,13 @@ export function activate(context: vscode.ExtensionContext) {
         );
     }
 
-    if (context.secrets.onDidChange) {
+    if (context.secrets?.onDidChange) {
         context.subscriptions.push(
-            context.secrets.onDidChange(() => {
+            context.secrets.onDidChange(e => {
+                if ((e as { key?: string })?.key === 'normahub1c.sidecarToken') return;
                 void updateStatusBar(context);
                 void sidebarProvider.notifyAuthChanged();
+                void sidecarLauncher.restartIfRunning().then(() => sidebarProvider.refreshSidecarStatus());
             })
         );
     }
@@ -262,8 +286,33 @@ export function activate(context: vscode.ExtensionContext) {
                 await updateStatusBar(context);
                 await sidebarProvider.notifyAuthChanged();
             }
+        }),
+        vscode.commands.registerCommand('normahub1c.startSidecar', async () => {
+            const res = await sidecarLauncher.start();
+            await sidebarProvider.refreshSidecarStatus();
+            if (res.ok) {
+                vscode.window.showInformationMessage(uiText(res.alreadyRunning ? 'Sidecar уже запущен на 127.0.0.1:18833.' : 'Sidecar запущен на 127.0.0.1:18833.'));
+            } else {
+                vscode.window.showErrorMessage(uiText(res.error || 'Не удалось запустить Sidecar.'));
+            }
+        }),
+        vscode.commands.registerCommand('normahub1c.stopSidecar', async () => {
+            await sidecarLauncher.stop();
+            await sidebarProvider.refreshSidecarStatus();
+            vscode.window.showInformationMessage(uiText('Sidecar остановлен.'));
+        }),
+        vscode.commands.registerCommand('normahub1c.copySidecarToken', async () => {
+            const token = await ensureSidecarToken(context);
+            process.env.SIDECAR_AUTH_TOKEN = token;
+            await vscode.env.clipboard.writeText(token);
+            vscode.window.showInformationMessage(uiText('Токен авторизации Sidecar скопирован в буфер обмена.'));
         })
     );
+}
+
+export async function deactivate(): Promise<void> {
+    await activeSidecarLauncher?.stop();
+    activeSidecarLauncher = undefined;
 }
 
 interface CachedGatewayStatus {

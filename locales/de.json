@@ -507,5 +507,12 @@
   "История AI-черновиков (последние генерации)": "KI-Entwurfsverlauf (letzte Generierungen)",
   "История черновиков очищена.": "Entwurfsverlauf geleert.",
   "$(history) История AI-черновиков": "$(history) KI-Entwurfsverlauf",
-  "Открыть ранее сгенерированные запросы и BSL-код": "Zuvor generierte Abfragen und BSL-Code öffnen"
+  "Открыть ранее сгенерированные запросы и BSL-код": "Zuvor generierte Abfragen und BSL-Code öffnen",
+  "Запустить": "Starten",
+  "Токен": "Token",
+  "Sidecar уже запущен на 127.0.0.1:18833.": "Sidecar läuft bereits auf 127.0.0.1:18833.",
+  "Sidecar запущен на 127.0.0.1:18833.": "Sidecar auf 127.0.0.1:18833 gestartet.",
+  "Не удалось запустить Sidecar.": "Sidecar konnte nicht gestartet werden.",
+  "Sidecar остановлен.": "Sidecar gestoppt.",
+  "Токен авторизации Sidecar скопирован в буфер обмена.": "Sidecar-Autorisierungstoken in die Zwischenablage kopiert."
 }

@@ -53,5 +53,8 @@
   "setting.auditLogEnabled": "Output kanaliga kodsiz AI so'rov metama'lumotlarini (xost, model, DLP, tokenlar) yozish.",
   "command.editSelectionWithAi": "1C Copilot: Tanlov / protsedurani AI bilan tahrirlash",
   "command.showDraftHistory": "1C Copilot: AI qoralamalar tarixi",
-  "setting.draftHistoryLimit": "Har bir loyiha tarixida saqlanadigan oxirgi AI qoralamalarining maksimal soni (0 — o'chirish)."
+  "setting.draftHistoryLimit": "Har bir loyiha tarixida saqlanadigan oxirgi AI qoralamalarining maksimal soni (0 — o'chirish).",
+  "command.startSidecar": "1C Copilot: Sidecar-ni ishga tushirish",
+  "command.stopSidecar": "1C Copilot: Sidecar-ni to'xtatish",
+  "command.copySidecarToken": "1C Copilot: Sidecar tokenini nusxalash"
 }

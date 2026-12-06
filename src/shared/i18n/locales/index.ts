@@ -475,6 +475,8 @@ export const WEBVIEW_ACTIVE_KEYS: readonly string[] = [
     'Исправить замечания ИТС',
     'Локальная проверка ИТС: замечаний нет',
     'Локальная проверка ИТС: {count} замечаний',
+    'Запустить',
+    'Токен',
 ];
 
 export interface WebviewLocaleBundle {

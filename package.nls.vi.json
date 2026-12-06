@@ -53,5 +53,8 @@
   "setting.auditLogEnabled": "Ghi nhật ký siêu dữ liệu kiểm toán AI (máy chủ, mô hình, DLP, token) vào Output không chứa mã.",
   "command.editSelectionWithAi": "1C Copilot: Chỉnh sửa vùng chọn / thủ tục bằng AI",
   "command.showDraftHistory": "1C Copilot: Lịch sử bản nháp AI",
-  "setting.draftHistoryLimit": "Số lượng bản nháp AI tối đa lưu trong lịch sử cho mỗi dự án (0 để tắt lưu)."
+  "setting.draftHistoryLimit": "Số lượng bản nháp AI tối đa lưu trong lịch sử cho mỗi dự án (0 để tắt lưu).",
+  "command.startSidecar": "1C Copilot: Khởi động Sidecar",
+  "command.stopSidecar": "1C Copilot: Dừng Sidecar",
+  "command.copySidecarToken": "1C Copilot: Sao chép token Sidecar"
 }
