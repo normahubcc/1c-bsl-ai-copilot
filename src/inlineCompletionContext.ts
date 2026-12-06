@@ -458,9 +458,13 @@ ${snapshot.bsp}`;
 }
 
 export function renderInlineUserPrompt(prefix: string, suffix: string): string {
-    return suffix.trim()
-        ? `КОД ДО КУРСОРА:\n${prefix}\n\nКОД ПОСЛЕ КУРСОРА:\n${suffix}\n\nНапиши ТОЛЬКО код для вставки на позиции курсора без обратных кавычек.`
-        : `КОД ДО КУРСОРА:\n${prefix}\n\nНапиши ТОЛЬКО код продолжения на позиции курсора без обратных кавычек.`;
+    if (!suffix.trim()) {
+        return `КОД ДО КУРСОРА:\n${prefix}\n\nНапиши ТОЛЬКО код продолжения на позиции курсора без обратных кавычек.`;
+    }
+    const closerHint = /^[\t ]*[);,\]]/.test(suffix)
+        ? ' Заверши ТОЛЬКО текущее выражение до символов после курсора, не повторяй закрывающие скобки и не дописывай следующие строки.'
+        : '';
+    return `КОД ДО КУРСОРА:\n${prefix}\n\nКОД ПОСЛЕ КУРСОРА:\n${suffix}\n\nНапиши ТОЛЬКО код для вставки на позиции курсора без обратных кавычек.${closerHint}`;
 }
 
 /** Full invalidation: workspace switch, config change (via mtime), manual rescan, explicit clear. */

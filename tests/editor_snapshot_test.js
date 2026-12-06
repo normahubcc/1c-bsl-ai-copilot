@@ -158,13 +158,18 @@ test('Long task routes share a bounded 60-second attempt while preserving model 
     settings.reasoningModel = 'deepseek-v4.1-flash-1017';
     await runAiTask(context, 'query', 'Тест', captureTaskContext());
     assert.equal(request[1], 'deepseek-v4.1-flash-1017');
-    assert.equal(request[5], 6000);
+    assert.equal(request[5], 8000);
     assert.equal(request[6].timeoutMs, 60000);
     assert.equal(request[6].retry.operationTimeoutMs, 125000);
     assert.equal(request[6].retry.retryUncertain, true);
     assert.equal(typeof request[6].retry.beforeRetry, 'function');
     assert.match(request[2], /Не добавляй таблицы и соединения/);
     settings.reasoningModel = 'gpt-6-sol';
+    await runAiTask(context, 'query', 'Тест', captureTaskContext());
+    assert.equal(request[5], 8000);
+    assert.equal(request[6].timeoutMs, 120000);
+    assert.equal(request[6].retry.operationTimeoutMs, 245000);
+    settings.reasoningModel = 'gpt-6.1-sol';
     await runAiTask(context, 'query', 'Тест', captureTaskContext());
     assert.equal(request[5], 3000);
     assert.equal(request[6].timeoutMs, 60000);
@@ -301,6 +306,19 @@ test('Large module task capture extracts the procedure around the cursor instead
     assert.ok(captured.code.includes('ЦелеваяПроцедураПроведения'), 'Captured context must include enclosing procedure');
     assert.ok(captured.code.includes('КлючевойКомментарий'), 'Captured context must include cursor line');
     assert.ok(!captured.code.startsWith('// Заполнитель модуля строка 0'), 'Must not start blindly from line 0 when cursor is deep in module');
+});
+
+test('runAiTask extracts single fenced BSL block wrapped in brief prose while rejecting multi-fence or prose-only answers', async () => {
+    makeEditor();
+    transport = async () => 'Вот запрос по задаче:\n```bsl\nЗапрос.Текст = "ВЫБРАТЬ 1 КАК П";\n```\nГотово.';
+    const wrapped = await runAiTask(context, 'query', 'Проверить запрос', captureTaskContext());
+    assert.equal(wrapped.code, 'Запрос.Текст = "ВЫБРАТЬ 1 КАК П";');
+
+    transport = async () => '```bsl\nЗапрос = Новый Запрос;\n```\nИ второй блок:\n```bsl\nЗапрос.Выполнить();\n```';
+    await assert.rejects(runAiTask(context, 'query', 'Проверить запрос', captureTaskContext()), /Ответ не распознан/);
+
+    transport = async () => 'Просто текстовое объяснение без BSL кода.';
+    await assert.rejects(runAiTask(context, 'query', 'Проверить запрос', captureTaskContext()), /Ответ не распознан/);
 });
 
 (async () => {

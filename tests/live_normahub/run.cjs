@@ -19,7 +19,7 @@ if(!['source','packaged-inline','packaged-tasks'].includes(executionMode))throw 
 if(executionMode==='packaged-inline'&&(selectedCases.length!==1||selectedCases[0].kind!=='inline'))throw Error('Packaged live canary requires exactly one inline case');
 if(executionMode==='packaged-tasks'&&selectedCases.some(c=>c.kind==='inline'))throw Error('Packaged tasks select query, explain or bdd');
 const requestedModel=process.argv[7]??'gpt-6.1-sol';
-if(!['deepseek-v4.1-flash-1017','gpt-6.1-sol','gpt-6-sol'].includes(requestedModel))throw Error('Unsupported model');
+if(!['deepseek-v4.1-flash-1017','gpt-6.2-sol','gpt-6.1-sol','gpt-6-sol','claude-opus-5-5','claude-sonnet-5-5','claude-fable-5-2','gemini-4-carbon'].includes(requestedModel))throw Error('Unsupported model');
 const binary=process.argv[8]??'code';if(!['code','cursor'].includes(binary))throw Error('Unsupported IDE');
 const controlledPreflight=process.argv[9]==='controlled';
 if(process.argv[9]&&!controlledPreflight)throw Error('Invalid preflight mode');

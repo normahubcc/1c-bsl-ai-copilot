@@ -221,6 +221,35 @@ function countMatches(re: RegExp, text: string): number {
     return n;
 }
 
+/** String/comment-aware paren and bracket balance scanner continuing from prefix state. */
+function scanDelimiterDelta(
+    text: string,
+    start: PrefixState
+): { ok: boolean; paren: number; bracket: number; clean: string } {
+    const scan = blankStringsAndComments(text, start.inString);
+    if (scan.unclosedQuote || /[{}]/.test(scan.clean)) {
+        return { ok: false, paren: start.paren, bracket: start.bracket, clean: scan.clean };
+    }
+    let paren = start.paren;
+    let bracket = start.bracket;
+    for (const ch of scan.clean) {
+        if (ch === '(') {
+            paren++;
+        } else if (ch === ')') {
+            if (--paren < 0) {
+                return { ok: false, paren, bracket, clean: scan.clean };
+            }
+        } else if (ch === '[') {
+            bracket++;
+        } else if (ch === ']') {
+            if (--bracket < 0) {
+                return { ok: false, paren, bracket, clean: scan.clean };
+            }
+        }
+    }
+    return { ok: true, paren, bracket, clean: scan.clean };
+}
+
 export function normalizeInlineCompletion(
     raw: unknown,
     input: NormalizationInput
@@ -285,6 +314,26 @@ export function normalizeInlineCompletion(
         return null;
     }
 
+    const suffixFirst = (input.suffix || '').split('\n')[0].trim();
+    // A short existing closer is still part of the editor buffer. Keeping a
+    // model-echoed `);` before that suffix produces invalid `););` after Tab.
+    const shortStructuralSuffix = /^[);,\]]{1,2}$/.test(suffixFirst);
+    const start = prefixDepth(input.prefix);
+
+    if (shortStructuralSuffix && lines.length > 1) {
+        const firstLine = lines[0].trimEnd();
+        if (firstLine.endsWith(suffixFirst)) {
+            const candidate = firstLine.slice(0, firstLine.length - suffixFirst.length).trimEnd();
+            if (candidate) {
+                const candScan = scanDelimiterDelta(candidate, start);
+                if (candScan.ok && candScan.paren === start.paren && candScan.bracket === start.bracket) {
+                    lines.splice(0, lines.length, candidate);
+                    removedWrapper = true;
+                }
+            }
+        }
+    }
+
     // 3. Markdown / JSON / plain-text gates.
     for (const line of lines) {
         if (line.trim() !== '' && isMarkdownLine(line)) {
@@ -298,8 +347,7 @@ export function normalizeInlineCompletion(
 
     // A complete quoted literal is valid in an argument position, even without a semicolon.
     // Keep standalone quoted prose rejected outside an already-open call argument.
-    const prefixStateForLiteral = prefixDepth(input.prefix);
-    const allowQuotedArgument = prefixStateForLiteral.paren > 0 && !prefixStateForLiteral.inString
+    const allowQuotedArgument = start.paren > 0 && !start.inString
         && /[(,]\s*$/.test(input.currentLineBeforeCursor);
     const quotedArgument = allowQuotedArgument && lines.length === 1 && /^"(?:[^"\r\n]|"")*"$/.test(lines[0].trim());
 
@@ -335,14 +383,34 @@ export function normalizeInlineCompletion(
             }
         }
     }
-    const suffixFirst = (input.suffix || '').split('\n')[0].trim();
-    // A short existing closer is still part of the editor buffer. Keeping a
-    // model-echoed `);` before that suffix produces invalid `););` after Tab.
-    const shortStructuralSuffix = /^[);,\]]{1,2}$/.test(suffixFirst);
+
     if ((suffixFirst.length >= 3 || shortStructuralSuffix) && text.trimEnd().endsWith(suffixFirst)) {
         text = text.trimEnd().slice(0, text.trimEnd().length - suffixFirst.length);
         removedWrapper = true;
     }
+
+    // Strip duplicated trailing block lines already present at the top of suffix (e.g. \nКонецПроцедуры).
+    const suffixNonEmpty = (input.suffix || '').split('\n').map((l) => l.trim()).filter((l) => l.length > 0);
+    if (suffixNonEmpty.length > 0) {
+        const trimmedLines = text.replace(/\s+$/, '').split('\n');
+        const maxOverlap = Math.min(trimmedLines.length, suffixNonEmpty.length, 4);
+        for (let k = maxOverlap; k >= 1; k--) {
+            let matched = true;
+            for (let j = 0; j < k; j++) {
+                const lineTrimmed = trimmedLines[trimmedLines.length - k + j].trim();
+                if (lineTrimmed.length < 4 || lineTrimmed.toLowerCase() !== suffixNonEmpty[j].toLowerCase()) {
+                    matched = false;
+                    break;
+                }
+            }
+            if (matched) {
+                text = trimmedLines.slice(0, trimmedLines.length - k).join('\n');
+                removedWrapper = true;
+                break;
+            }
+        }
+    }
+
     text = text.replace(/^\s*\n/, '').trim();
     if (!text) {
         return null; // pure echo of the current line/suffix
@@ -358,32 +426,11 @@ export function normalizeInlineCompletion(
     //    from the prefix state: the fragment may legitimately close brackets or
     //    string literals opened before the cursor (e.g. `"ok");` after `Сообщить(`).
     //    Unclosed opens are fine (continuations); over-closing is malformed.
-    const start = prefixDepth(input.prefix);
-    const scan = blankStringsAndComments(text, start.inString);
-    if (scan.unclosedQuote) {
+    const delta = scanDelimiterDelta(text, start);
+    if (!delta.ok) {
         return null;
     }
-    if (/[{}]/.test(scan.clean)) {
-        return null; // braces are never BSL outside string literals
-    }
-    let paren = start.paren;
-    let bracket = start.bracket;
-    for (const ch of scan.clean) {
-        if (ch === '(') {
-            paren++;
-        } else if (ch === ')') {
-            if (--paren < 0) {
-                return null;
-            }
-        } else if (ch === '[') {
-            bracket++;
-        } else if (ch === ']') {
-            if (--bracket < 0) {
-                return null;
-            }
-        }
-    }
-    if (/;\s*$/.test(text) && (paren > start.paren || bracket > start.bracket)) {
+    if (/;\s*$/.test(text) && (delta.paren > start.paren || delta.bracket > start.bracket)) {
         // `;` terminates the statement: the fragment may close prefix brackets
         // but must not leave newly opened ones dangling past it.
         return null;

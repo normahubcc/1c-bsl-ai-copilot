@@ -450,11 +450,17 @@ async function run() {
 
         assert.equal(completionTokenBudget('gpt-4.1-mini', 'inline'), 800);
         assert.equal(completionTokenBudget('o4-mini', 'inline'), 4096);
-        assert.equal(completionTokenBudget('deepseek-v4.1-flash-1017', 'task'), 6000);
+        assert.equal(completionTokenBudget('deepseek-v4.1-flash-1017', 'task'), 8000);
+        assert.equal(completionTokenBudget('gpt-6.2-sol', 'task'), 8000);
+        assert.equal(completionTokenBudget('gpt-6-sol', 'task'), 8000);
+        assert.equal(completionTokenBudget('gemini-4-carbon', 'task'), 8000);
         assert.equal(completionTokenBudget('gpt-6.1-sol', 'task'), 3000);
         assert.equal(completionTokenBudget('deepseek-reasoner', 'task'), 16000);
 
         assert.deepEqual(taskTimeouts('gpt-6.1-sol'), { attempt: 60000, operation: 125000 });
+        assert.deepEqual(taskTimeouts('gpt-6.2-sol'), { attempt: 120000, operation: 245000 });
+        assert.deepEqual(taskTimeouts('gpt-6-sol'), { attempt: 120000, operation: 245000 });
+        assert.deepEqual(taskTimeouts('gemini-4-carbon'), { attempt: 90000, operation: 185000 });
         assert.deepEqual(taskTimeouts('o4-mini'), { attempt: 120000, operation: 245000 });
 
         assert.equal(stripLeadingThinkBlock('  <think>hidden reasoning</think>\n  Возврат 1;'), 'Возврат 1;');

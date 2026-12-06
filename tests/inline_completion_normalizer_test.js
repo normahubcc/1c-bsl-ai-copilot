@@ -255,7 +255,47 @@ function run() {
     assert.equal(normalizeInlineCompletion('"Текст"\nЭто объяснение',context),null);
   }
   console.log('  ✓ complete quoted arguments accepted; prose, comments and malformed literals remain rejected');
-  console.log('Normalizer: 24/24 passed (pure, deterministic).');
+
+  // 22. Structural closer overshoot & multi-line suffix block overlap (il02, il08, i01, i03)
+  {
+    const il02Prefix = 'Функция ПолучитьОстатки(Склад, ДатаСреза)\n    Запрос = Новый Запрос;\n    Запрос.УстановитьПараметр("Дата", ';
+    const il02Raw = 'ДатаСреза);\n    Запрос.УстановитьПараметр("Склад", Склад);\n    Запрос.Текст =\n    "ВЫБРАТЬ\n    |   Т.Номенклатура\n    |ИЗ\n    |   РегистрНакопления.ТоварыНаСкладах.Остатки(&Дата) КАК Т";\n// line 8\n// line 9';
+    const r02 = normalizeInlineCompletion(il02Raw, input({
+      prefix: il02Prefix,
+      suffix: ');\n    Возврат Запрос;\nКонецФункции',
+      currentLineBeforeCursor: '    Запрос.УстановитьПараметр("Дата", ',
+      maxLines: 8,
+    }));
+    assert.equal(r02?.text, 'ДатаСреза');
+
+    const r08 = normalizeInlineCompletion('Стр.Цена;\nКонецПроцедуры', input({
+      prefix: 'Процедура Т()\n    Х = ',
+      suffix: '\nКонецПроцедуры',
+      currentLineBeforeCursor: '    Х = ',
+    }));
+    assert.equal(r08?.text, 'Стр.Цена;');
+
+    const r01 = normalizeInlineCompletion('А + Б;\nКонецФункции', input({
+      prefix: 'Функция Сложить(А, Б)\n    Возврат ',
+      suffix: '\nКонецФункции',
+      currentLineBeforeCursor: '    Возврат ',
+    }));
+    assert.equal(r01?.text, 'А + Б;');
+
+    const r03 = normalizeInlineCompletion('Стр.Вес;\n    КонецЦикла;\n    Возврат Итог;\nКонецФункции', input({
+      prefix: 'Функция Сумм(ТЧ)\n    Итог = 0;\n    Для Каждого Стр Из ТЧ Цикл\n        Итог = Итог + ',
+      suffix: '\n    КонецЦикла;\n    Возврат Итог;\nКонецФункции',
+      currentLineBeforeCursor: '        Итог = Итог + ',
+    }));
+    assert.equal(r03?.text, 'Стр.Вес;');
+
+    assert.equal(normalizeInlineCompletion('    КонецЦикла;\nКонецПроцедуры', input({
+      prefix: 'Процедура Т()\n    Для Каждого Стр Из ТЧ Цикл\n        Сообщить(1);',
+      suffix: '\n    КонецЦикла;\nКонецПроцедуры',
+    })), null);
+  }
+  console.log('  ✓ structural suffix overshoot and multiline block dedup passed');
+  console.log('Normalizer: 25/25 passed (pure, deterministic).');
 }
 
 run();

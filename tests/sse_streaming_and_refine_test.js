@@ -294,6 +294,43 @@ async function run() {
         assert.equal(anthUsage.finishReason, 'stop');
         assert.equal(anthUsage.promptTokens, 15);
         assert.equal(anthUsage.completionTokens, 7);
+
+        // 3f2. Streaming HTTP 502 before any tokens arrive falls back to non-streaming JSON on retry
+        const fallbackPayloads = [];
+        https.request = (_url, _opts, cb) => {
+            let bodyStr = '';
+            const req = new EventEmitter();
+            req.write = c => { bodyStr += String(c); };
+            req.destroy = () => {};
+            req.end = () => process.nextTick(() => {
+                fallbackPayloads.push(JSON.parse(bodyStr));
+                const res = new EventEmitter();
+                if (fallbackPayloads.length === 1) {
+                    res.statusCode = 502;
+                    res.headers = { 'content-type': 'application/json' };
+                    cb(res);
+                    res.emit('data', JSON.stringify({ error: { code: 'provider_unavailable' } }));
+                    res.emit('end');
+                } else {
+                    res.statusCode = 200;
+                    res.headers = { 'content-type': 'application/json' };
+                    cb(res);
+                    res.emit('data', JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: 'Non-stream recovery OK;' } }] }));
+                    res.emit('end');
+                }
+            });
+            return req;
+        };
+        const fbStreamTokens = [];
+        const fbRecovered = await NormaHubClient.complete('key', 'gpt-6-sol', 'sys', 'usr', 0.1, 1000, {
+            onToken: d => fbStreamTokens.push(d),
+            retry: { operationTimeoutMs: 5000, retryUncertain: true }
+        });
+        assert.equal(fallbackPayloads.length, 2);
+        assert.equal(fallbackPayloads[0].stream, true);
+        assert.equal(fallbackPayloads[1].stream, undefined);
+        assert.equal(fbRecovered, 'Non-stream recovery OK;');
+        assert.deepEqual(fbStreamTokens, ['Non-stream recovery OK;']);
     } finally {
         https.request = origHttpsReq;
         http.request = origHttpReq;

@@ -218,6 +218,20 @@ async function run() {
         assert.ok(sCodes.has('SKD-OPT-001'), 'SKD virtual table without {} or &param must trigger SKD-OPT-001');
         assert.ok(sCodes.has('SKD-OPT-002'), 'SKD DataSetObject link in RAM must trigger SKD-OPT-002');
         assert.ok(sCodes.has('ITS-QUERY-003'), 'SKD query audit must propagate inner query issues');
+
+        const bareVtSkd = inspectSkdSchema({
+            schemaXml: `<DataCompositionSchema><dataSet xsi:type="DataSetQuery"><name>Основной</name><query>ВЫБРАТЬ Ост.Номенклатура ИЗ РегистрНакопления.ТоварыНаСкладах.Остатки КАК Ост ГДЕ Ост.Склад = &amp;Склад</query></dataSet></DataCompositionSchema>`
+        });
+        const bareCodes = new Set(bareVtSkd.issues.map(i => i.code));
+        assert.ok(bareCodes.has('SKD-OPT-001'), 'Parenless virtual table in SKD must trigger SKD-OPT-001');
+        assert.ok(bareCodes.has('ITS-QUERY-003'), 'Parenless virtual table in SKD must trigger ITS-QUERY-003');
+
+        const cleanVtSkd = inspectSkdSchema({
+            schemaXml: `<DataCompositionSchema><dataSet xsi:type="DataSetQuery"><name>Основной</name><query>ВЫБРАТЬ Ост.Номенклатура ИЗ РегистрНакопления.ТоварыНаСкладах.Остатки(&amp;Дата, Склад = &amp;Склад) КАК Ост</query></dataSet></DataCompositionSchema>`
+        });
+        const cleanCodes = new Set(cleanVtSkd.issues.map(i => i.code));
+        assert.equal(cleanCodes.has('SKD-OPT-001'), false);
+        assert.equal(cleanCodes.has('ITS-QUERY-003'), false);
         console.log('  ✓ P2-03: Deep Query Inspector v2 (ITS-QUERY-001..008) & SKD Schema analyzer passed');
     }
 

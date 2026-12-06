@@ -34,7 +34,11 @@ _CONN_PWD_RE = re.compile(
     re.IGNORECASE,
 )
 _URL_CREDS_RE = re.compile(r"((?:https?|postgres(?:ql)?|redis|amqp|mongodb)://[^/\s:@]*:)([^/\s@]+)(@)", re.IGNORECASE)
-_BEARER_RE = re.compile(r"((?:Bearer|Basic)\s+)([A-Za-z0-9._~+/=-]{12,})", re.IGNORECASE)
+_BEARER_RE = re.compile(r"((?:Bearer|Basic)\s+|(?:X-API-Key|Api-Key)\s*:\s*)([A-Za-z0-9._~+/=-]{12,})", re.IGNORECASE)
+_BSL_HTTP_CONN_RE = re.compile(
+    r'(Новый\s+(?:HTTPСоединение|FTPСоединение)\s*\(\s*(?:"(?:""|[^"\r\n])*"|[^,)\r\n]+)\s*,\s*[^,)\r\n]+\s*,\s*(?:"(?:""|[^"\r\n])*"|[^,)\r\n]+)\s*,\s*)("(?:""|[^"\r\n])*"|""(?:""""|[^"\r\n])*"")',
+    re.IGNORECASE,
+)
 _KNOWN_TOKEN_RE = re.compile(
     r"(?:nr" + r"_hub_[A-Za-z0-9_-]{10,}"
     r"|ovsx" + r"at_[A-Za-z0-9]{12,}"
@@ -43,7 +47,8 @@ _KNOWN_TOKEN_RE = re.compile(
     r"|gh[pousr]_[A-Za-z0-9_]{20,}"
     r"|glpat-[A-Za-z0-9_-]{16,}"
     r"|AKIA[0-9A-Z]{16}"
-    r"|\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b)"
+    r"|\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b"
+    r"|\b\d{8,10}:[A-Za-z0-9_-]{35}\b)"
 )
 _OPENAI_REASONING_STYLE_RE = re.compile(r"^(?:openai/)?(?:o1|o3|o4|gpt-5)(?:$|[-._])", re.IGNORECASE)
 _LEADING_THINK_RE = re.compile(r"^\s*<think>[\s\S]*?</think>\s*", re.IGNORECASE)
@@ -53,6 +58,7 @@ _INN_RE = re.compile(
     r'((?:[А-Яа-яЁё0-9_]{0,32}(?:ИНН|инн|Инн)[А-Яа-яЁё0-9_]{0,32}|(?<![A-Za-z])(?:INN|Inn|inn)(?:_[A-Za-z0-9_]{1,32}|[A-Z][A-Za-z0-9_]{0,31})?|[A-Za-z0-9_]{1,32}_(?:INN|Inn|inn)(?:_[A-Za-z0-9_]{1,32})?)\s*[:=#>]?\s*(?:""|["\'«])?)(\d{10}|\d{12})(?!\d)'
 )
 _EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
+_PHONE_RU_RE = re.compile(r"(?<![\wА-Яа-яЁё])(?:\+7|8)[\s(-]*\d{3}[\s)-]*\d{3}[\s-]*\d{2}[\s-]*\d{2}\b")
 
 
 class _NoGatewayRedirect(urllib.request.HTTPRedirectHandler):
@@ -200,10 +206,16 @@ def _unwrap_quoted_secret(raw: str) -> Tuple[str, str, str]:
     return "", raw, ""
 
 
-def _scrub_outbound_prompts(system_prompt: str, user_prompt: str) -> Tuple[str, str, Dict[str, str]]:
+def _uses_norma_messages_endpoint(model: str, normalized_base_url: str) -> bool:
+    """Return True for Norma models served via Anthropic-compatible /v1/messages."""
+    host = (urllib.parse.urlparse(normalized_base_url).hostname or "").rstrip(".").lower()
+    return host == "api.normahub.cc" and str(model or "").strip().lower() == "claude-opus-5-5"
+
+
+def _scrub_outbound_prompts(system_prompt: str, user_prompt: str, redact_pii: Optional[bool] = None) -> Tuple[str, str, Dict[str, str]]:
     if not _env_flag("NORMAHUB_DLP_ENABLED", True):
         return system_prompt, user_prompt, {}
-    redact_pii = _env_flag("NORMAHUB_DLP_REDACT_PII", False)
+    effective_redact_pii = _env_flag("NORMAHUB_DLP_REDACT_PII", False) if redact_pii is None else bool(redact_pii)
     mapping: Dict[str, str] = {}
     reverse: Dict[str, str] = {}
 
@@ -226,13 +238,15 @@ def _scrub_outbound_prompts(system_prompt: str, user_prompt: str) -> Tuple[str, 
     def scrub_text(text: str) -> str:
         res = _PEM_KEY_RE.sub(lambda m: register(m.group(0), "PEM_KEY"), text)
         res = _CONN_PWD_RE.sub(scrub_conn, res)
+        res = _BSL_HTTP_CONN_RE.sub(scrub_conn, res)
         res = _URL_CREDS_RE.sub(lambda m: f"{m.group(1)}{register(m.group(2), 'SECRET')}{m.group(3)}", res)
         res = _BEARER_RE.sub(lambda m: f"{m.group(1)}{register(m.group(2), 'TOKEN')}", res)
         res = _KNOWN_TOKEN_RE.sub(lambda m: register(m.group(0), "TOKEN"), res)
-        if redact_pii:
+        if effective_redact_pii:
             res = _SNILS_RE.sub(lambda m: register(m.group(0), "PII_SNILS"), res)
             res = _INN_RE.sub(lambda m: f"{m.group(1)}{register(m.group(2), 'PII_INN')}", res)
             res = _EMAIL_RE.sub(lambda m: register(m.group(0), "PII_EMAIL"), res)
+            res = _PHONE_RU_RE.sub(lambda m: register(m.group(0), "PII_PHONE"), res)
         return res
 
     return scrub_text(system_prompt), scrub_text(user_prompt), mapping
@@ -430,30 +444,45 @@ class SidecarCore:
             raise ValueError("NORMAHUB_API_KEY не задан")
 
         safe_system, safe_user, dlp_map = _scrub_outbound_prompts(system_prompt, user_prompt)
-        url = f"{normalized_base_url}/chat/completions"
         model = "deepseek-v4.1-flash-1017" if model == "deepseek-v4.1-flash" else model
-        payload_dict: Dict[str, Any] = {
-            "model": model,
-            "messages": [
-                {"role": "system", "content": safe_system},
-                {"role": "user", "content": safe_user}
-            ],
-        }
-        if _OPENAI_REASONING_STYLE_RE.match(model.strip()):
-            payload_dict["max_completion_tokens"] = max_tokens
+        use_anthropic = _uses_norma_messages_endpoint(model, normalized_base_url)
+        url = f"{normalized_base_url}/messages" if use_anthropic else f"{normalized_base_url}/chat/completions"
+        if use_anthropic:
+            payload_dict: Dict[str, Any] = {
+                "model": model,
+                "max_tokens": max_tokens,
+                "temperature": 0.1,
+                "messages": [{"role": "user", "content": safe_user}],
+            }
+            if safe_system:
+                payload_dict["system"] = safe_system
         else:
-            payload_dict["temperature"] = 0.1
-            payload_dict["max_tokens"] = max_tokens
-        if model == "deepseek-v4.1-flash-1017" and reasoning_effort:
-            payload_dict["reasoning_effort"] = reasoning_effort
+            payload_dict = {
+                "model": model,
+                "messages": [
+                    {"role": "system", "content": safe_system},
+                    {"role": "user", "content": safe_user}
+                ],
+            }
+            if _OPENAI_REASONING_STYLE_RE.match(model.strip()):
+                payload_dict["max_completion_tokens"] = max_tokens
+            else:
+                payload_dict["temperature"] = 0.1
+                payload_dict["max_tokens"] = max_tokens
+            if model == "deepseek-v4.1-flash-1017" and reasoning_effort:
+                payload_dict["reasoning_effort"] = reasoning_effort
         payload = json.dumps(payload_dict).encode("utf-8")
 
         headers = {
             "Content-Type": "application/json",
             "User-Agent": SIDECAR_USER_AGENT,
         }
+        if use_anthropic:
+            headers["anthropic-version"] = "2023-06-01"
         if api_key:
             headers["Authorization"] = f"Bearer {api_key}"
+            if use_anthropic:
+                headers["x-api-key"] = api_key
 
         req = urllib.request.Request(
             url,
@@ -470,10 +499,19 @@ class SidecarCore:
                 with _open_gateway(req, timeout=max(0.001, attempt_deadline - time.monotonic())) as response:
                     body = _read_gateway_body(response, attempt_deadline)
                     data = json.loads(body.decode("utf-8"))
-                    choice = data["choices"][0]
-                    if choice.get("finish_reason") == "length":
-                        raise ValueError("Ответ модели обрезан. Сократите задачу.")
-                    result = choice["message"]["content"]
+                    if use_anthropic or isinstance(data.get("content"), list):
+                        if data.get("stop_reason") == "max_tokens":
+                            raise ValueError("Ответ модели обрезан. Сократите задачу.")
+                        result = "".join(
+                            b["text"]
+                            for b in (data.get("content") or [])
+                            if isinstance(b, dict) and b.get("type") == "text" and isinstance(b.get("text"), str)
+                        )
+                    else:
+                        choice = data["choices"][0]
+                        if choice.get("finish_reason") == "length":
+                            raise ValueError("Ответ модели обрезан. Сократите задачу.")
+                        result = choice["message"]["content"]
                     if not isinstance(result, str) or not result.strip():
                         raise ValueError("Модель вернула пустой ответ.")
                     restored = _restore_redacted(result, dlp_map)

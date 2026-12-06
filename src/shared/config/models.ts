@@ -71,6 +71,12 @@ export function isOpenAiReasoningStyleModel(model: string): boolean {
     return /^(?:openai\/)?(?:o1|o3|o4|gpt-5)(?:$|[-._])/i.test(String(model || '').trim());
 }
 
+/** Models on Norma gateway that use heavier reasoning/latency budgets on non-inline tasks. */
+function isSlowNormaReasoningModel(model: string): boolean {
+    const lower = String(model || '').trim().toLowerCase();
+    return lower === 'gpt-6.2-sol' || lower === 'gpt-6-sol';
+}
+
 /** Token generation ceiling adjusted for thinking-capable models so answers are not clipped during reasoning. */
 export function completionTokenBudget(model: string, purpose: 'inline' | 'task'): number {
     const trimmed = String(model || '').trim();
@@ -78,15 +84,21 @@ export function completionTokenBudget(model: string, purpose: 'inline' | 'task')
         return isReasoningCapableModel(trimmed) ? 4096 : 800;
     }
     if (trimmed === DEFAULT_AUTOCOMPLETE_MODEL) {
-        return 6000;
+        return 8000;
+    }
+    if (isSlowNormaReasoningModel(trimmed) || trimmed.toLowerCase() === 'gemini-4-carbon') {
+        return 8000;
     }
     return isReasoningCapableModel(trimmed) ? 16000 : 3000;
 }
 
 /** HTTP attempt and total retry operation timeouts scaled for slow reasoning models. */
 export function taskTimeouts(model: string): { attempt: number; operation: number } {
-    if (isReasoningCapableModel(model)) {
+    if (isReasoningCapableModel(model) || isSlowNormaReasoningModel(model)) {
         return { attempt: 120000, operation: 245000 };
+    }
+    if (String(model || '').trim().toLowerCase() === 'gemini-4-carbon') {
+        return { attempt: 90000, operation: 185000 };
     }
     return { attempt: 60000, operation: 125000 };
 }

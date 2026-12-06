@@ -143,13 +143,13 @@ export class QueryBuilder {
             }
         }
 
-        // 3. Anti-pattern: Virtual table without filtering parameters
-        const unparameterizedVirtualRegex = /Регистр[\w\u0400-\u04FF]+\.[\w\u0400-\u04FF]+\.(?:Остатки|Обороты|ОстаткиИОбороты|СрезПоследних|СрезПервых|ОборотыДтКт|ДвиженияССубконто|БазовыеДанные|ДанныеГрафика|ФактическийПериодДействия)\s*\(\s*\)/gi;
+        // 3. Anti-pattern: Virtual table without filtering parameters (empty or omitted parens)
+        const unparameterizedVirtualRegex = /Регистр[\w\u0400-\u04FF]+\.[\w\u0400-\u04FF]+\.(?:ОстаткиИОбороты|Остатки|Обороты|СрезПоследних|СрезПервых|ОборотыДтКт|ДвиженияССубконто|БазовыеДанные|ДанныеГрафика|ФактическийПериодДействия)(?:\s*\(\s*\)|(?![\w\u0400-\u04FF]|\s*\())/gi;
         if (unparameterizedVirtualRegex.test(queryText)) {
             issues.push({
                 code: 'ITS-QUERY-003',
                 severity: 'warning',
-                message: 'Обращение к виртуальной таблице без параметров фильтрации (в скобках пусто).',
+                message: 'Обращение к виртуальной таблице без параметров фильтрации (пустые или отсутствующие скобки параметров).',
                 recommendation: 'Проверьте необходимость условий отбора в параметры виртуальной таблицы в скобках, чтобы фильтрация выполнялась на уровне СУБД до вычисления среза/остатков.'
             });
         }
