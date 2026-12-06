@@ -26,6 +26,44 @@ export function boundedCompletionControls(
     return { reasoning_effort: mode === 'inline' ? 'none' : 'low' };
 }
 
+/** OpenAI o-series / GPT-5 models require `max_completion_tokens` and disallow non-default `temperature`. */
+export function isOpenAiReasoningStyleModel(model: string): boolean {
+    return /^(?:openai\/)?(?:o1|o3|o4|gpt-5)(?:$|[-._])/i.test(String(model || '').trim());
+}
+
+/** Build an OpenAI-compatible `/chat/completions` JSON payload respecting model parameter constraints. */
+export function buildChatCompletionBody(params: {
+    model: string;
+    systemPrompt: string;
+    userPrompt: string;
+    temperature: number;
+    maxTokens: number;
+    streaming?: boolean;
+    inlineMode?: boolean;
+}): Record<string, unknown> {
+    const { model, systemPrompt, userPrompt, temperature, maxTokens, streaming, inlineMode } = params;
+    const body: Record<string, unknown> = {
+        model,
+        messages: [
+            { role: 'system', content: systemPrompt },
+            { role: 'user', content: userPrompt },
+        ],
+    };
+    if (isOpenAiReasoningStyleModel(model)) {
+        body.max_completion_tokens = maxTokens;
+    } else {
+        body.temperature = temperature;
+        body.max_tokens = maxTokens;
+    }
+    if (streaming) {
+        body.stream = true;
+    }
+    return {
+        ...body,
+        ...boundedCompletionControls(model, inlineMode ? 'inline' : 'default'),
+    };
+}
+
 const CUSTOM_MODEL_RE = /^[A-Za-z0-9._:/@-]{1,128}$/;
 
 export function validateCustomModelId(model: unknown): string {
@@ -42,16 +80,17 @@ export interface PurposeModelConfig {
     get<T>(section: string, defaultValue?: T): T | undefined;
 }
 
-/** Use custom BYOM model when a non-default gateway endpoint and valid customModel are configured. */
+/** Use custom BYOM model when a non-default gateway endpoint and valid customModel or preset fallback are configured. */
 export function resolveEffectiveModel(
     configuredModel: unknown,
     fallback: string = DEFAULT_AUTOCOMPLETE_MODEL,
     customModel?: unknown,
     isCustomEndpoint = false,
-    purposeCustomModel?: unknown
+    purposeCustomModel?: unknown,
+    presetFallbackModel?: unknown
 ): string {
     if (isCustomEndpoint) {
-        for (const candidate of [purposeCustomModel, customModel]) {
+        for (const candidate of [purposeCustomModel, customModel, presetFallbackModel]) {
             try {
                 const custom = validateCustomModelId(candidate);
                 if (custom) return custom;
@@ -63,12 +102,13 @@ export function resolveEffectiveModel(
     return resolveModel(configuredModel, fallback);
 }
 
-/** Resolve split custom BYOM models (`customAutocompleteModel` / `customReasoningModel`) with legacy `customModel` fallback. */
+/** Resolve split custom BYOM models (`customAutocompleteModel` / `customReasoningModel`) with legacy and preset fallback. */
 export function resolvePurposeModel(
     purpose: ModelPurpose,
     config: PurposeModelConfig | undefined,
     isCustomEndpoint = false,
-    fallback: string = purpose === 'autocompleteModel' ? DEFAULT_AUTOCOMPLETE_MODEL : 'gpt-6.1-sol'
+    fallback: string = purpose === 'autocompleteModel' ? DEFAULT_AUTOCOMPLETE_MODEL : 'gpt-6.1-sol',
+    presetFallbackModel?: unknown
 ): string {
     const purposeKey = purpose === 'autocompleteModel' ? 'customAutocompleteModel' : 'customReasoningModel';
     return resolveEffectiveModel(
@@ -76,6 +116,7 @@ export function resolvePurposeModel(
         fallback,
         config?.get<string>('customModel'),
         isCustomEndpoint,
-        config?.get<string>(purposeKey)
+        config?.get<string>(purposeKey),
+        presetFallbackModel
     );
 }

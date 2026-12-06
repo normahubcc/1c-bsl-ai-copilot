@@ -24,7 +24,8 @@ const BSL_HTTP_CONN_RE = /(Новый\s+(?:HTTPСоединение|FTPСоед�
 const KNOWN_SECRET_TOKEN_RE = new RegExp(
     '(?:nr' + '_hub_[A-Za-z0-9_-]{10,}'
     + '|ovsx' + 'at_[A-Za-z0-9]{12,}'
-    + '|sk-(?:proj-|ant-)?[A-Za-z0-9_-]{20,}'
+    + '|sk-(?:proj-|ant-|or-v1-)?[A-Za-z0-9_-]{20,}'
+    + '|AIza[0-9A-Za-z_-]{35}'
     + '|gh[pousr]_[A-Za-z0-9_]{20,}'
     + '|glpat-[A-Za-z0-9_-]{16,}'
     + '|AKIA[0-9A-Z]{16}'

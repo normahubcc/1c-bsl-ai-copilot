@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import { resolveEffectiveModel } from '../../../shared/config/models';
+import { detectProviderPreset } from '../../../shared/config/providers';
 import { MetadataScanner } from '../../../metadataScanner';
 import { CompletionCancelledError, NormaHubClient } from '../../../normahubClient';
 import { BSLScopeAnalyzer, BSLTokenizer, BSLTokenType } from '../../../bslTokenizer';
@@ -90,12 +91,15 @@ export async function runAiTask(
         }
     }
 
+    const isCustomEndpoint = !NormaHubClient.isDefaultBaseUrl();
+    const presetFallback = isCustomEndpoint ? detectProviderPreset(NormaHubClient.getBaseUrl()).defaultReasoningModel : '';
     const model = resolveEffectiveModel(
         config.get<string>('reasoningModel'),
         'gpt-6.1-sol',
         config.get<string>('customModel'),
-        !NormaHubClient.isDefaultBaseUrl(),
-        config.get<string>('customReasoningModel')
+        isCustomEndpoint,
+        config.get<string>('customReasoningModel'),
+        presetFallback
     );
     const retryUncertain = config.get<boolean>('retryUncertainRequests', true);
     const key = await NormaHubClient.getApiKey(context);

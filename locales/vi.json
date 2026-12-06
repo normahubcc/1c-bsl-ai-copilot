@@ -473,5 +473,19 @@
   "Вставьте Процедуру/Функцию типового модуля или оставьте пустым, если она открыта в редакторе...": "Dán Procedure/Function chuẩn hoặc để trống nếu đang mở trong trình soạn thảo...",
   "Проверить обновление CFE": "Kiểm tra nâng cấp CFE",
   "Открыть лог / папку ТЖ": "Mở tệp / thư mục Tech Log",
-  "Шаблон logcfg.xml": "Mẫu logcfg.xml"
+  "Шаблон logcfg.xml": "Mẫu logcfg.xml",
+  "Провайдер ИИ:": "Nhà cung cấp AI:",
+  "Свой OpenAI API": "OpenAI API tùy chỉnh",
+  "URL шлюза OpenAI API:": "URL cổng OpenAI API:",
+  "Применить": "Áp dụng",
+  "Вход в один клик доступен только через normahub.cc. Для других провайдеров используйте API-ключ.": "Đăng nhập một chạm chỉ hỗ trợ qua normahub.cc. Với nhà cung cấp khác hãy dùng API key.",
+  "Настройки провайдера сохранены": "Đã lưu cấu hình nhà cung cấp",
+  "Модели провайдера сохранены": "Đã lưu mô hình của nhà cung cấp",
+  "Баланс провайдера исчерпан (HTTP 402)": "Số dư nhà cung cấp đã hết (HTTP 402)",
+  "Не удалось связаться с AI-шлюзом.": "Không thể kết nối tới cổng AI.",
+  "Введите корректный идентификатор модели.": "Nhập mã mô hình hợp lệ.",
+  "Введите API-ключ для {provider} ({placeholder})": "Nhập API key cho {provider} ({placeholder})",
+  "$(key) Настроить API-ключ ({provider})": "$(key) Cấu hình API key ({provider})",
+  "$(plug) Сменить AI-провайдера (NormaHub / OpenAI / Gemini / …)": "$(plug) Đổi nhà cung cấp AI (NormaHub / OpenAI / Gemini / …)",
+  "$(hubot) 1С Copilot: {provider}": "$(hubot) 1C Copilot: {provider}"
 }

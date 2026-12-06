@@ -36,7 +36,7 @@ export function registerNormahubAuthUriHandler(
                 );
                 return;
             }
-            const existingKey = await NormaHubClient.getApiKey(context);
+            const existingKey = await NormaHubClient.getNormahubApiKey(context);
             if (!parsed.state || Boolean(existingKey)) {
                 const promptKey = !parsed.state && existingKey
                     ? 'Получен внешний запрос на замену API-ключа NormaHub ({key}) без подтверждённой сессии входа. Заменить текущий ключ?'
@@ -53,7 +53,12 @@ export function registerNormahubAuthUriHandler(
                     return;
                 }
             }
-            await NormaHubClient.setApiKey(context, parsed.apiKey);
+            await NormaHubClient.setNormahubApiKey(context, parsed.apiKey);
+            const cfg = vscode.workspace?.getConfiguration?.('normahub1c');
+            if (cfg && typeof cfg.update === 'function' && !NormaHubClient.isDefaultBaseUrl()) {
+                const target = vscode.ConfigurationTarget?.Global ?? 1;
+                await cfg.update('baseUrl', NormaHubClient.DEFAULT_BASE_URL, target);
+            }
             await onAuthorized();
             await vscode.commands.executeCommand('normahub1c.mainView.focus');
             await vscode.window.showInformationMessage(

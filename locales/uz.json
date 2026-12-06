@@ -473,5 +473,19 @@
   "Вставьте Процедуру/Функцию типового модуля или оставьте пустым, если она открыта в редакторе...": "Standart modul Procedure/Function kodini joylashtiring yoki muharrirda ochiq bo'lsa bo'sh qoldiring...",
   "Проверить обновление CFE": "CFE yangilanishini tekshirish",
   "Открыть лог / папку ТЖ": "TJ log fayli / papkasini ochish",
-  "Шаблон logcfg.xml": "logcfg.xml shabloni"
+  "Шаблон logcfg.xml": "logcfg.xml shabloni",
+  "Провайдер ИИ:": "AI provayderi:",
+  "Свой OpenAI API": "Maxsus OpenAI API",
+  "URL шлюза OpenAI API:": "OpenAI API shlyuz URL:",
+  "Применить": "Qo‘llash",
+  "Вход в один клик доступен только через normahub.cc. Для других провайдеров используйте API-ключ.": "Bir bosishda kirish faqat normahub.cc orqali mavjud. Boshqa provayderlar uchun API kalitidan foydalaning.",
+  "Настройки провайдера сохранены": "Provayder sozlamalari saqlandi",
+  "Модели провайдера сохранены": "Provayder modellari saqlandi",
+  "Баланс провайдера исчерпан (HTTP 402)": "Provayder balansi tugagan (HTTP 402)",
+  "Не удалось связаться с AI-шлюзом.": "AI shlyuzi bilan bog‘lanib bo‘lmadi.",
+  "Введите корректный идентификатор модели.": "To‘g‘ri model identifikatorini kiriting.",
+  "Введите API-ключ для {provider} ({placeholder})": "{provider} uchun API kalitini kiriting ({placeholder})",
+  "$(key) Настроить API-ключ ({provider})": "$(key) API kalitini sozlash ({provider})",
+  "$(plug) Сменить AI-провайдера (NormaHub / OpenAI / Gemini / …)": "$(plug) AI provayderini almashtirish (NormaHub / OpenAI / Gemini / …)",
+  "$(hubot) 1С Copilot: {provider}": "$(hubot) 1C Copilot: {provider}"
 }

@@ -451,6 +451,46 @@ def run_regression():
         page.locator("#apiKeyInput").press("Enter")
         assert messages("saveKey")[-1]["value"] == "nh_test_enter_key_1234"
 
+        # Multi-provider preset selector, endpoint/models sync, cockpit model list & zero inline styles
+        page.select_option("#providerPresetSelect", "gemini")
+        assert messages("selectProvider")[-1] == {
+            "type": "selectProvider",
+            "providerId": "gemini",
+            "baseUrl": "https://generativelanguage.googleapis.com/v1beta/openai",
+            "customReasoningModel": "gemini-2.5-pro",
+            "customAutocompleteModel": "gemini-2.5-flash",
+        }
+        send({"type": "sidebarStatus", "hasKey": False, "isCustomEndpoint": True, "providerId": "gemini",
+              "baseUrl": "https://generativelanguage.googleapis.com/v1beta/openai", "providerKeyPlaceholder": "AIza...",
+              "customReasoningModel": "gemini-2.5-pro", "customAutocompleteModel": "gemini-2.5-flash",
+              "customModel": "gemini-2.5-pro / inline: gemini-2.5-flash",
+              "suggestedModels": ["gemini-2.5-pro", "gemini-2.5-flash"],
+              "gatewayStatusLabel": "Ключ не настроен", "gatewayStatusBadge": "badge-warn", "gatewayActive": False})
+        expect(page.locator("#providerEndpointBox")).to_be_visible()
+        expect(page.locator("#providerAuthNote")).to_be_visible()
+        expect(page.locator("#customModelsBox")).to_be_visible()
+        expect(page.locator("#normahubModelsBox")).to_be_hidden()
+        expect(page.locator("#btnOpenBilling")).to_be_hidden()
+        expect(page.locator("#apiKeyInput")).to_have_attribute("placeholder", "AIza...")
+        expect(page.locator("#customReasoningInput")).to_have_value("gemini-2.5-pro")
+        cockpit_opts = page.locator("#cockpitModelSelect option").evaluate_all("els => els.map(e => e.value)")
+        assert "gemini-2.5-pro" in cockpit_opts and "gemini-2.5-flash" in cockpit_opts, cockpit_opts
+        assert not page.evaluate("[...document.querySelectorAll('#tab-settings [style]')].length"), "Zero inline style allowed in #tab-settings"
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), "No horizontal overflow in #tab-settings"
+
+        page.select_option("#providerPresetSelect", "custom")
+        expect(page.locator("#providerBaseUrlInput")).to_have_value("")
+        page.select_option("#providerPresetSelect", "normahub")
+        assert messages("selectProvider")[-1]["providerId"] == "normahub"
+        send({"type": "sidebarStatus", "hasKey": True, "maskedKey": "nh_...9999", "isCustomEndpoint": False, "providerId": "normahub",
+              "baseUrl": "https://api.normahub.cc/v1", "customModel": "", "gatewayStatusLabel": "Шлюз активен",
+              "gatewayStatusBadge": "badge-ok", "gatewayActive": True})
+        expect(page.locator("#providerEndpointBox")).to_be_hidden()
+        expect(page.locator("#normahubModelsBox")).to_be_visible()
+        expect(page.locator("#customModelsBox")).to_be_hidden()
+        expect(page.locator("#btnOpenBilling")).to_be_visible()
+        expect(page.locator("#apiKeyInput")).to_have_attribute("placeholder", "Вставьте ключ вида nr_hub_...")
+
         # P2-3 & P2-4: ARIA tablist/tabs, chip buttons, >=28px tap targets, no mouse-click focus trap on language picker
         tab_aria = page.evaluate("""() => {
             const list = document.querySelector('.category-segmented');

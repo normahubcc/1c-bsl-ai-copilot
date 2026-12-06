@@ -38,12 +38,14 @@ _BEARER_RE = re.compile(r"((?:Bearer|Basic)\s+)([A-Za-z0-9._~+/=-]{12,})", re.IG
 _KNOWN_TOKEN_RE = re.compile(
     r"(?:nr" + r"_hub_[A-Za-z0-9_-]{10,}"
     r"|ovsx" + r"at_[A-Za-z0-9]{12,}"
-    r"|sk-(?:proj-|ant-)?[A-Za-z0-9_-]{20,}"
+    r"|sk-(?:proj-|ant-|or-v1-)?[A-Za-z0-9_-]{20,}"
+    r"|AIza[0-9A-Za-z_-]{35}"
     r"|gh[pousr]_[A-Za-z0-9_]{20,}"
     r"|glpat-[A-Za-z0-9_-]{16,}"
     r"|AKIA[0-9A-Z]{16}"
     r"|\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b)"
 )
+_OPENAI_REASONING_STYLE_RE = re.compile(r"^(?:openai/)?(?:o1|o3|o4|gpt-5)(?:$|[-._])", re.IGNORECASE)
 _SNILS_RE = re.compile(r"\b\d{3}-\d{3}-\d{3}[ -]\d{2}\b")
 _INN_RE = re.compile(
     r'((?:[А-Яа-яЁё0-9_]{0,32}(?:ИНН|инн|Инн)[А-Яа-яЁё0-9_]{0,32}|(?<![A-Za-z])(?:INN|Inn|inn)(?:_[A-Za-z0-9_]{1,32}|[A-Z][A-Za-z0-9_]{0,31})?|[A-Za-z0-9_]{1,32}_(?:INN|Inn|inn)(?:_[A-Za-z0-9_]{1,32})?)\s*[:=#>]?\s*(?:""|["\'«])?)(\d{10}|\d{12})(?!\d)'
@@ -428,16 +430,21 @@ class SidecarCore:
         safe_system, safe_user, dlp_map = _scrub_outbound_prompts(system_prompt, user_prompt)
         url = f"{normalized_base_url}/chat/completions"
         model = "deepseek-v4.1-flash-1017" if model == "deepseek-v4.1-flash" else model
-        payload = json.dumps({
+        payload_dict: Dict[str, Any] = {
             "model": model,
             "messages": [
                 {"role": "system", "content": safe_system},
                 {"role": "user", "content": safe_user}
             ],
-            "temperature": 0.1,
-            "max_tokens": max_tokens,
-            **({"reasoning_effort": reasoning_effort} if model == "deepseek-v4.1-flash-1017" and reasoning_effort else {}),
-        }).encode("utf-8")
+        }
+        if _OPENAI_REASONING_STYLE_RE.match(model.strip()):
+            payload_dict["max_completion_tokens"] = max_tokens
+        else:
+            payload_dict["temperature"] = 0.1
+            payload_dict["max_tokens"] = max_tokens
+        if model == "deepseek-v4.1-flash-1017" and reasoning_effort:
+            payload_dict["reasoning_effort"] = reasoning_effort
+        payload = json.dumps(payload_dict).encode("utf-8")
 
         headers = {"Content-Type": "application/json"}
         if api_key:

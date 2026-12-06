@@ -14,7 +14,7 @@ import unittest
 from unittest import mock
 
 from sidecar.config import SidecarConfig
-from sidecar.core import SidecarCore, _NoGatewayRedirect, _read_gateway_body, _scrub_outbound_prompts, _validate_base_url
+from sidecar.core import SidecarCore, _NoGatewayRedirect, _read_gateway_body, _restore_redacted, _scrub_outbound_prompts, _validate_base_url
 from sidecar.server import ThreadingHTTPServer, SidecarHandler, _safe_opt_int
 from sidecar.clipboard_watcher import ClipboardWatcher
 
@@ -491,6 +491,57 @@ class TestSidecarHTTPServer(unittest.TestCase):
         st3, d3 = post_json("/v1/logcfg", {"preset": "slow_sql", "historyHours": None, "slowSqlMs": None})
         self.assertEqual(st3, 200)
         self.assertIn("DBPOSTGRS", d3["xml"])
+
+    def test_multi_provider_dlp_and_openai_reasoning_payload(self):
+        fake_google = "AIzaSy" + "DemoKey12345678901234567890123456"
+        fake_or = "sk-or-v1-" + "abcdef0123456789abcdef0123456789"
+        with mock.patch.dict(os.environ, {"NORMAHUB_DLP_ENABLED": "1"}):
+            _, scrubbed, mapping = _scrub_outbound_prompts("", f"G={fake_google}; OR={fake_or}")
+            self.assertNotIn(fake_google, scrubbed)
+            self.assertNotIn(fake_or, scrubbed)
+            self.assertEqual(_restore_redacted(scrubbed, mapping), f"G={fake_google}; OR={fake_or}")
+
+        captured_bodies = []
+
+        class _FakeResp:
+            def __init__(self, body_dict):
+                self._raw = json.dumps(body_dict).encode("utf-8")
+                self._pos = 0
+                self.length = len(self._raw)
+
+            def read1(self, n=-1):
+                if self._pos >= len(self._raw):
+                    return b""
+                chunk = self._raw[self._pos:self._pos + (len(self._raw) if n < 0 else n)]
+                self._pos += len(chunk)
+                self.length -= len(chunk)
+                return chunk
+
+            def read(self, n=-1):
+                return self.read1(n)
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+        def fake_open(req, timeout=60):
+            captured_bodies.append(json.loads(req.data.decode("utf-8")))
+            return _FakeResp({"choices": [{"finish_reason": "stop", "message": {"content": "Итог = 1;"}}]})
+
+        with mock.patch("sidecar.core._open_gateway", side_effect=fake_open):
+            out_r = SidecarCore.call_normahub_llm("sk-oai-test", "https://api.openai.com/v1", "o4-mini", "sys", "usr", max_tokens=2000)
+            self.assertEqual(out_r, "Итог = 1;")
+            self.assertEqual(captured_bodies[-1].get("max_completion_tokens"), 2000)
+            self.assertNotIn("max_tokens", captured_bodies[-1])
+            self.assertNotIn("temperature", captured_bodies[-1])
+
+            out_s = SidecarCore.call_normahub_llm(fake_google, "https://generativelanguage.googleapis.com/v1beta/openai", "gemini-2.5-pro", "sys", "usr", max_tokens=1500)
+            self.assertEqual(out_s, "Итог = 1;")
+            self.assertEqual(captured_bodies[-1].get("max_tokens"), 1500)
+            self.assertEqual(captured_bodies[-1].get("temperature"), 0.1)
+            self.assertNotIn("max_completion_tokens", captured_bodies[-1])
 
 
 if __name__ == "__main__":

@@ -10,6 +10,7 @@ import { workspaceRoot } from './shared/config/workspace';
 import { watchMetadataChanges } from './features/project-context/model/watchMetadata';
 import { preferredUiLanguage } from './features/ui-language/model/preferences';
 import { translateText, UiLanguage } from './shared/i18n/translator';
+import { detectProviderPreset } from './shared/config/providers';
 import { watchEditorTargetLifecycle } from './features/apply-code/model/targetLifecycle';
 import { captureRangeTarget } from './features/apply-code/model/previewStore';
 import { registerNormahubAuthUriHandler } from './features/onboarding/api/authUriHandler';
@@ -76,20 +77,36 @@ export function activate(context: vscode.ExtensionContext) {
     );
 
     diagnosticsController.refreshOpenDocuments(vscode.workspace.textDocuments);
-    context.subscriptions.push(vscode.workspace.onDidChangeConfiguration(event => {
-        if (event.affectsConfiguration('normahub1c.auditDisabledRules')) {
-            diagnosticsController.refreshOpenDocuments(vscode.workspace.textDocuments);
-        }
-    }));
 
     // 3. Webview Sidebar
-    const sidebarProvider = new NormaHub1CSidebarProvider(context.extensionUri, context, language => {
-        extensionUiLanguage = language;
-        setStatusBarText(statusBarSource);
-        statusBarItem.tooltip = uiText('1C BSL AI Copilot: Кликните для меню баланса и настроек');
-        diagnosticsController.refreshOpenDocuments(vscode.workspace.textDocuments);
-    });
+    const sidebarProvider = new NormaHub1CSidebarProvider(
+        context.extensionUri,
+        context,
+        language => {
+            extensionUiLanguage = language;
+            setStatusBarText(statusBarSource);
+            statusBarItem.tooltip = uiText('1C BSL AI Copilot: Кликните для меню баланса и настроек');
+            diagnosticsController.refreshOpenDocuments(vscode.workspace.textDocuments);
+        },
+        () => {
+            void updateStatusBar(context);
+        }
+    );
     context.subscriptions.push(
+        vscode.workspace.onDidChangeConfiguration(event => {
+            if (event.affectsConfiguration('normahub1c.auditDisabledRules')) {
+                diagnosticsController.refreshOpenDocuments(vscode.workspace.textDocuments);
+            }
+            if (
+                event.affectsConfiguration('normahub1c.baseUrl')
+                || event.affectsConfiguration('normahub1c.customModel')
+                || event.affectsConfiguration('normahub1c.customReasoningModel')
+                || event.affectsConfiguration('normahub1c.customAutocompleteModel')
+            ) {
+                void updateStatusBar(context);
+                void sidebarProvider.notifyAuthChanged();
+            }
+        }),
         vscode.window.registerWebviewViewProvider('normahub1c.mainView', sidebarProvider)
     );
     if (typeof vscode.window.registerUriHandler === 'function') {
@@ -116,7 +133,7 @@ export function activate(context: vscode.ExtensionContext) {
 
     // 4. Commands
     context.subscriptions.push(
-        vscode.commands.registerCommand('normahub1c.statusMenu', () => showStatusMenu(context)),
+        vscode.commands.registerCommand('normahub1c.statusMenu', () => showStatusMenu(context, sidebarProvider)),
         vscode.commands.registerCommand('normahub1c.reviewLastPreview', () => sidebarProvider.reviewLatestPreview()),
         vscode.commands.registerCommand('normahub1c.manageQueryRunner', () => sidebarProvider.manageRunnerProfile()),
         vscode.commands.registerCommand('normahub1c.generateQuery', () => sidebarProvider.openTool('queries-gen')),
@@ -165,15 +182,25 @@ export function activate(context: vscode.ExtensionContext) {
             vscode.env.openExternal(vscode.Uri.parse('https://normahub.cc'));
         }),
         vscode.commands.registerCommand('normahub1c.setApiKey', async () => {
+            let baseUrl = NormaHubClient.DEFAULT_BASE_URL;
+            try { baseUrl = NormaHubClient.getBaseUrl(); } catch {}
+            const provider = detectProviderPreset(baseUrl);
+            const prompt = provider.id === 'normahub'
+                ? uiText('Введите ваш API-ключ NormaHub (формат nr_hub_...)')
+                : translateText('Введите API-ключ для {provider} ({placeholder})', extensionUiLanguage, {
+                    provider: provider.name,
+                    placeholder: provider.keyPlaceholder,
+                });
             const key = await vscode.window.showInputBox({
-                prompt: uiText('Введите ваш API-ключ NormaHub (формат nr_hub_...)'),
+                prompt,
                 password: true,
-                placeHolder: 'nr_hub_...'
+                placeHolder: provider.keyPlaceholder,
             });
             if (key !== undefined) {
                 await NormaHubClient.setApiKey(context, key);
                 vscode.window.showInformationMessage(uiText('API-ключ сохранен в защищенном SecretStorage.'));
-                updateStatusBar(context);
+                await updateStatusBar(context);
+                await sidebarProvider.notifyAuthChanged();
             }
         })
     );
@@ -221,7 +248,9 @@ async function updateStatusBar(context: vscode.ExtensionContext) {
     cachedGatewayStatus = { apiKey, baseUrl, isDefaultEndpoint, isLoopbackEndpoint, balanceInfo: info, checkedAt: Date.now() };
     if (info.status === 'active') {
         if (!isDefaultEndpoint) {
-            setStatusBarText(`$(hubot) 1С Copilot: BYOM (${extractUrlHost(baseUrl)})`);
+            const provider = detectProviderPreset(baseUrl);
+            const label = provider.id === 'custom' ? `BYOM (${extractUrlHost(baseUrl)})` : provider.shortLabel;
+            setStatusBarText(`$(hubot) 1С Copilot: ${label}`);
         } else {
             setStatusBarText('$(hubot) 1С Copilot: Ключ принят');
         }
@@ -230,7 +259,7 @@ async function updateStatusBar(context: vscode.ExtensionContext) {
     }
 }
 
-async function showStatusMenu(context: vscode.ExtensionContext) {
+async function showStatusMenu(context: vscode.ExtensionContext, sidebarProvider?: NormaHub1CSidebarProvider) {
     const apiKey = await NormaHubClient.getApiKey(context);
     let baseUrl = 'https://api.normahub.cc/v1';
     let isDefaultEndpoint = true;
@@ -284,9 +313,14 @@ async function showStatusMenu(context: vscode.ExtensionContext) {
             action: 'bsp'
         },
         {
-            label: `$(key) Настроить API-ключ NormaHub`,
+            label: `$(key) Настроить API-ключ (${detectProviderPreset(baseUrl).shortLabel})`,
             detail: apiKey ? `Активен ключ ${apiKey.slice(0, 6)}...` : 'Ключ не задан',
             action: 'setKey'
+        },
+        {
+            label: `$(plug) Сменить AI-провайдера (NormaHub / OpenAI / Gemini / …)`,
+            detail: `${detectProviderPreset(baseUrl).name} · ${host}`,
+            action: 'providerSettings'
         },
         {
             label: `$(symbol-structure) Обновить метаданные конфигурации`,
@@ -305,6 +339,8 @@ async function showStatusMenu(context: vscode.ExtensionContext) {
         vscode.env.openExternal(vscode.Uri.parse('https://normahub.cc'));
     } else if (pick.action === 'setKey') {
         vscode.commands.executeCommand('normahub1c.setApiKey');
+    } else if (pick.action === 'providerSettings') {
+        await sidebarProvider?.openTool('settings');
     } else if (pick.action === 'scanMeta') {
         vscode.commands.executeCommand('normahub1c.scanMetadata');
     } else if (pick.action === 'extension') {

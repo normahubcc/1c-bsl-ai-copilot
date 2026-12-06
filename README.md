@@ -11,22 +11,24 @@
 1. Установите расширение и откройте локальный `.bsl`, `.1c` или `.os` в доверенной рабочей области.
 2. Вставьте собственный небольшой фрагмент, например:
 
-```bsl
-Для Каждого Стр Из Товары Цикл
-    Результат = Запрос.Выполнить();
-КонецЦикла;
-```
+   ```bsl
+   Для Каждого Стр Из Товары Цикл
+       Результат = Запрос.Выполнить();
+   КонецЦикла;
+   ```
 
 3. Выделите код, откройте **Инструменты 1С → Проверить и объяснить BSL** и запустите локальную проверку. Замечание о запросе в цикле — эвристика: необходимость переноса зависит от поведения кода.
 4. Для запросов по реальной схеме добавьте XML/EDT-выгрузку или собственный `metadata.json` и выполните **Сканировать метаданные**. Без схемы расширение показывает её отсутствие.
 
 Переключатель языка в заголовке открывает меню с поиском по **14 языкам Tier 1** (RU, KK, BE, UK, UZ, KY, AZ, HY, KA, RO, EN, DE, PL, VI) и сохраняет выбор. Код, имена метаданных и пользовательский текст сохраняются. Названия команд VS Code следуют локали IDE.
 
-## Подключение AI (NormaHub и BYOM)
+## Подключение AI (NormaHub, OpenAI, Gemini, BYOM)
 
-Создайте ключ в [NormaHub](https://normahub.cc), войдите с экрана приветствия или откройте вкладку **Настройки** и сохраните ключ. В расширении ключ хранится в VS Code SecretStorage; альтернативный источник — `NORMAHUB_API_KEY` в окружении IDE. Не помещайте ключ в настройки проекта и Git. Статус «Ключ принят» подтверждает запрос списка моделей, а не баланс или доступность конкретного inference.
+Авторизация в один клик (**Войти через NormaHub**) доступна **только через [NormaHub](https://normahub.cc)**; при возврате из браузера ключ автоматически привязывается к `https://api.normahub.cc/v1`. Для сторонних OpenAI-совместимых провайдеров (**OpenAI / ChatGPT**, **Google Gemini** через `/v1beta/openai`, **DeepSeek**, **OpenRouter**, локальных **Ollama** / **LM Studio** или корпоративного шлюза) браузерная OAuth-авторизация не используется — выберите пресет в **Настройках** (или задайте `normahub1c.baseUrl`) и введите API-ключ соответствующего провайдера.
 
-AI получает задачу, фрагмент BSL, релевантные метаданные (Targeted RAG) и сигнатуры соседних открытых модулей с учётом `.normahubignore` / `.copilotignore` и клиентского DLP-скраббера (`normahub1c.dlpEnabled`, опционально `dlpRedactPii`). По умолчанию используется шлюз `https://api.normahub.cc/v1`; через настройки `normahub1c.baseUrl`, `customAutocompleteModel`, `customReasoningModel` (`customModel`), `proxyUrl` / `HTTP(S)_PROXY`, `caCertPath`, `allowInsecurePrivateHttp`, `airGappedOnly`, `allowedEndpoints` и `auditLogEnabled` поддерживаются корпоративные прокси с TLS-инспекцией, внутренние шлюзы OpenAI-compatible и локальный loopback HTTP (`127.0.0.1`, `localhost`, `[::1]` для Ollama и LM Studio, с блокировкой `file://` и `169.254.169.254`). При работе через NormaHub применяются [политика данных](https://normahub.cc/privacy) и [условия сервиса](https://normahub.cc/terms). Политика предусматривает хранение зашифрованного содержимого запросов для обработки и разбора спорных ситуаций; режим нулевого хранения не заявляется. Передавайте только материалы, на которые у вас есть право и разрешение владельца проекта.
+Ключи хранятся изолированно по origin шлюза в VS Code `SecretStorage` (`normahub1c.apiKey` для NormaHub и `normahub1c.providerKey.<origin>` для сторонних эндпоинтов), поэтому ключ `nr_hub_*` никогда не передаётся во внешние провайдеры. Альтернативный источник для NormaHub и loopback-шлюзов — `NORMAHUB_API_KEY` в окружении IDE. Не помещайте ключи в настройки проекта и Git. Статус «Ключ принят» подтверждает запрос списка моделей `/models`, а не баланс или доступность конкретного inference. Для моделей OpenAI `o1` / `o3` / `o4` / `gpt-5` автоматически передаётся `max_completion_tokens` (без `temperature`), а для Gemini автоматически нормализуется префикс `models/`.
+
+AI получает задачу, фрагмент BSL, релевантные метаданные (Targeted RAG) и сигнатуры соседних открытых модулей с учётом `.normahubignore` / `.copilotignore` и клиентского DLP-скраббера (`normahub1c.dlpEnabled`, маскирует пароли, `nr_hub_*`, `sk-*`, `AIza*`, токены и опционально ПДн `dlpRedactPii`). По умолчанию используется шлюз `https://api.normahub.cc/v1`; через настройки `normahub1c.baseUrl`, `customAutocompleteModel`, `customReasoningModel` (`customModel`), `proxyUrl` / `HTTP(S)_PROXY`, `caCertPath`, `allowInsecurePrivateHttp`, `airGappedOnly`, `allowedEndpoints` и `auditLogEnabled` поддерживаются корпоративные прокси с TLS-инспекцией, внутренние шлюзы OpenAI-compatible и локальный loopback HTTP (`127.0.0.1`, `localhost`, `[::1]` для Ollama и LM Studio, с блокировкой `file://` и `169.254.169.254`). При работе через NormaHub применяются [политика данных](https://normahub.cc/privacy) и [условия сервиса](https://normahub.cc/terms). Политика предусматривает хранение зашифрованного содержимого запросов для обработки и разбора спорных ситуаций; режим нулевого хранения не заявляется. Передавайте только материалы, на которые у вас есть право и разрешение владельца проекта.
 
 Локальное расширение распространяется по MIT. Облачные запросы оплачиваются по фактическим токенам; актуальная модель и цена доступны в кабинете NormaHub. Локальные проверки, шаблоны и MCP не требуют платного inference.
 
@@ -89,8 +91,8 @@ Preview привязан к URI, версии и времени жизни до�
 Скачайте нужную версию из GitHub Release, сверьте SHA-256 с `SHA256SUMS` и установите:
 
 ```bash
-code --install-extension /путь/1c-bsl-ai-copilot-2.0.0.vsix
-cursor --install-extension /путь/1c-bsl-ai-copilot-2.0.0.vsix
+code --install-extension /путь/1c-copilot-0.1.0.vsix
+cursor --install-extension /путь/1c-copilot-0.1.0.vsix
 ```
 
 При обновлении сохраните открытые документы и перезагрузите окно IDE. Проверьте номер в Extensions. Настройки и SecretStorage не требуют переноса. Для возврата установите сохранённый предыдущий VSIX через **Extensions → Install from VSIX**. Не удаляйте профиль IDE ради переустановки.
@@ -139,6 +141,6 @@ python3 tests/release_qa.py
 
 ## English quick start
 
-Install the VSIX in VS Code or Cursor, open a trusted local BSL workspace, follow the 3-step Welcome Walkthrough or right-click **1C Tools** context submenu, and pick any of the **14 Tier 1 interface languages** from the header language menu. Local audit, Git Diff review, query templates, BSP search and thirteen stdio MCP tools work without a key. For cloud or local AI, add a key in **Settings** (or configure `normahub1c.baseUrl`, split BYOM models, proxy/CA, `airGappedOnly` and DLP/`.normahubignore` settings) and review the [privacy policy](https://normahub.cc/privacy) and [terms](https://normahub.cc/terms). Code/context is sent to the configured gateway/provider. AI output is an unverified draft. Long tasks make at most two attempts; uncertain retries can be disabled and both attempts may be billed. Inline makes one attempt. Review the preview and test in your own isolated 1C environment before applying generated code. Linux VS Code/Cursor are the qualification environments; other OS/editors need separate evidence.
+Install the VSIX in VS Code or Cursor, open a trusted local BSL workspace, follow the 3-step Welcome Walkthrough or right-click **1C Tools** context submenu, and pick any of the **14 Tier 1 interface languages** from the header language menu. Local audit, Git Diff review, query templates, BSP search and thirteen stdio MCP tools work without a key. For cloud or local AI, either sign in via **NormaHub** (1-click browser sign-in stays exclusive to `normahub.cc`) or choose an OpenAI-compatible provider in **Settings** (**OpenAI / ChatGPT**, **Google Gemini**, **DeepSeek**, **OpenRouter**, **Ollama**, **LM Studio**, or a custom OpenAI-compatible gateway) with its API key (stored isolated per gateway origin in VS Code `SecretStorage`, with `max_completion_tokens` handling for `o1`/`o3`/`o4`/`gpt-5` and `models/` normalization for Gemini). Review the [privacy policy](https://normahub.cc/privacy), [terms](https://normahub.cc/terms), and configure proxy/CA, `airGappedOnly`, DLP (`AIza*`/`sk-*`/`nr_hub_*` scrubbing) and `.normahubignore` settings as required. Code/context is sent to the configured gateway/provider. AI output is an unverified draft. Long tasks make at most two attempts; uncertain retries can be disabled and both attempts may be billed. Inline makes one attempt. Review the preview and test in your own isolated 1C environment before applying generated code. Linux VS Code/Cursor are the qualification environments; other OS/editors need separate evidence.
 
 License: **MIT**.
