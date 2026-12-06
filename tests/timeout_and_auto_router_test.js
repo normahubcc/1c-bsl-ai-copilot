@@ -94,6 +94,7 @@ async function run() {
         const h2 = getKeepAliveAgent('https:');
         assert.strictEqual(h1, h2, 'Expected HTTPS requests with default roots to reuse one Keep-Alive agent');
         assert.equal(h1.keepAlive, true);
+        assert.equal(h1.options.timeout, undefined, 'Pooled Keep-Alive agent must not impose a 60s socket idle timeout');
         const hCa1 = getKeepAliveAgent('https:', ['-----BEGIN CERTIFICATE-----\nAAA\n-----END CERTIFICATE-----']);
         const hCa2 = getKeepAliveAgent('https:', ['-----BEGIN CERTIFICATE-----\nAAA\n-----END CERTIFICATE-----']);
         const hCaOther = getKeepAliveAgent('https:', ['-----BEGIN CERTIFICATE-----\nBBB\n-----END CERTIFICATE-----']);
@@ -331,7 +332,82 @@ async function run() {
             assert.deepEqual(sentStreams, [true, false], 'Expected attempt 1 stream=true and attempt 2 stream=false fallback');
             assert.equal(delivered.at(-1), 'JSON fallback ok');
         }
-        console.log('  ✓ 3. 3-phase transport watchdog, idle reset, hardCap & SSE->JSON fallback passed');
+
+        // 3e. TLSSocket 'ready' before 'secureConnect' must NOT clear connectTimer early
+        {
+            https.request = (_url, _opts, _cb) => {
+                const req = new EventEmitter();
+                req.write = () => {};
+                req.destroy = () => {};
+                req.setTimeout = () => {};
+                req.end = () => {
+                    const tlsPending = new EventEmitter();
+                    tlsPending.connecting = true;
+                    tlsPending.getCipher = () => undefined;
+                    process.nextTick(() => {
+                        req.emit('socket', tlsPending);
+                        // Real Node 22 TLSSocket sets connecting=false and emits 'ready' at TCP connect before TLS handshake completes.
+                        tlsPending.connecting = false;
+                        tlsPending.emit('ready');
+                        // Intentionally never emits 'secureConnect' -> connectTimer MUST still fire!
+                    });
+                };
+                return req;
+            };
+            await assert.rejects(
+                NormaHubClient.complete('test-key', 'gpt-6.1-sol', 'sys', 'usr', 0.1, 200, {
+                    timeoutMs: 2_000,
+                    connectTlsTimeoutMs: 50,
+                    retry: { operationTimeoutMs: 120, retryUncertain: false },
+                }),
+                err => err instanceof NormaHubTransportError && err.kind === 'connect_timeout' && err.safePreSend === true
+            );
+        }
+
+        // 3f. Stale reused Keep-Alive socket ECONNRESET triggers safePreSend retry even with retryUncertain=false and sets NO cooldown
+        {
+            AutoModelRouter.reset();
+            AutoModelRouter.updateFromNormaCatalog([
+                { id: 'gpt-6.1-sol', endpoints: ['/v1/chat/completions'], latency_ms: 1000 },
+                { id: 'deepseek-v4.1-flash-1017', endpoints: ['/v1/chat/completions'], latency_ms: 9000 },
+            ], 4_000_000);
+            let attempts = 0;
+            https.request = (_url, _opts, cb) => {
+                attempts++;
+                const req = new EventEmitter();
+                req.write = () => {};
+                req.destroy = () => {};
+                req.setTimeout = () => {};
+                req.reusedSocket = attempts === 1;
+                req.end = () => {
+                    const sock = new EventEmitter();
+                    sock.connecting = false;
+                    sock.getCipher = () => ({ name: 'TLS_AES_256_GCM_SHA384' });
+                    process.nextTick(() => {
+                        req.emit('socket', sock);
+                        if (attempts === 1) {
+                            const err = Object.assign(new Error('read ECONNRESET'), { code: 'ECONNRESET' });
+                            req.emit('error', err);
+                        } else {
+                            const res = new EventEmitter();
+                            res.statusCode = 200;
+                            cb(res);
+                            res.emit('data', JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: 'KeepAlive reset recovered' } }] }));
+                            res.emit('end');
+                        }
+                    });
+                };
+                return req;
+            };
+            const recovered = await NormaHubClient.complete('test-key', 'gpt-6.1-sol', 'sys', 'usr', 0.1, 200, {
+                timeoutMs: 1500,
+                retry: { operationTimeoutMs: 3000, retryUncertain: false },
+            });
+            assert.equal(recovered, 'KeepAlive reset recovered');
+            assert.equal(attempts, 2);
+            assert.equal(AutoModelRouter.getBestCachedModel('task', 4_000_500).model, 'gpt-6.1-sol', 'Safe pre-send reset must not put model into cooldown');
+        }
+        console.log('  ✓ 3. 3-phase transport watchdog, TLS secureConnect guard, Keep-Alive stale-socket retry & SSE->JSON fallback passed');
 
         // 4. Models validation & Configurable Timeouts
         assert.equal(validateModel(AUTO_MODEL_ID), 'auto');
@@ -381,6 +457,26 @@ async function run() {
         const ewmaPick = AutoModelRouter.getBestCachedModel('task', 2_000_300);
         assert.equal(ewmaPick.model, 'gpt-6.1-sol');
         assert.equal(ewmaPick.source, 'session_ewma');
+
+        // Calibrated task priors + sample-count weights: 1 normal 10s sample does NOT hop off DeepSeek; 2 fast 3s samples promote gpt-6.1-sol
+        AutoModelRouter.reset();
+        AutoModelRouter.updateFromNormaCatalog([
+            { id: 'deepseek-v4.1-flash-1017', endpoints: ['/v1/chat/completions'] },
+            { id: 'gpt-6.1-sol', endpoints: ['/v1/chat/completions'] },
+        ], 3_000_000);
+        AutoModelRouter.recordOutcome('deepseek-v4.1-flash-1017', 10_000, true, false, 3_000_100, 'task');
+        assert.equal(
+            AutoModelRouter.getBestCachedModel('task', 3_000_200).model,
+            'deepseek-v4.1-flash-1017',
+            'Single normal 10s sample must not trigger cascade hop off DeepSeek'
+        );
+        AutoModelRouter.recordOutcome('gpt-6.1-sol', 3_000, true, false, 3_000_300, 'task');
+        AutoModelRouter.recordOutcome('gpt-6.1-sol', 3_000, true, false, 3_000_400, 'task');
+        assert.equal(
+            AutoModelRouter.getBestCachedModel('task', 3_000_500).model,
+            'gpt-6.1-sol',
+            'Two consistent fast 3s samples should promote gpt-6.1-sol'
+        );
 
         // resolveForTask refreshes catalog cleanly without hanging if refresh fails
         AutoModelRouter.reset();

@@ -550,7 +550,7 @@ export class NormaHubClient {
                 } catch (error) {
                     if (signal?.aborted) throw new CompletionCancelledError();
                     if (baseUrl === this.DEFAULT_BASE_URL && !this.isCancelledError(error)) {
-                        const cooldownWorthy = error instanceof NormaHubTransportError
+                        const cooldownWorthy = (error instanceof NormaHubTransportError && !error.safePreSend)
                             || (error instanceof NormaHubHttpError && (error.status === 502 || error.status === 503 || error.status === 504 || error.status === 429 || error.status === 408));
                         if (cooldownWorthy) {
                             AutoModelRouter.recordOutcome(
@@ -626,10 +626,12 @@ export class NormaHubClient {
         useAnthropicMessages = false
     ): Promise<string> {
         const signal = options?.signal;
-        const connectTlsTimeoutMs = options?.connectTlsTimeoutMs
-            ?? (options?.inlineMode ? Math.min(4_000, timeoutMs) : Math.min(5_000, timeoutMs));
-        const streamIdleTimeoutMs = options?.streamIdleTimeoutMs ?? 30_000;
         const hardCapMs = options?.hardCapMs ?? (streaming ? Math.max(timeoutMs * 2, timeoutMs + 30_000) : timeoutMs);
+        const rawConnectTlsTimeoutMs = options?.connectTlsTimeoutMs
+            ?? (options?.inlineMode ? 4_000 : 5_000);
+        const connectTlsTimeoutMs = Math.max(1, Math.min(rawConnectTlsTimeoutMs, timeoutMs, hardCapMs));
+        const rawStreamIdleTimeoutMs = options?.streamIdleTimeoutMs ?? 30_000;
+        const streamIdleTimeoutMs = Math.max(1, Math.min(rawStreamIdleTimeoutMs, hardCapMs));
 
         return new Promise((resolve, reject) => {
             let settled = false;
@@ -637,6 +639,7 @@ export class NormaHubClient {
             let firstByteTimer: NodeJS.Timeout | undefined;
             let idleTimer: NodeJS.Timeout | undefined;
             let hardCapTimer: NodeJS.Timeout | undefined;
+            let socketAttached = false;
             let socketConnected = false;
             let responseStarted = false;
             let firstChunkSeen = false;
@@ -644,6 +647,9 @@ export class NormaHubClient {
             let requestId: string | undefined;
             let sseParser: SseStreamParser | undefined;
             let activeReq: http.ClientRequest | undefined;
+            let attachedSocket: (net.Socket | tls.TLSSocket) | undefined;
+            let socketConnectEvent: 'connect' | 'secureConnect' | undefined;
+            let onSocketConnected: (() => void) | undefined;
             let releaseDispatch: (() => void) | undefined;
 
             const emitPhase = (phase: TransportPhase) => {
@@ -652,11 +658,21 @@ export class NormaHubClient {
                 try { options?.onPhase?.(phase); } catch { /* Phase listener cannot break inference. */ }
             };
 
+            const detachSocketListener = () => {
+                if (attachedSocket && socketConnectEvent && onSocketConnected) {
+                    try { attachedSocket.removeListener(socketConnectEvent, onSocketConnected); } catch (_) {}
+                }
+                attachedSocket = undefined;
+                socketConnectEvent = undefined;
+                onSocketConnected = undefined;
+            };
+
             const cleanup = () => {
                 if (connectTimer) { clearTimeout(connectTimer); connectTimer = undefined; }
                 if (firstByteTimer) { clearTimeout(firstByteTimer); firstByteTimer = undefined; }
                 if (idleTimer) { clearTimeout(idleTimer); idleTimer = undefined; }
                 if (hardCapTimer) { clearTimeout(hardCapTimer); hardCapTimer = undefined; }
+                detachSocketListener();
                 try { signal?.removeEventListener('abort', onAbort); } catch (_) {}
                 try { releaseDispatch?.(); } catch (_) {}
             };
@@ -902,24 +918,33 @@ export class NormaHubClient {
                 activeReq = req;
                 const handleSocket = (socket: net.Socket | tls.TLSSocket) => {
                     if (settled || responseStarted || socketConnected) return;
-                    if (!socket.connecting) {
+                    socketAttached = true;
+                    const isTls = url.protocol === 'https:' && !proxyUrl;
+                    const tlsSocket = socket as tls.TLSSocket;
+                    const alreadyConnected = isTls
+                        ? (!socket.connecting && (typeof tlsSocket.getCipher !== 'function' || Boolean(tlsSocket.getCipher())))
+                        : !socket.connecting;
+                    if (alreadyConnected) {
                         socketConnected = true;
                         emitPhase('waiting');
                         return;
                     }
+                    detachSocketListener();
+                    const eventName: 'connect' | 'secureConnect' = isTls ? 'secureConnect' : 'connect';
                     const onConnected = () => {
                         socketConnected = true;
                         if (connectTimer) { clearTimeout(connectTimer); connectTimer = undefined; }
+                        detachSocketListener();
                         emitPhase('waiting');
                     };
-                    const isTls = url.protocol === 'https:' && !proxyUrl;
-                    socket.once(isTls ? 'secureConnect' : 'connect', onConnected);
-                    if (isTls) {
-                        socket.once('ready', onConnected);
-                    }
+                    attachedSocket = socket;
+                    socketConnectEvent = eventName;
+                    onSocketConnected = onConnected;
+                    socket.once(eventName, onConnected);
                     connectTimer = setTimeout(() => {
                         if (settled || responseStarted || socketConnected) return;
-                        settleReject(new NormaHubTransportError('connect_timeout', requestId, canRetryTransport(), true));
+                        detachSocketListener();
+                        settleReject(new NormaHubTransportError('connect_timeout', requestId, true, true));
                         try { req.destroy(); } catch (_) {}
                     }, connectTlsTimeoutMs);
                 };
@@ -931,8 +956,15 @@ export class NormaHubClient {
                     if (signal?.aborted) {
                         settleReject(new CompletionCancelledError());
                     } else {
-                        const transient = ['ECONNRESET', 'ETIMEDOUT', 'EAI_AGAIN', 'ENOTFOUND', 'ECONNREFUSED', 'EPIPE', 'ENETUNREACH', 'EHOSTUNREACH'].includes(err.code ?? '');
-                        settleReject(new NormaHubTransportError('network', requestId, transient && canRetryTransport()));
+                        const code = err.code ?? '';
+                        const transient = ['ECONNRESET', 'ETIMEDOUT', 'EAI_AGAIN', 'ENOTFOUND', 'ECONNREFUSED', 'EPIPE', 'ENETUNREACH', 'EHOSTUNREACH'].includes(code);
+                        const preConnectCode = ['ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED', 'ENETUNREACH', 'EHOSTUNREACH'].includes(code);
+                        const preConnectSocket = socketAttached && !socketConnected;
+                        const staleReusedSocket = Boolean((req as { reusedSocket?: boolean }).reusedSocket)
+                            && (code === 'ECONNRESET' || code === 'EPIPE');
+                        const safePreSend = transient && !responseStarted && (preConnectCode || preConnectSocket || staleReusedSocket);
+                        const retryable = transient && (canRetryTransport() || safePreSend);
+                        settleReject(new NormaHubTransportError('network', requestId, retryable, safePreSend));
                     }
                 });
                 req.on('timeout', () => {

@@ -16,7 +16,8 @@ interface CatalogEntry {
     readonly available: boolean;
     readonly endpoints: readonly string[];
     readonly outputPricePerMillion?: number;
-    readonly latencyMs?: number;
+    readonly taskLatencyMs?: number;
+    readonly inlineLatencyMs?: number;
 }
 
 interface PurposeEwmaState {
@@ -38,24 +39,24 @@ const EWMA_ALPHA = 0.4;
 
 const SPEED_PRIORS: Record<AutoRoutePurpose, Readonly<Record<SupportedModel, number>>> = {
     inline: {
-        'deepseek-v4.1-flash-1017': 1_800,
-        'claude-opus-5-5': 2_300,
-        'gpt-6.1-sol': 2_600,
-        'claude-sonnet-5-5': 3_200,
-        'gemini-4-carbon': 4_500,
-        'claude-fable-5-2': 5_000,
-        'gpt-6-sol': 6_500,
-        'gpt-6.2-sol': 12_000,
+        'deepseek-v4.1-flash-1017': 2_200,
+        'claude-opus-5-5': 2_800,
+        'gpt-6.1-sol': 3_100,
+        'claude-sonnet-5-5': 3_800,
+        'gemini-4-carbon': 5_200,
+        'claude-fable-5-2': 5_800,
+        'gpt-6-sol': 7_500,
+        'gpt-6.2-sol': 14_000,
     },
     task: {
-        'deepseek-v4.1-flash-1017': 3_200,
-        'gpt-6.1-sol': 4_500,
-        'claude-sonnet-5-5': 6_500,
-        'claude-opus-5-5': 7_500,
-        'claude-fable-5-2': 9_000,
-        'gemini-4-carbon': 11_000,
-        'gpt-6-sol': 13_000,
-        'gpt-6.2-sol': 22_000,
+        'deepseek-v4.1-flash-1017': 7_000,
+        'gpt-6.1-sol': 9_500,
+        'claude-sonnet-5-5': 11_500,
+        'claude-opus-5-5': 13_000,
+        'claude-fable-5-2': 15_000,
+        'gemini-4-carbon': 17_000,
+        'gpt-6-sol': 19_500,
+        'gpt-6.2-sol': 28_000,
     },
 };
 
@@ -127,11 +128,14 @@ export class AutoModelRouter {
             const pricing = rec.pricing && typeof rec.pricing === 'object' ? (rec.pricing as Record<string, unknown>) : undefined;
             const outputPricePerMillion = readPositiveNumber(pricing?.output_price_per_million)
                 ?? readPositiveNumber(pricing?.input_price_per_million);
+            const taskLatencyMs = extractNormaLatencyMs(rec, 'task');
+            const inlineLatencyMs = extractNormaLatencyMs(rec, 'inline');
             nextCatalog.set(id, {
                 available: isCatalogEntryAvailable(rec),
                 endpoints,
                 ...(outputPricePerMillion !== undefined ? { outputPricePerMillion } : {}),
-                ...(extractNormaLatencyMs(rec) !== undefined ? { latencyMs: extractNormaLatencyMs(rec) } : {}),
+                ...(taskLatencyMs !== undefined ? { taskLatencyMs } : {}),
+                ...(inlineLatencyMs !== undefined ? { inlineLatencyMs } : {}),
             });
         }
         this.catalog = nextCatalog;
@@ -213,13 +217,22 @@ export class AutoModelRouter {
             let score: number;
             let source: AutoRouteSource;
 
-            if (cat?.latencyMs !== undefined && cat.latencyMs > 0) {
-                score = ewma && ewma.samples >= 1
-                    ? Math.round(0.6 * ewma.ewmaMs + 0.4 * cat.latencyMs)
-                    : cat.latencyMs;
+            const catalogLatencyMs = purpose === 'inline' ? cat?.inlineLatencyMs : cat?.taskLatencyMs;
+            if (catalogLatencyMs !== undefined && catalogLatencyMs > 0) {
+                const ewmaWeight = ewma && ewma.samples >= 3
+                    ? 0.6
+                    : ewma && ewma.samples === 2
+                        ? 0.45
+                        : ewma && ewma.samples === 1
+                            ? 0.3
+                            : 0;
+                score = ewma && ewmaWeight > 0
+                    ? Math.round(ewmaWeight * ewma.ewmaMs + (1 - ewmaWeight) * catalogLatencyMs)
+                    : catalogLatencyMs;
                 source = 'norma_telemetry';
             } else if (ewma && ewma.samples >= 1) {
-                score = Math.round(0.7 * ewma.ewmaMs + 0.3 * prior);
+                const ewmaWeight = ewma.samples >= 3 ? 0.7 : ewma.samples === 2 ? 0.55 : 0.35;
+                score = Math.round(ewmaWeight * ewma.ewmaMs + (1 - ewmaWeight) * prior);
                 source = 'session_ewma';
             } else if (catalogLoaded && cat) {
                 const priceAdjustment = cat.outputPricePerMillion !== undefined

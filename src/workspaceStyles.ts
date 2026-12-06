@@ -1009,7 +1009,8 @@ button.model-info-btn:hover,
     pointer-events: none;
 }
 .pilot-composer-bar .model-info-popover {
-    left: 0;
+    right: 0;
+    left: auto;
     bottom: calc(100% + 6px);
     width: min(252px, 100%);
 }

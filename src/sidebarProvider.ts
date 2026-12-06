@@ -155,6 +155,26 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
         if (this._ready) await this._handleCheckSidecar();
     }
 
+    public syncPreferences(): void {
+        if (!this._ready) return;
+        const effectiveConfig = vscode.workspace.getConfiguration('normahub1c');
+        const autoTask = AutoModelRouter.getBestCachedModel('task');
+        const autoInline = AutoModelRouter.getBestCachedModel('inline');
+        this._postMessage({
+            type: 'modelsChanged',
+            reasoningModel: resolveModel(effectiveConfig.get<string>('reasoningModel'), 'gpt-6.1-sol'),
+            autocompleteModel: resolveModel(effectiveConfig.get<string>('autocompleteModel')),
+            autoResolvedReasoningModel: autoTask.model,
+            autoResolvedReasoningLabel: autoTask.displayName,
+            autoResolvedAutocompleteModel: autoInline.model,
+            autoResolvedAutocompleteLabel: autoInline.displayName,
+        });
+        this._postMessage({
+            type: 'taskTimeoutChanged',
+            timeoutMs: normalizeTaskTimeoutMs(effectiveConfig.get<number>('taskTimeoutMs')),
+        });
+    }
+
     public async runSelectionEdit(instruction: string): Promise<void> {
         const trimmed = typeof instruction === 'string' ? instruction.trim() : '';
         if (!trimmed) return;
@@ -927,9 +947,12 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                 history: [...(refinementBase?.history || []), intent.trim().slice(0, 400)].slice(-4),
                 refinable: true
             };
+            const refreshedAutoTask = AutoModelRouter.getBestCachedModel('task');
             this._sendCode('queryResult', result.code, target,
                 { candidateId: result.candidateId, generationStatus: result.generationStatus, taskKind,
                     auditTotal, auditIssues,
+                    autoResolvedReasoningModel: refreshedAutoTask.model,
+                    autoResolvedReasoningLabel: refreshedAutoTask.displayName,
                     ...(!result.sourceCurrent ? { message: 'Исходный контекст изменился. Черновик можно открыть или скопировать; для вставки повторите генерацию.' } : {}) },
                 { task: result.task, contentHash: result.contentHash, isCurrent: result.isCurrent },
                 refineMeta);
@@ -946,6 +969,11 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
         } catch (err) {
             stream.stop();
             const cancelled = NormaHubClient.isCancelledError(err);
+            const refreshedAutoTask = AutoModelRouter.getBestCachedModel('task');
+            const autoResolvedFields = {
+                autoResolvedReasoningModel: refreshedAutoTask.model,
+                autoResolvedReasoningLabel: refreshedAutoTask.displayName,
+            };
             const fallbackCandidate = (!cancelled && NormaHubClient.isDefaultBaseUrl() && NormaHub1CSidebarProvider._isFastFallbackEligible(err))
                 ? (attemptedModel === 'gpt-6.1-sol' ? 'deepseek-v4.1-flash-1017' : 'gpt-6.1-sol')
                 : undefined;
@@ -964,12 +992,14 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                     type: 'queryResult',
                     error: cancelled ? 'Доработка отменена.' : gatewayErrorMessage(err),
                     preservePrevious: true,
+                    ...autoResolvedFields,
                     ...fallbackFields,
                 });
             } else {
                 this._postMessage({
                     type: 'queryResult',
                     error: cancelled ? 'Генерация отменена.' : gatewayErrorMessage(err),
+                    ...autoResolvedFields,
                     ...fallbackFields,
                 });
             }
@@ -3290,11 +3320,12 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
         }
 
         function syncModelSelection(val) {
+            const modelLabel = val === 'auto' ? t('Автоматически') : getModelDisplayLabelClient(val);
             if (activeIsCustomEndpoint) {
                 const rEl = $('customReasoningInput');
                 if (rEl) rEl.value = val;
                 pm({ type: 'changeModel', model: val, purpose: 'reasoningModel' });
-                showToast(t('✓ Выбрана модель: {model}', { model: val }));
+                showToast(t('✓ Выбрана модель: {model}', { model: modelLabel }));
                 return;
             }
             const mainSel = $('modelSelector');
@@ -3303,7 +3334,7 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                 changeModel();
             } else {
                 pm({ type: 'changeModel', model: val, purpose:'reasoningModel' });
-                showToast(t('✓ Выбрана модель: {model}', { model: val }));
+                showToast(t('✓ Выбрана модель: {model}', { model: modelLabel }));
             }
         }
 
@@ -3328,6 +3359,11 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
             } else {
                 cockpitStreamingActive = false;
                 stopCockpitElapsedTimer();
+                cockpitPhaseSpec = { key: 'Подключение к шлюзу…', params: null };
+                const status = $('cockpitPromptStatus');
+                if (status && status.dataset.state === 'loading') {
+                    resetCockpitPromptStatus(false);
+                }
             }
         }
 
@@ -3715,6 +3751,10 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                 }
             } else if (message.type === 'queryResult') {
                 setQueryBusy(false);
+                if (message.autoResolvedReasoningModel || message.autoResolvedReasoningLabel) {
+                    autoResolvedModels.reasoning = message.autoResolvedReasoningLabel || getModelDisplayLabelClient(message.autoResolvedReasoningModel);
+                    updateAutoModelHints();
+                }
                 const studio = $('cockpitOutputStudio');
                 const badge = $('cockpitBadge');
                 if (studio) studio.classList.remove('is-streaming');
