@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
-import { completionTokenBudget, DEFAULT_AUTOCOMPLETE_MODEL, resolveEffectiveModel } from './shared/config/models';
+import { completionTokenBudget, DEFAULT_AUTOCOMPLETE_MODEL, isAutoModel, resolveEffectiveModel } from './shared/config/models';
+import { AutoModelRouter } from './shared/api/autoModelRouter';
 import { detectProviderPreset } from './shared/config/providers';
 import { workspaceRoot } from './shared/config/workspace';
 import { isPathIgnoredForAi } from './shared/security/ignorePolicy';
@@ -179,7 +180,7 @@ export class BSLInlineCompletionProvider implements vscode.InlineCompletionItemP
         const waitMs = debounceMs > 0 ? debounceMs : 0;
         const isCustomEndpoint = !NormaHubClient.isDefaultBaseUrl();
         const presetFallback = isCustomEndpoint ? detectProviderPreset(NormaHubClient.getBaseUrl()).defaultAutocompleteModel : '';
-        const model = resolveEffectiveModel(
+        const configuredModel = resolveEffectiveModel(
             config.get<string>('autocompleteModel'),
             DEFAULT_AUTOCOMPLETE_MODEL,
             config.get<string>('customModel'),
@@ -187,6 +188,9 @@ export class BSLInlineCompletionProvider implements vscode.InlineCompletionItemP
             config.get<string>('customAutocompleteModel'),
             presetFallback
         );
+        const model = (!isCustomEndpoint && isAutoModel(configuredModel))
+            ? AutoModelRouter.getBestCachedModel('inline').model
+            : configuredModel;
         const requestTimeoutMs = config.get<number>('requestTimeoutMs', 25000);
         const contextBudgetChars = config.get<number>('contextBudgetChars', DEFAULT_INLINE_CONTEXT_BUDGETS.totalChars);
         const debug = config.get<boolean>('completionDebug', false);
@@ -332,6 +336,7 @@ export class BSLInlineCompletionProvider implements vscode.InlineCompletionItemP
 
         // 4. Post-flight identity check: only the newest request may complete.
         const currentConfig = vscode.workspace.getConfiguration('normahub1c');
+        const currentIsCustom = !NormaHubClient.isDefaultBaseUrl();
         if (this.disposed || document.isClosed || document.version !== identity.documentVersion || !workspaceTrusted() ||
             !currentConfig.get<boolean>('enableInlineCompletion', true) ||
             isPathIgnoredForAi(docPath, workspaceRoot(document), currentConfig.get<string[]>('ignoredPaths', []) || []) ||
@@ -339,10 +344,10 @@ export class BSLInlineCompletionProvider implements vscode.InlineCompletionItemP
                 currentConfig.get<string>('autocompleteModel'),
                 DEFAULT_AUTOCOMPLETE_MODEL,
                 currentConfig.get<string>('customModel'),
-                !NormaHubClient.isDefaultBaseUrl(),
+                currentIsCustom,
                 currentConfig.get<string>('customAutocompleteModel'),
-                !NormaHubClient.isDefaultBaseUrl() ? detectProviderPreset(NormaHubClient.getBaseUrl()).defaultAutocompleteModel : ''
-            ) !== model) {
+                currentIsCustom ? detectProviderPreset(NormaHubClient.getBaseUrl()).defaultAutocompleteModel : ''
+            ) !== configuredModel) {
             this.release(slot);
             emit({ debounceWaitMs: waited.waitedMs, contextBuildMs, networkMs, cancelled: true });
             return null;

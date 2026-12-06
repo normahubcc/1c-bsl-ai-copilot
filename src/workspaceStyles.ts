@@ -923,6 +923,7 @@ button.pilot-refine-reset:hover {
 }
 .pilot-prompt-row textarea:focus { background: transparent; box-shadow: none; outline: none; }
 .pilot-composer-bar {
+    position: relative;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -937,6 +938,15 @@ button.pilot-refine-reset:hover {
     gap: 5px;
     min-width: 0;
     flex: 1 1 0;
+}
+.pilot-model-group {
+    position: static;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    flex: 1 1 0;
+    max-width: 202px;
 }
 select.pilot-model-select,
 select.pilot-mode-select {
@@ -955,7 +965,108 @@ select.pilot-mode-select {
     text-overflow: ellipsis;
 }
 select.pilot-mode-select { flex: 0 1 auto; max-width: 138px; }
-select.pilot-model-select { flex: 1 1 0; max-width: 176px; }
+select.pilot-model-select { flex: 1 1 0; max-width: none; }
+button.model-info-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    min-width: 18px;
+    height: 18px;
+    min-height: 18px;
+    padding: 0;
+    margin: 0;
+    border-radius: 999px;
+    border: 1px solid var(--border-color);
+    background: var(--btn-sec);
+    color: var(--text-muted);
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1;
+    box-shadow: none;
+    flex-shrink: 0;
+}
+button.model-info-btn:hover,
+.model-info-wrap.is-open button.model-info-btn {
+    border-color: var(--border-focus);
+    background: var(--btn-sec-hover);
+    color: var(--text-main);
+}
+.model-info-popover {
+    display: none;
+    position: absolute;
+    z-index: 60;
+    padding: 8px 10px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border-color);
+    background: var(--bg-popover);
+    color: var(--text-main);
+    box-shadow: var(--menu-shadow);
+    font-size: var(--fs-xs);
+    line-height: 1.45;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    pointer-events: none;
+}
+.pilot-composer-bar .model-info-popover {
+    left: 0;
+    bottom: calc(100% + 6px);
+    width: min(252px, 100%);
+}
+.settings-select-with-info {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    min-width: 0;
+}
+.settings-select-with-info select.settings-pref-select {
+    flex: 1 1 0;
+    min-width: 0;
+    width: auto;
+}
+.settings-select-with-info .model-info-popover {
+    right: 0;
+    top: calc(100% + 6px);
+    width: min(244px, calc(100vw - 44px));
+}
+.model-info-wrap.is-open .model-info-popover,
+.model-info-wrap:not(.is-dismissed) button.model-info-btn:hover + .model-info-popover,
+.model-info-wrap:not(.is-dismissed) button.model-info-btn:focus-visible + .model-info-popover {
+    display: block;
+}
+.model-info-current {
+    margin-top: 5px;
+    padding-top: 5px;
+    border-top: 1px solid var(--border-light);
+    color: var(--accent-text);
+    font-weight: 600;
+}
+.model-info-current:empty { display: none; }
+.pilot-retry-bar {
+    display: flex;
+    align-items: center;
+    padding-top: 6px;
+}
+button.pilot-retry-fast-btn {
+    width: auto;
+    min-height: 28px;
+    height: 28px;
+    padding: 0 10px;
+    margin: 0;
+    border-radius: 7px;
+    border: 1px solid color-mix(in srgb, var(--border-focus) 50%, var(--border-color));
+    background: var(--btn-sec);
+    color: var(--text-main);
+    font-size: var(--fs-xs);
+    font-weight: 600;
+    box-shadow: none;
+}
+button.pilot-retry-fast-btn:hover {
+    border-color: var(--border-focus);
+    background: var(--btn-sec-hover);
+}
 select.pilot-model-select:hover,
 select.pilot-mode-select:hover { border-color: var(--border-focus); background-color: var(--btn-sec-hover); }
 .pilot-composer-right {
@@ -1733,6 +1844,9 @@ button.settings-text-action-danger:hover {
     background: var(--bg-card);
     box-shadow: var(--card-shadow);
 }
+.settings-section > .settings-timeout-row {
+    margin-top: 8px;
+}
 .settings-pref-row + .settings-pref-row {
     border-top: 1px solid color-mix(in srgb, var(--border-light) 70%, transparent);
 }
@@ -2063,7 +2177,9 @@ button.settings-text-action.is-hidden,
 .lang-menu-empty.is-hidden,
 .mention-menu.is-hidden,
 .cockpit-audit-row.is-hidden,
-.cockpit-audit-fix-btn.is-hidden {
+.cockpit-audit-fix-btn.is-hidden,
+.pilot-retry-bar.is-hidden,
+button.model-info-btn.is-hidden {
     display: none;
 }
 .mention-menu {
@@ -2152,7 +2268,9 @@ button.settings-text-action.is-hidden,
     .pilot-context-bar { flex-wrap: wrap; }
     .pilot-composer-bar { flex-wrap: wrap; }
     .pilot-composer-left { flex-wrap: wrap; flex: 1 1 100%; }
-    select.pilot-model-select, select.pilot-mode-select { flex: 1 1 100%; max-width: none; }
+    .pilot-model-group { flex: 1 1 100%; max-width: none; }
+    select.pilot-mode-select { flex: 1 1 100%; max-width: none; }
+    select.pilot-model-select { flex: 1 1 0; width: auto; max-width: none; }
     .pilot-composer-right { margin-left: auto; }
     button.pilot-stop-btn { width: auto; }
     .settings-key-shell { flex-wrap: wrap; }

@@ -56,5 +56,6 @@
   "setting.draftHistoryLimit": "Hər layihə üçün tarixçədə saxlanılan AI qaralamalarının maksimum sayı (0 — yadda saxlamaq deaktivdir).",
   "command.startSidecar": "1C Copilot: Sidecar-ı başlat",
   "command.stopSidecar": "1C Copilot: Sidecar-ı dayandır",
-  "command.copySidecarToken": "1C Copilot: Sidecar tokenini kopyala"
+  "command.copySidecarToken": "1C Copilot: Sidecar tokenini kopyala",
+  "setting.taskTimeoutMs": "Bir AI tapşırığı cəhdinin maksimum gözləmə müddəti, ms (0 — modelə görə avtomatik: sürətli modellər üçün 60 s, reasoning üçün 90–120 s; 15000..300000 ms)."
 }

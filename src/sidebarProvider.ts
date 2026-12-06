@@ -7,7 +7,8 @@ import { compactCss, compactHtmlMarkup, compactInlineScript } from './shared/web
 import { checkSidecarHealth } from './features/integrations/api/sidecarHealth';
 import { getStoredSidecarToken } from './features/integrations/api/sidecarLauncher';
 import { NormaHubClient } from './normahubClient';
-import { gatewayErrorMessage } from './shared/api/gatewayErrors';
+import { gatewayErrorMessage, NormaHubHttpError, NormaHubTransportError } from './shared/api/gatewayErrors';
+import { AutoModelRouter } from './shared/api/autoModelRouter';
 import { stripMarkdownCodeFenceStreaming } from './shared/api/sseParser';
 import { openProductLink, openNormahubAuthLink } from './features/onboarding/api/productLinks';
 import { beginNormahubAuthSession } from './features/onboarding/model/authCallback';
@@ -24,7 +25,16 @@ import { workspaceStyles } from './workspaceStyles';
 import { workspaceTools } from './workspaceTools';
 import { clearInlineCompletionContextCache } from './inlineCompletionContext';
 import { workspaceRoot, isBslDocument } from './shared/config/workspace';
-import { DEFAULT_AUTOCOMPLETE_MODEL, resolveModel, validateModel, validateCustomModelId, ModelPurpose } from './shared/config/models';
+import {
+    DEFAULT_AUTOCOMPLETE_MODEL,
+    getModelDisplayLabel,
+    MODEL_DISPLAY_LABELS,
+    ModelPurpose,
+    normalizeTaskTimeoutMs,
+    resolveModel,
+    validateCustomModelId,
+    validateModel,
+} from './shared/config/models';
 import { AI_PROVIDER_PRESETS, detectKeyProvider, getProviderPreset } from './shared/config/providers';
 import { applyProviderModels, applyProviderPreset, buildByomState, buildSuggestedModels } from './features/providers/api/providerSettings';
 import { providerSettingsScript } from './features/providers/ui/providerSettingsScript';
@@ -326,6 +336,10 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                     ? (byom.isCustomEndpoint ? 'Баланс провайдера исчерпан (HTTP 402)' : 'Баланс исчерпан на normahub.cc')
                     : (apiKey || byom.allowsKeyless ? (balanceInfo?.error || 'Ошибка ключа') : 'Ключ не настроен'));
 
+            const autoTask = AutoModelRouter.getBestCachedModel('task');
+            const autoInline = AutoModelRouter.getBestCachedModel('inline');
+            const taskTimeoutMs = normalizeTaskTimeoutMs(vscode.workspace?.getConfiguration?.('normahub1c')?.get?.<number>('taskTimeoutMs', 0));
+
             this._postMessage({
                 type: 'sidebarStatus',
                 hasKey: Boolean(apiKey),
@@ -345,6 +359,11 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                 customReasoningModel: byom.customReasoning,
                 customAutocompleteModel: byom.customAuto,
                 suggestedModels: buildSuggestedModels(byom, balanceInfo?.availableModels),
+                taskTimeoutMs,
+                autoResolvedReasoningModel: autoTask.model,
+                autoResolvedReasoningLabel: autoTask.displayName,
+                autoResolvedAutocompleteModel: autoInline.model,
+                autoResolvedAutocompleteLabel: autoInline.displayName,
                 maskedKey: apiKey ? `${apiKey.slice(0, 8)}...${apiKey.slice(-4)}` : 'Не задан',
                 metadataLabel: metadata.objects.length && !metadata.isDemoFallback ? `Метаданные: ${metadata.objects.length} объектов` : 'Метаданные не найдены',
                 metadataAvailable: metadata.objects.length > 0 && !metadata.isDemoFallback,
@@ -354,6 +373,9 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
 
         const refreshSidebarStatusSafely = async () => {
             const byom = getByomState();
+            const autoTask = AutoModelRouter.getBestCachedModel('task');
+            const autoInline = AutoModelRouter.getBestCachedModel('inline');
+            const taskTimeoutMs = normalizeTaskTimeoutMs(vscode.workspace?.getConfiguration?.('normahub1c')?.get?.<number>('taskTimeoutMs', 0));
             try {
                 await refreshSidebarStatus();
             } catch (err) {
@@ -376,6 +398,11 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                     customReasoningModel: byom.customReasoning,
                     customAutocompleteModel: byom.customAuto,
                     suggestedModels: buildSuggestedModels(byom),
+                    taskTimeoutMs,
+                    autoResolvedReasoningModel: autoTask.model,
+                    autoResolvedReasoningLabel: autoTask.displayName,
+                    autoResolvedAutocompleteModel: autoInline.model,
+                    autoResolvedAutocompleteLabel: autoInline.displayName,
                     maskedKey: apiKey ? `${apiKey.slice(0, 8)}...${apiKey.slice(-4)}` : 'Не задан',
                     metadataLabel: 'Не удалось прочитать структуру',
                     metadataAvailable: false
@@ -551,6 +578,10 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                     await this._handleChangeModel(data.model, data.purpose);
                     break;
 
+                case 'changeTaskTimeout':
+                    await this._handleChangeTaskTimeout(data.timeoutMs);
+                    break;
+
                 case 'openAuditSettings':
                     await vscode.commands.executeCommand('workbench.action.openSettings', '@id:normahub1c.auditDisabledRules');
                     break;
@@ -587,11 +618,11 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                     break;
 
                 case 'generateQuery':
-                    await this._handleGenerateQuery(data.intent, data.refinePreviewId, data.taskKind === 'code' ? 'code' : 'query');
+                    await this._handleGenerateQuery(data.intent, data.refinePreviewId, data.taskKind === 'code' ? 'code' : 'query', data.overrideModel);
                     break;
 
                 case 'generateCode':
-                    await this._handleGenerateQuery(data.intent, data.refinePreviewId, 'code');
+                    await this._handleGenerateQuery(data.intent, data.refinePreviewId, 'code', data.overrideModel);
                     break;
 
                 case 'reviewGitDiff':
@@ -785,11 +816,48 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
             : inspected?.workspaceValue !== undefined ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global;
         await config.update(purpose, model, target);
         const effectiveConfig = vscode.workspace.getConfiguration('normahub1c');
-        this._postMessage({ type: 'modelsChanged', reasoningModel: resolveModel(effectiveConfig.get<string>('reasoningModel'), 'gpt-6.1-sol'), autocompleteModel: resolveModel(effectiveConfig.get<string>('autocompleteModel')) });
+        const autoTask = AutoModelRouter.getBestCachedModel('task');
+        const autoInline = AutoModelRouter.getBestCachedModel('inline');
+        this._postMessage({
+            type: 'modelsChanged',
+            reasoningModel: resolveModel(effectiveConfig.get<string>('reasoningModel'), 'gpt-6.1-sol'),
+            autocompleteModel: resolveModel(effectiveConfig.get<string>('autocompleteModel')),
+            autoResolvedReasoningModel: autoTask.model,
+            autoResolvedReasoningLabel: autoTask.displayName,
+            autoResolvedAutocompleteModel: autoInline.model,
+            autoResolvedAutocompleteLabel: autoInline.displayName,
+        });
         this._postMessage({ type: 'toast', message: purpose === 'autocompleteModel' ? 'Модель автодополнения сохранена' : 'Модель генерации сохранена' });
     }
 
-    private async _handleGenerateQuery(intent: string, refinePreviewId?: string, taskKind: 'query' | 'code' = 'query') {
+    private async _handleChangeTaskTimeout(rawTimeoutMs: unknown) {
+        const timeoutMs = normalizeTaskTimeoutMs(rawTimeoutMs);
+        const config = vscode.workspace.getConfiguration('normahub1c');
+        const inspected = config.inspect?.('taskTimeoutMs');
+        const target = inspected?.workspaceFolderValue !== undefined ? vscode.ConfigurationTarget.WorkspaceFolder
+            : inspected?.workspaceValue !== undefined ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global;
+        await config.update('taskTimeoutMs', timeoutMs, target);
+        this._onProviderChanged?.();
+        this._postMessage({ type: 'taskTimeoutChanged', timeoutMs });
+        this._postMessage({ type: 'toast', message: 'Таймаут задач сохранён' });
+    }
+
+    private static _isFastFallbackEligible(err: unknown): boolean {
+        if (err instanceof NormaHubTransportError) {
+            return err.kind === 'timeout' || err.kind === 'connect_timeout' || err.kind === 'interrupted';
+        }
+        if (err instanceof NormaHubHttpError) {
+            return err.status === 502 || err.status === 503 || err.status === 504 || err.status === 408;
+        }
+        return false;
+    }
+
+    private async _handleGenerateQuery(
+        intent: string,
+        refinePreviewId?: string,
+        taskKind: 'query' | 'code' = 'query',
+        overrideModel?: string
+    ) {
         if (!this._view || this._queryPending) return;
         if (typeof intent !== 'string' || !intent.trim()) {
             this._postMessage({ type: 'queryResult', error: 'Опишите задачу для запроса 1С.' });
@@ -811,6 +879,8 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
         this._postMessage({ type: 'taskState', busy: true });
         this._queryAbort = new AbortController();
         const stream = this._createStreamEmitter('query', nextIteration);
+        const safeOverride = typeof overrideModel === 'string' && overrideModel.trim() ? overrideModel.trim() : undefined;
+        let attemptedModel = safeOverride || vscode.workspace?.getConfiguration?.('normahub1c')?.get?.<string>('reasoningModel', 'gpt-6.1-sol') || 'gpt-6.1-sol';
         try {
             const result = await runAiTask(
                 this._context,
@@ -818,11 +888,15 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                 intent,
                 snapshot,
                 this._queryAbort.signal,
-                progress => this._postMessage({ type: 'taskProgress', ...progress }),
+                progress => {
+                    if (progress.resolvedModel) attemptedModel = progress.resolvedModel;
+                    this._postMessage({ type: 'taskProgress', ...progress });
+                },
                 {
                     refinement: refinementBase
                         ? { previousCode: refinementBase.code, iteration: refinementBase.iteration, history: refinementBase.history }
                         : undefined,
+                    ...(safeOverride ? { overrideModel: safeOverride } : {}),
                     onToken: stream.onToken
                 }
             );
@@ -871,14 +945,33 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
             } catch { /* History persistence failure must not break AI output UX. */ }
         } catch (err) {
             stream.stop();
+            const cancelled = NormaHubClient.isCancelledError(err);
+            const fallbackCandidate = (!cancelled && NormaHubClient.isDefaultBaseUrl() && NormaHub1CSidebarProvider._isFastFallbackEligible(err))
+                ? (attemptedModel === 'gpt-6.1-sol' ? 'deepseek-v4.1-flash-1017' : 'gpt-6.1-sol')
+                : undefined;
+            const fallbackFields = fallbackCandidate
+                ? {
+                    canFallbackFast: true,
+                    fallbackModel: fallbackCandidate,
+                    fallbackModelLabel: getModelDisplayLabel(fallbackCandidate),
+                    retryIntent: intent,
+                    retryRefinePreviewId: refinementBase && typeof refinePreviewId === 'string' ? refinePreviewId : '',
+                    retryTaskKind: taskKind,
+                }
+                : {};
             if (refinementBase) {
                 this._postMessage({
                     type: 'queryResult',
-                    error: NormaHubClient.isCancelledError(err) ? 'Доработка отменена.' : gatewayErrorMessage(err),
-                    preservePrevious: true
+                    error: cancelled ? 'Доработка отменена.' : gatewayErrorMessage(err),
+                    preservePrevious: true,
+                    ...fallbackFields,
                 });
             } else {
-                this._postMessage({ type: 'queryResult', error: NormaHubClient.isCancelledError(err) ? 'Генерация отменена.' : gatewayErrorMessage(err) });
+                this._postMessage({
+                    type: 'queryResult',
+                    error: cancelled ? 'Генерация отменена.' : gatewayErrorMessage(err),
+                    ...fallbackFields,
+                });
             }
         } finally { stream.stop(); this._queryPending = false; this._queryAbort = undefined; this._postMessage({ type: 'taskState', busy: false }); }
     }
@@ -1379,7 +1472,11 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
         const customAuto = byomState.customAuto;
         const activeCustomModel = byomState.customModel;
         const gatewaySectionTitle = isCustomEndpoint ? 'Шлюз ИИ (BYOM)' : 'Шлюз Norma';
+        const initialTaskTimeoutMs = normalizeTaskTimeoutMs(vscode.workspace?.getConfiguration?.('normahub1c')?.get?.<number>('taskTimeoutMs', 0));
+        const initialAutoTask = AutoModelRouter.getBestCachedModel('task');
+        const initialAutoInline = AutoModelRouter.getBestCachedModel('inline');
         const normaModelCatalog: ReadonlyArray<readonly [string, string]> = [
+            ['auto', 'Автоматически'],
             ['deepseek-v4.1-flash-1017', 'DeepSeek v4.1 Flash 1017'],
             ['gpt-6.2-sol', 'GPT-6.2 Sol'],
             ['gpt-6.1-sol', 'GPT-6.1 Sol'],
@@ -1390,8 +1487,10 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
             ['gemini-4-carbon', 'Gemini 4 Carbon'],
         ];
         const normaModelOptionsMarkup = normaModelCatalog
-            .map(([id, label]) => `<option value="${id}"${selectedModel === id ? ' selected' : ''}>${label}</option>`)
+            .map(([id, label]) => `<option value="${id}"${id === 'auto' ? ' data-i18n="Автоматически"' : ''}${selectedModel === id ? ' selected' : ''}>${label}</option>`)
             .join('');
+        const renderModelInfoControl = (btnId: string, tipId: string, curId: string) =>
+            `<button id="${btnId}" type="button" class="model-info-btn" data-action="toggleModelInfo" data-info-target="${tipId}" aria-label="Справка об автовыборе модели" data-i18n-aria-label="Справка об автовыборе модели" aria-expanded="false" aria-describedby="${tipId}">?</button><div id="${tipId}" class="model-info-popover" role="tooltip"><div class="model-info-text" data-i18n="В режиме «Автоматически» скрипт по информации из Norma выбирает наиболее быструю доступную модель.">В режиме «Автоматически» скрипт по информации из Norma выбирает наиболее быструю доступную модель.</div><div id="${curId}" class="model-info-current"></div></div>`;
         const providerOptionsMarkup = AI_PROVIDER_PRESETS
             .map(p => `<option value="${p.id}"${p.id === activeProvider.id ? ' selected' : ''}${p.id === 'custom' ? ' data-i18n="Свой OpenAI API"' : ''}>${escapeHtml(p.name)}</option>`)
             .join('');
@@ -1545,7 +1644,10 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                         <option value="query" selected data-i18n="Режим: Запрос 1С">Режим: Запрос 1С</option>
                         <option value="code" data-i18n="Режим: Код BSL">Режим: Код BSL</option>
                     </select>
-                    <select id="cockpitModelSelect" class="pilot-model-select" data-change="syncModelSelection"></select>
+                    <div class="pilot-model-group model-info-wrap">
+                        <select id="cockpitModelSelect" class="pilot-model-select" data-change="syncModelSelection"></select>
+                        ${renderModelInfoControl('cockpitModelInfoBtn', 'cockpitModelInfoTip', 'cockpitModelInfoCurrent')}
+                    </div>
                 </div>
                 <div class="pilot-composer-right">
                     <button id="btnSendCockpitPrompt" class="pilot-send-btn" type="button" data-action="runCockpitPrompt" title="Сгенерировать (Ctrl+Enter)" data-i18n-title="Сгенерировать (Ctrl+Enter)">
@@ -1563,6 +1665,9 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                 </div>
             </div>
             <div id="cockpitPromptStatus" class="pilot-prompt-status" role="status" aria-live="polite"></div>
+            <div id="cockpitRetryBar" class="pilot-retry-bar is-hidden">
+                <button id="btnRetryFastModel" class="pilot-retry-fast-btn" type="button" data-action="retryQueryFastModel"></button>
+            </div>
         </div>
 
         <div id="cockpitOutputStudio" class="output-studio is-hidden">
@@ -2008,13 +2113,19 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                 <div id="normahubModelsBox" class="settings-pref-list settings-normahub-models${isCustomEndpoint ? ' is-hidden' : ''}">
                     <div class="settings-pref-row">
                         <label class="settings-pref-label" for="modelSelector"><span data-i18n="Генерация и объяснения:">Генерация и объяснения:</span></label>
-                        <select id="modelSelector" class="settings-pref-select" data-change="changeModel">
-                            ${normaModelOptionsMarkup}
-                        </select>
+                        <div class="settings-select-with-info model-info-wrap">
+                            <select id="modelSelector" class="settings-pref-select" data-change="changeModel">
+                                ${normaModelOptionsMarkup}
+                            </select>
+                            ${renderModelInfoControl('modelInfoBtn', 'modelInfoTip', 'modelInfoCurrent')}
+                        </div>
                     </div>
                     <div class="settings-pref-row">
                         <label class="settings-pref-label" for="autocompleteModelSelector"><span data-i18n="Автодополнение кода:">Автодополнение кода:</span></label>
-                        <select id="autocompleteModelSelector" class="settings-pref-select" data-change="changeAutocompleteModel"></select>
+                        <div class="settings-select-with-info model-info-wrap">
+                            <select id="autocompleteModelSelector" class="settings-pref-select" data-change="changeAutocompleteModel"></select>
+                            ${renderModelInfoControl('autocompleteModelInfoBtn', 'autocompleteModelInfoTip', 'autocompleteModelInfoCurrent')}
+                        </div>
                     </div>
                 </div>
                 <div id="customModelsBox" class="settings-pref-list settings-custom-models${isCustomEndpoint ? '' : ' is-hidden'}">
@@ -2030,6 +2141,16 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                         <button class="settings-save-btn settings-models-save-btn" type="button" data-action="saveProviderModels"><span data-i18n="Применить">Применить</span></button>
                     </div>
                     <datalist id="providerModelsList"></datalist>
+                </div>
+                <div class="settings-pref-row settings-timeout-row">
+                    <label class="settings-pref-label" for="taskTimeoutSelector"><span data-i18n="Таймаут задач:">Таймаут задач:</span></label>
+                    <select id="taskTimeoutSelector" class="settings-pref-select" data-change="changeTaskTimeout">
+                        <option value="0" data-i18n="Авто (по модели)"${initialTaskTimeoutMs === 0 ? ' selected' : ''}>Авто (по модели)</option>
+                        <option value="60000" data-i18n="60 с"${initialTaskTimeoutMs === 60000 ? ' selected' : ''}>60 с</option>
+                        <option value="120000" data-i18n="120 с"${initialTaskTimeoutMs === 120000 ? ' selected' : ''}>120 с</option>
+                        <option value="180000" data-i18n="180 с"${initialTaskTimeoutMs === 180000 ? ' selected' : ''}>180 с</option>
+                        <option value="300000" data-i18n="300 с"${initialTaskTimeoutMs === 300000 ? ' selected' : ''}>300 с</option>
+                    </select>
                 </div>
                 <div id="byomModelHint" class="settings-byom-hint${activeCustomModel ? '' : ' is-hidden'}">${activeCustomModel ? escapeHtml(`Активная BYOM-модель: ${activeCustomModel}`) : ''}</div>
                 <button class="settings-more-link" type="button" data-action="openExtensionSettings">
@@ -2093,8 +2214,62 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
         ${authSplashScript(hasInitialAccess)}
         ${dxCockpitScript()}
         const providerDefaults = ${JSON.stringify(Object.fromEntries(AI_PROVIDER_PRESETS.map(p => [p.id, [p.baseUrl, p.defaultReasoningModel, p.defaultAutocompleteModel, p.keyPlaceholder, p.id === 'normahub' ? [] : p.suggestedModels, p.shortLabel]]))).replace(/</g, '\\u003c')};
+        const normaModelLabels = ${JSON.stringify(MODEL_DISPLAY_LABELS).replace(/</g, '\\u003c')};
         const uiLangRows = ${uiLangRowsJson};
         let activeIsCustomEndpoint = ${isCustomEndpoint ? 'true' : 'false'};
+        let autoResolvedModels = {
+            reasoning: '${escapeHtml(initialAutoTask.displayName)}',
+            autocomplete: '${escapeHtml(initialAutoInline.displayName)}'
+        };
+        let cockpitBusyStartedAt = 0;
+        let cockpitElapsedTimer = null;
+        let cockpitPhaseSpec = { key: 'Подключение к шлюзу…', params: null };
+        let cockpitStreamingActive = false;
+        let pendingFastRetry = null;
+
+        function getModelDisplayLabelClient(modelId) {
+            const key = String(modelId || '').trim();
+            return normaModelLabels[key] || key;
+        }
+        function updateAutoModelHints() {
+            const taskLabel = autoResolvedModels.reasoning || '';
+            const inlineLabel = autoResolvedModels.autocomplete || '';
+            if ($('cockpitModelInfoCurrent') && taskLabel) setLocalizedText('cockpitModelInfoCurrent', 'Сейчас выбрана: {model}', { model: taskLabel });
+            if ($('modelInfoCurrent') && taskLabel) setLocalizedText('modelInfoCurrent', 'Сейчас выбрана: {model}', { model: taskLabel });
+            if ($('autocompleteModelInfoCurrent') && inlineLabel) setLocalizedText('autocompleteModelInfoCurrent', 'Сейчас выбрана: {model}', { model: inlineLabel });
+        }
+        function closeAllModelInfos(dismiss, exceptWrap) {
+            document.querySelectorAll('.model-info-wrap').forEach(wrap => {
+                if (exceptWrap && wrap === exceptWrap) return;
+                wrap.classList.remove('is-open');
+                if (dismiss) wrap.classList.add('is-dismissed');
+                const btn = wrap.querySelector('.model-info-btn');
+                if (btn) btn.setAttribute('aria-expanded', 'false');
+            });
+        }
+        function toggleModelInfo(btn) {
+            const wrap = btn?.closest?.('.model-info-wrap');
+            if (!wrap) return;
+            const willOpen = !wrap.classList.contains('is-open');
+            closeAllModelInfos(false, wrap);
+            wrap.classList.remove('is-dismissed');
+            wrap.classList.toggle('is-open', willOpen);
+            btn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+            updateAutoModelHints();
+        }
+        function applyTaskTimeoutUi(rawMs) {
+            const sel = $('taskTimeoutSelector');
+            if (!sel || rawMs === undefined || rawMs === null) return;
+            const val = String(Math.max(0, Number(rawMs) || 0));
+            if (![...sel.options].some(o => o.value === val)) {
+                const sec = Math.max(15, Math.round(Number(val) / 1000));
+                const opt = document.createElement('option');
+                opt.value = val;
+                opt.textContent = sec + ' с';
+                sel.appendChild(opt);
+            }
+            sel.value = val;
+        }
         function renderLanguageMenus() {
             const sel = $('uiLanguageSelector'), list = $('uiLanguageListbox');
             if (!sel || !list) return;
@@ -2275,6 +2450,14 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                     if (showHint) setLocalizedText(byomHint, 'Активная BYOM-модель: {model}', { model: message.customModel });
                 }
             }
+            if (typeof message.taskTimeoutMs === 'number') applyTaskTimeoutUi(message.taskTimeoutMs);
+            if (message.autoResolvedReasoningModel || message.autoResolvedReasoningLabel) {
+                autoResolvedModels.reasoning = message.autoResolvedReasoningLabel || getModelDisplayLabelClient(message.autoResolvedReasoningModel);
+            }
+            if (message.autoResolvedAutocompleteModel || message.autoResolvedAutocompleteLabel) {
+                autoResolvedModels.autocomplete = message.autoResolvedAutocompleteLabel || getModelDisplayLabelClient(message.autoResolvedAutocompleteModel);
+            }
+            updateAutoModelHints();
             if (typeof showSettingsKeyMismatch === 'function') showSettingsKeyMismatch(null);
             if (typeof handleAuthSplashSidebarStatus === 'function') handleAuthSplashSidebarStatus(message);
             if (Array.isArray(message.projectBspMethods)) updateProjectBspMethods(message.projectBspMethods);
@@ -2987,6 +3170,34 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                 delete status.dataset.i18nParams;
             }
         }
+        function hideCockpitRetryBar() {
+            pendingFastRetry = null;
+            hid('cockpitRetryBar', true);
+        }
+        function stopCockpitElapsedTimer() {
+            if (cockpitElapsedTimer) { clearInterval(cockpitElapsedTimer); cockpitElapsedTimer = null; }
+            cockpitBusyStartedAt = 0;
+        }
+        function renderCockpitElapsedStatus() {
+            if (cockpitStreamingActive) return;
+            const status = $('cockpitPromptStatus');
+            if (!status) return;
+            const sec = cockpitBusyStartedAt > 0 ? Math.max(0, Math.floor((Date.now() - cockpitBusyStartedAt) / 1000)) : 0;
+            const phaseKey = cockpitPhaseSpec.key || 'Ожидание ответа модели…';
+            if (sec >= 1) {
+                const phaseText = t(phaseKey, cockpitPhaseSpec.params || {});
+                setLocalizedText(status, '{phase} ({sec} с)', { phase: phaseText, sec });
+            } else {
+                setLocalizedText(status, phaseKey, cockpitPhaseSpec.params || {});
+            }
+            status.dataset.state = 'loading';
+        }
+        function startCockpitElapsedTimer() {
+            stopCockpitElapsedTimer();
+            cockpitBusyStartedAt = Date.now();
+            renderCockpitElapsedStatus();
+            cockpitElapsedTimer = setInterval(renderCockpitElapsedStatus, 1000);
+        }
 
         function showCockpitStream(text) {
             const studio = $('cockpitOutputStudio');
@@ -2994,7 +3205,9 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
             const meta = $('cockpitMeta');
             const pre = $('cockpitCodePre');
             if (!studio) return;
-            resetCockpitPromptStatus(true);
+            cockpitStreamingActive = true;
+            stopCockpitElapsedTimer();
+            resetCockpitPromptStatus(false);
 
             currentCockpitCode = text || '';
             currentCockpitPreview = { streaming: true };
@@ -3068,7 +3281,10 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
             if (badge) { badge.classList.remove('is-stale'); badge.classList.remove('is-streaming'); }
             setElementVisible('cockpitOutputStudio', false);
             setElementVisible('pilotEmptyHint', true, 'flex');
-            if (!preserveStatus) resetCockpitPromptStatus(false);
+            if (!preserveStatus) {
+                resetCockpitPromptStatus(false);
+                hideCockpitRetryBar();
+            }
             syncCockpitRefineUI();
             renderCockpitAuditRow(null);
         }
@@ -3106,17 +3322,42 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
             qa('.ai-task-action').forEach(btn => { btn.disabled = busy; });
             setElementVisible('cancelAiTask', busy, 'inline-flex');
             $('cockpitPromptInput').setAttribute('aria-busy', String(busy));
+            if (busy) {
+                hid('cockpitRetryBar', true);
+                if (!cockpitElapsedTimer && !cockpitStreamingActive) startCockpitElapsedTimer();
+            } else {
+                cockpitStreamingActive = false;
+                stopCockpitElapsedTimer();
+            }
+        }
+
+        function retryQueryFastModel() {
+            if (!pendingFastRetry) return;
+            const req = pendingFastRetry;
+            hideCockpitRetryBar();
+            cockpitStreamingActive = false;
+            cockpitPhaseSpec = { key: 'Подключение к шлюзу…', params: null };
+            setQueryBusy(true);
+            renderCockpitElapsedStatus();
+            pm({
+                type: 'generateQuery',
+                intent: req.intent,
+                ...(req.refinePreviewId ? { refinePreviewId: req.refinePreviewId } : {}),
+                taskKind: req.taskKind,
+                overrideModel: req.overrideModel
+            });
         }
 
         function runCockpitPrompt() {
             const input = $('cockpitPromptInput');
             const send = $('btnSendCockpitPrompt');
-            const status = $('cockpitPromptStatus');
             if (send && send.disabled) return;
             if (!input || !input.value.trim()) {
                 showToast('Введите описание задачи');
                 return;
             }
+            hideCockpitRetryBar();
+            cockpitStreamingActive = false;
             const promptText = input.value.trim();
             const taskKind = getCockpitTaskMode();
             if (cockpitRefineState && cockpitRefineState.previewId) {
@@ -3129,26 +3370,29 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                     metaText: 'Проверьте по конфигурации',
                     preview: currentCockpitPreview
                 };
+                cockpitPhaseSpec = { key: 'Дорабатываем черновик…', params: null };
                 pm({ type: 'generateQuery', intent: promptText, refinePreviewId: cockpitRefineState.previewId, taskKind: activeKind });
-                if (status) {
-                    setLocalizedText(status, 'Дорабатываем черновик…');
-                    status.dataset.state = 'loading';
-                }
             } else {
                 previousCockpitState = null;
+                cockpitPhaseSpec = {
+                    key: taskKind === 'code' ? 'Генерируем BSL-код по стандартам 1С…' : 'Формируем пакет запроса по стандартам ИТС…',
+                    params: null
+                };
                 pm({ type: 'generateQuery', intent: promptText, taskKind });
-                if (status) {
-                    setLocalizedText(status, taskKind === 'code' ? 'Генерируем BSL-код по стандартам 1С…' : 'Формируем пакет запроса по стандартам ИТС…');
-                    status.dataset.state = 'loading';
-                }
             }
             setQueryBusy(true);
+            renderCockpitElapsedStatus();
         }
 
         document.addEventListener('click', event => {
+            if (!event.target?.closest?.('.model-info-wrap')) {
+                closeAllModelInfos(false);
+            }
             const target = event.target?.closest?.('[data-action]');
             if (!target || target.disabled) return;
             switch (target.dataset.action) {
+                case 'toggleModelInfo': toggleModelInfo(target); break;
+                case 'retryQueryFastModel': retryQueryFastModel(); break;
                 case 'toggleTheme': toggleTheme(); break;
                 case 'selectCategory': selectCategory(target.dataset.category || 'ai'); break;
                 case 'selectSubTool':
@@ -3238,6 +3482,9 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                 case 'changeAutocompleteModel':
                     pm({ type: 'changeModel', purpose: 'autocompleteModel', model: target.value });
                     break;
+                case 'changeTaskTimeout':
+                    pm({ type: 'changeTaskTimeout', timeoutMs: Number(target.value) });
+                    break;
             }
         });
 
@@ -3251,7 +3498,9 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
         });
 
         document.addEventListener('keydown', event => {
-            if ((event.ctrlKey || event.metaKey) && event.key === 'Enter' && document.activeElement === $('cockpitPromptInput')) {
+            if (event.key === 'Escape') {
+                closeAllModelInfos(true);
+            } else if ((event.ctrlKey || event.metaKey) && event.key === 'Enter' && document.activeElement === $('cockpitPromptInput')) {
                 event.preventDefault();
                 runCockpitPrompt();
             } else if ((event.ctrlKey || event.metaKey) && event.key === 'Enter' && document.activeElement === $('refactorInput')) {
@@ -3303,14 +3552,27 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                 $('modelSelector').value = message.reasoningModel;
                 $('cockpitModelSelect').value = message.reasoningModel;
                 $('autocompleteModelSelector').value = message.autocompleteModel;
+                if (message.autoResolvedReasoningModel || message.autoResolvedReasoningLabel) {
+                    autoResolvedModels.reasoning = message.autoResolvedReasoningLabel || getModelDisplayLabelClient(message.autoResolvedReasoningModel);
+                }
+                if (message.autoResolvedAutocompleteModel || message.autoResolvedAutocompleteLabel) {
+                    autoResolvedModels.autocomplete = message.autoResolvedAutocompleteLabel || getModelDisplayLabelClient(message.autoResolvedAutocompleteModel);
+                }
+                updateAutoModelHints();
+            } else if (message.type === 'taskTimeoutChanged') {
+                applyTaskTimeoutUi(message.timeoutMs);
             } else if (message.type === 'taskState') {
                 setQueryBusy(message.busy);
             } else if (message.type === 'taskProgress') {
-                const status = $('cockpitPromptStatus');
-                if (status) {
-                    setLocalizedText(status, message.message || '');
-                    status.dataset.state = 'busy';
+                if (message.resolvedModel) {
+                    autoResolvedModels.reasoning = getModelDisplayLabelClient(message.resolvedModel);
+                    updateAutoModelHints();
                 }
+                cockpitPhaseSpec = {
+                    key: message.messageKey || message.message || 'Ожидание ответа модели…',
+                    params: message.messageParams || null
+                };
+                if (!cockpitStreamingActive) renderCockpitElapsedStatus();
             } else if (message.type === 'navigateTool') {
                 selectSubTool(message.tool);
                 if (message.taskMode === 'code' || message.taskMode === 'query') {
@@ -3461,6 +3723,21 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                 if (cockpitStatus) {
                     setLocalizedText(cockpitStatus, message.error || message.message || 'Готово. Проверьте результат перед вставкой.');
                     cockpitStatus.dataset.state = message.error || message.sourceCurrent === false ? 'error' : 'success';
+                }
+                if (message.error && message.canFallbackFast && message.fallbackModel && message.retryIntent) {
+                    pendingFastRetry = {
+                        intent: message.retryIntent,
+                        refinePreviewId: message.retryRefinePreviewId || undefined,
+                        taskKind: message.retryTaskKind === 'code' ? 'code' : 'query',
+                        overrideModel: message.fallbackModel
+                    };
+                    const retryBtn = $('btnRetryFastModel');
+                    if (retryBtn) {
+                        setLocalizedText(retryBtn, 'Повторить на {model}', { model: message.fallbackModelLabel || message.fallbackModel });
+                    }
+                    hid('cockpitRetryBar', false);
+                } else {
+                    hideCockpitRetryBar();
                 }
                 if (message.code) {
                     const resolvedKind = message.taskKind === 'code' ? 'code' : 'query';
@@ -3648,8 +3925,17 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
             const initDef = providerDefaults[initPid] || [];
             syncCockpitModelsUi(true, '${escapeHtml(customReasoning)}', initDef[4] || []);
         }
+        document.querySelectorAll('.model-info-wrap').forEach(wrap => {
+            const btn = wrap.querySelector('.model-info-btn');
+            wrap.addEventListener('mouseleave', () => {
+                if (!btn || document.activeElement !== btn) wrap.classList.remove('is-dismissed');
+            });
+            if (btn) btn.addEventListener('blur', () => wrap.classList.remove('is-dismissed'));
+        });
+        applyTaskTimeoutUi(${initialTaskTimeoutMs});
         renderLanguageMenus();
         initUiLanguage();
+        updateAutoModelHints();
         $('cockpitModelSelect').setAttribute('aria-label', t('Модель генерации запроса'));
         $('modelSelector').setAttribute('aria-label', t('Рабочая модель AI'));
         $('apiKeyInput').setAttribute('aria-label', t('API-ключ Norma'));

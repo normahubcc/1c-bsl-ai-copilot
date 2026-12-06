@@ -18,6 +18,7 @@ import { captureRangeTarget } from './features/apply-code/model/previewStore';
 import { registerNormahubAuthUriHandler } from './features/onboarding/api/authUriHandler';
 import { isPathIgnoredForAi } from './shared/security/ignorePolicy';
 import { ManagedSidecarLauncher, ensureSidecarToken } from './features/integrations/api/sidecarLauncher';
+import { destroyKeepAliveAgents } from './shared/api/corporateNetwork';
 
 let statusBarItem: vscode.StatusBarItem;
 let diagnostics: vscode.DiagnosticCollection;
@@ -311,6 +312,7 @@ export function activate(context: vscode.ExtensionContext) {
 }
 
 export async function deactivate(): Promise<void> {
+    destroyKeepAliveAgents();
     await activeSidecarLauncher?.stop();
     activeSidecarLauncher = undefined;
 }

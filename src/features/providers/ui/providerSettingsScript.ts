@@ -13,6 +13,13 @@ export function providerSettingsScript(): string {
         }
         function syncCockpitModelsUi(isCustom, activeReasoning, suggestedList) {
             const cockpitSel = $('cockpitModelSelect'), mainSel = $('modelSelector');
+            const infoBtn = $('cockpitModelInfoBtn');
+            const infoWrap = infoBtn?.closest?.('.model-info-wrap');
+            if (infoBtn) infoBtn.classList.toggle('is-hidden', Boolean(isCustom));
+            if (infoWrap && isCustom) {
+                infoWrap.classList.remove('is-open');
+                if (infoBtn) infoBtn.setAttribute('aria-expanded', 'false');
+            }
             if (!cockpitSel || !mainSel) return;
             if (!isCustom) {
                 if (activeIsCustomEndpoint) cockpitSel.innerHTML = mainSel.innerHTML;

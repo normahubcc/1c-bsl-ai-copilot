@@ -3,7 +3,8 @@ import { execFileSync, spawn, ChildProcess } from 'node:child_process';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { NormaHubClient } from '../../../normahubClient';
-import { DEFAULT_AUTOCOMPLETE_MODEL, resolvePurposeModel } from '../../../shared/config/models';
+import { AutoModelRouter } from '../../../shared/api/autoModelRouter';
+import { DEFAULT_AUTOCOMPLETE_MODEL, isAutoModel, normalizeTaskTimeoutMs, resolvePurposeModel } from '../../../shared/config/models';
 import { detectProviderPreset } from '../../../shared/config/providers';
 import { DlpScrubSession } from '../../../shared/security/dlpScrubber';
 import { checkSidecarHealth, SidecarStatus } from './sidecarHealth';
@@ -147,20 +148,27 @@ export async function buildSidecarEnv(
     const providerPreset = detectProviderPreset(baseUrl);
     const apiKey = await NormaHubClient.getApiKey(context);
 
-    const reasoningModel = resolvePurposeModel(
+    const configuredReasoning = resolvePurposeModel(
         'reasoningModel',
         config,
         isCustomEndpoint,
         'gpt-6.1-sol',
         providerPreset.defaultReasoningModel
     );
-    const autocompleteModel = resolvePurposeModel(
+    const configuredAutocomplete = resolvePurposeModel(
         'autocompleteModel',
         config,
         isCustomEndpoint,
         DEFAULT_AUTOCOMPLETE_MODEL,
         providerPreset.defaultAutocompleteModel
     );
+    const reasoningModel = (!isCustomEndpoint && isAutoModel(configuredReasoning))
+        ? AutoModelRouter.getBestCachedModel('task').model
+        : configuredReasoning;
+    const autocompleteModel = (!isCustomEndpoint && isAutoModel(configuredAutocomplete))
+        ? AutoModelRouter.getBestCachedModel('inline').model
+        : configuredAutocomplete;
+    const configuredTimeoutMs = normalizeTaskTimeoutMs(config.get<number>('taskTimeoutMs', 0));
 
     const env: Record<string, string> = {};
     for (const [k, v] of Object.entries(baseEnv)) {
@@ -170,6 +178,9 @@ export async function buildSidecarEnv(
     env.NORMAHUB_BASE_URL = baseUrl;
     env.NORMAHUB_MODEL = autocompleteModel;
     env.NORMAHUB_REASONING_MODEL = reasoningModel;
+    if (configuredTimeoutMs > 0) {
+        env.SIDECAR_LLM_TIMEOUT_SEC = String(Math.round(configuredTimeoutMs / 1000));
+    }
     env.NORMAHUB_NODE = process.execPath;
     env.ELECTRON_RUN_AS_NODE = '1';
     env.SIDECAR_HOST = SIDECAR_HOST;

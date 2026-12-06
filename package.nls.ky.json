@@ -56,5 +56,6 @@
   "setting.draftHistoryLimit": "Долбоор боюнча таржымалда сакталган акыркы AI долбоорлорунун чеги (0 — сактабоо).",
   "command.startSidecar": "1С Copilot: Sidecar иштетүү",
   "command.stopSidecar": "1С Copilot: Sidecar токтотуу",
-  "command.copySidecarToken": "1С Copilot: Sidecar токенин көчүрүү"
+  "command.copySidecarToken": "1С Copilot: Sidecar токенин көчүрүү",
+  "setting.taskTimeoutMs": "Бир AI-тапшырма аракетин күтүүнүн эң жогорку убактысы, мс (0 — модель боюнча авто: тез моделдерге 60 с, reasoning моделдерине 90–120 с; 15000..300000 мс)."
 }

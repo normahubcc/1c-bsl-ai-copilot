@@ -53,7 +53,7 @@ export function languageScript(initial: UiLanguage, bodyMarkup?: string): string
         let t = makeUiTranslator(uiCatalogues[uiLanguage] || {}, uiLanguage, uiFallbackCatalogue);
         let tFallback = makeUiTranslator(uiFallbackCatalogue, 'en');
         const dynamicUiSources = new WeakMap();
-        const dynamicUiSelector = '#toolCatalog, #toolBreadcrumbBack, #bspListContainer, #toast, #metadataHeaderLabel, #gatewayStatusBadge, #gatewayBalanceDisplay, #settingsGatewayTitle, #gatewayEndpointMeta, #byomModelHint, #btnDeleteKey, #cockpitPromptStatus, #cockpitBadge, #cockpitMeta, #cockpitTarget, #cockpitRefineLabel, #bspCountBadge, #sectionLabel, #themeLabel, #refactorStatus, #bddStatus, #techlogStatus, #sidecarStatusIndicator, #pilotContextSel, #pilotContextFile, #authSplashStatus, #authSplashKeyError, #authSplashHostHint, #authSplashSuggestRow, button[data-action="insertCodeFrom"]';
+        const dynamicUiSelector = '#toolCatalog, #toolBreadcrumbBack, #bspListContainer, #toast, #metadataHeaderLabel, #gatewayStatusBadge, #gatewayBalanceDisplay, #settingsGatewayTitle, #gatewayEndpointMeta, #byomModelHint, #btnDeleteKey, #cockpitPromptStatus, #cockpitRetryBar, #cockpitModelInfoCurrent, #modelInfoCurrent, #autocompleteModelInfoCurrent, #cockpitBadge, #cockpitMeta, #cockpitTarget, #cockpitRefineLabel, #bspCountBadge, #sectionLabel, #themeLabel, #refactorStatus, #bddStatus, #techlogStatus, #sidecarStatusIndicator, #pilotContextSel, #pilotContextFile, #authSplashStatus, #authSplashKeyError, #authSplashHostHint, #authSplashSuggestRow, button[data-action="insertCodeFrom"]';
 
         function selectPluralKey(count, oneKey, fewKey, manyKey) {
             const num = Math.abs(Number(count) || 0);

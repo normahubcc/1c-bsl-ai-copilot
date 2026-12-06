@@ -56,5 +56,6 @@
   "setting.draftHistoryLimit": "Số lượng bản nháp AI tối đa lưu trong lịch sử cho mỗi dự án (0 để tắt lưu).",
   "command.startSidecar": "1C Copilot: Khởi động Sidecar",
   "command.stopSidecar": "1C Copilot: Dừng Sidecar",
-  "command.copySidecarToken": "1C Copilot: Sao chép token Sidecar"
+  "command.copySidecarToken": "1C Copilot: Sao chép token Sidecar",
+  "setting.taskTimeoutMs": "Thời gian chờ tối đa (ms) cho một lần thử tác vụ AI (0 = tự động theo mô hình: 60 giây cho mô hình nhanh, 90–120 giây cho mô hình suy luận; 15000..300000 ms)."
 }

@@ -284,7 +284,7 @@ def run_regression():
             const st = document.getElementById('cockpitPromptStatus');
             if (st) st.textContent = '';
         }""")
-        for tab_name, max_h, max_btns in [("ai-overview", 760, 10), ("settings", 760, 12)]:
+        for tab_name, max_h, max_btns in [("ai-overview", 760, 11), ("settings", 760, 12)]:
             page.evaluate("t => selectSubTool(t)", tab_name)
             page.wait_for_timeout(40)
             density = page.evaluate("""() => ({
@@ -471,6 +471,7 @@ def run_regression():
         expect(page.locator("#customModelsBox")).to_be_visible()
         expect(page.locator("#normahubModelsBox")).to_be_hidden()
         expect(page.locator("#btnOpenBilling")).to_be_hidden()
+        expect(page.locator("#cockpitModelInfoBtn")).to_be_hidden()
         expect(page.locator("#apiKeyInput")).to_have_attribute("placeholder", "AIza...")
         expect(page.locator("#customReasoningInput")).to_have_value("gemini-2.5-pro")
         cockpit_opts = page.locator("#cockpitModelSelect option").evaluate_all("els => els.map(e => e.value)")
@@ -534,7 +535,7 @@ def run_regression():
         assert not any("uiLanguage" in h for h in picker_safety["hitPoints"]), picker_safety
 
         settings_select_check = page.evaluate("""() => {
-            const ids = ['providerPresetSelect', 'modelSelector', 'autocompleteModelSelector'];
+            const ids = ['providerPresetSelect', 'modelSelector', 'autocompleteModelSelector', 'taskTimeoutSelector'];
             return ids.map(id => {
                 const el = document.getElementById(id);
                 const cs = getComputedStyle(el);
@@ -556,6 +557,7 @@ def run_regression():
         assert settings_select_check[0]["options"][0]["text"] == "Norma (normahub.cc)", settings_select_check[0]
         model_values = [o["value"] for o in settings_select_check[1]["options"]]
         assert model_values == [
+            "auto",
             "deepseek-v4.1-flash-1017",
             "gpt-6.2-sol",
             "gpt-6.1-sol",
@@ -565,6 +567,29 @@ def run_regression():
             "claude-fable-5-2",
             "gemini-4-carbon",
         ], model_values
+
+        # Auto model selection + "?" help popovers (Settings) + Task Timeout selector
+        page.select_option("#modelSelector", "auto")
+        assert page.locator("#cockpitModelSelect").input_value() == "auto"
+        assert messages("changeModel")[-1]["model"] == "auto"
+
+        page.locator("#modelInfoBtn").click()
+        expect(page.locator("#modelInfoTip")).to_be_visible()
+        expect(page.locator("#modelInfoBtn")).to_have_attribute("aria-expanded", "true")
+        expect(page.locator("#modelInfoTip")).to_contain_text("Norma")
+        assert page.locator("#tab-settings [style]").count() == 0
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), "Popover overflow in Settings at 380px"
+        page.keyboard.press("Escape")
+        expect(page.locator("#modelInfoTip")).to_be_hidden()
+        expect(page.locator("#modelInfoBtn")).to_have_attribute("aria-expanded", "false")
+
+        page.locator("#autocompleteModelInfoBtn").click()
+        expect(page.locator("#autocompleteModelInfoTip")).to_be_visible()
+        page.locator("h2.settings-section-title").first.click()
+        expect(page.locator("#autocompleteModelInfoTip")).to_be_hidden()
+
+        page.select_option("#taskTimeoutSelector", "180000")
+        assert messages("changeTaskTimeout")[-1] == {"type": "changeTaskTimeout", "timeoutMs": 180000}
 
         logo_ok = page.evaluate("""() => {
             const img = document.querySelector('.top-navbar .brand-badge img');
@@ -665,6 +690,46 @@ def run_regression():
         page.locator("#cockpitPromptInput").press("Enter")
         expect(page.locator("#mentionMenu")).to_be_hidden()
         assert page.locator("#cockpitPromptInput").input_value() == "@Справочник.Номенклатура "
+
+        # Cockpit "?" help popover, taskProgress + fast-model 1-click fallback retry, and narrow 220px popover bounds
+        expect(page.locator("#cockpitModelInfoBtn")).to_be_visible()
+        page.locator("#cockpitModelInfoBtn").click()
+        expect(page.locator("#cockpitModelInfoTip")).to_be_visible()
+        expect(page.locator("#cockpitModelInfoTip")).to_contain_text("Norma")
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), "Cockpit popover overflow at 380px"
+        page.set_viewport_size({"width": 220, "height": 760})
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), "Cockpit popover overflow at 220px"
+        page.keyboard.press("Escape")
+        expect(page.locator("#cockpitModelInfoTip")).to_be_hidden()
+        page.set_viewport_size({"width": 380, "height": 760})
+
+        send({"type": "taskState", "busy": True})
+        send({
+            "type": "taskProgress",
+            "message": "Авто (DeepSeek v4.1 Flash 1017): ожидание ответа модели…",
+            "messageKey": "Авто ({model}): ожидание ответа модели…",
+            "messageParams": {"model": "DeepSeek v4.1 Flash 1017"},
+            "resolvedModel": "deepseek-v4.1-flash-1017",
+        })
+        expect(page.locator("#cockpitPromptStatus")).to_contain_text("DeepSeek v4.1 Flash 1017")
+        send({
+            "type": "queryResult",
+            "error": "Таймаут запроса к шлюзу Norma",
+            "canFallbackFast": True,
+            "fallbackModel": "gpt-6.1-sol",
+            "fallbackModelLabel": "GPT-6.1 Sol",
+            "retryIntent": "Остатки товаров",
+            "retryTaskKind": "query",
+        })
+        expect(page.locator("#cockpitRetryBar")).to_be_visible()
+        expect(page.locator("#btnRetryFastModel")).to_contain_text("Повторить на GPT-6.1 Sol")
+        page.locator("#btnRetryFastModel").click()
+        retry_msg = messages("generateQuery")[-1]
+        assert retry_msg.get("overrideModel") == "gpt-6.1-sol", retry_msg
+        assert retry_msg.get("intent") == "Остатки товаров", retry_msg
+        assert page.locator("#modelSelector").input_value() == "auto", "Fast retry must not mutate saved reasoningModel"
+        send({"type": "queryResult", "code": "Запрос = Новый Запрос;", "previewId": "ref-fast-1", "targetName": "Module.bsl", "sourceCurrent": True, "message": "Готово."})
+        expect(page.locator("#cockpitRetryBar")).to_be_hidden()
 
         assert not errors, f"Webview runtime errors: {errors}"
         contrast_by_theme = {}

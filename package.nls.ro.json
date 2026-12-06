@@ -56,5 +56,6 @@
   "setting.draftHistoryLimit": "Numărul maxim de ciorne AI păstrate în istoric per proiect (0 dezactivează salvarea).",
   "command.startSidecar": "1C Copilot: Pornește Sidecar",
   "command.stopSidecar": "1C Copilot: Oprește Sidecar",
-  "command.copySidecarToken": "1C Copilot: Copiază tokenul Sidecar"
+  "command.copySidecarToken": "1C Copilot: Copiază tokenul Sidecar",
+  "setting.taskTimeoutMs": "Timpul maxim de așteptare în milisecunde pentru o încercare AI (0 = automat după model: 60 s modele rapide, 90–120 s modele reasoning; 15000..300000 ms)."
 }

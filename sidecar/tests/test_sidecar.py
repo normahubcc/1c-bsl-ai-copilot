@@ -628,6 +628,21 @@ class TestSidecarHTTPServer(unittest.TestCase):
                     max_tokens=99,
                 )
 
+    def test_attempt_timeout_scaling_and_env_override(self):
+        from sidecar.core import _resolve_attempt_timeout_sec
+        with mock.patch.dict(os.environ, {"SIDECAR_LLM_TIMEOUT_SEC": ""}):
+            self.assertEqual(_resolve_attempt_timeout_sec("gpt-6.2-sol"), 150)
+            self.assertEqual(_resolve_attempt_timeout_sec("gemini-4-carbon"), 150)
+            self.assertEqual(_resolve_attempt_timeout_sec("claude-opus-5-5"), 120)
+            self.assertEqual(_resolve_attempt_timeout_sec("gpt-6.1-sol"), 90)
+            self.assertEqual(_resolve_attempt_timeout_sec("deepseek-v4.1-flash-1017"), 75)
+        with mock.patch.dict(os.environ, {"SIDECAR_LLM_TIMEOUT_SEC": "180"}):
+            self.assertEqual(_resolve_attempt_timeout_sec("deepseek-v4.1-flash-1017"), 180)
+        with mock.patch.dict(os.environ, {"SIDECAR_LLM_TIMEOUT_SEC": "5"}):
+            self.assertEqual(_resolve_attempt_timeout_sec("gpt-6.1-sol"), 15)
+        with mock.patch.dict(os.environ, {"SIDECAR_LLM_TIMEOUT_SEC": "999"}):
+            self.assertEqual(_resolve_attempt_timeout_sec("gpt-6.1-sol"), 300)
+
 
 if __name__ == "__main__":
     unittest.main()
