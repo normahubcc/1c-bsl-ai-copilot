@@ -53,5 +53,8 @@
   "setting.auditLogEnabled": "Output каналына кодсуз AI сурам метаберилиштерин (хост, модель, DLP, токендер) жазуу.",
   "command.editSelectionWithAi": "1С Copilot: Тандоону / процедураны AI менен өзгөртүү",
   "command.showDraftHistory": "1С Copilot: AI долбоорлор таржымалы",
-  "setting.draftHistoryLimit": "Долбоор боюнча таржымалда сакталган акыркы AI долбоорлорунун чеги (0 — сактабоо)."
+  "setting.draftHistoryLimit": "Долбоор боюнча таржымалда сакталган акыркы AI долбоорлорунун чеги (0 — сактабоо).",
+  "command.startSidecar": "1С Copilot: Sidecar иштетүү",
+  "command.stopSidecar": "1С Copilot: Sidecar токтотуу",
+  "command.copySidecarToken": "1С Copilot: Sidecar токенин көчүрүү"
 }

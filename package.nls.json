@@ -53,5 +53,8 @@
   "setting.auditLogEnabled": "Write metadata-only AI request audit entries (host, model, DLP redaction count, token counts) to Output without prompts or code.",
   "command.editSelectionWithAi": "1C Copilot: Edit Selection / Procedure with AI",
   "command.showDraftHistory": "1C Copilot: AI Draft History",
-  "setting.draftHistoryLimit": "Maximum number of AI query/BSL drafts retained per workspace in Draft History (0 disables saving)."
+  "setting.draftHistoryLimit": "Maximum number of AI query/BSL drafts retained per workspace in Draft History (0 disables saving).",
+  "command.startSidecar": "1C Copilot: Start Sidecar",
+  "command.stopSidecar": "1C Copilot: Stop Sidecar",
+  "command.copySidecarToken": "1C Copilot: Copy Sidecar Auth Token"
 }

@@ -466,4 +466,11 @@ export const FEEDBACK_ENGLISH: Record<string, string> = {
     'История черновиков очищена.': 'Draft history cleared.',
     '$(history) История AI-черновиков': '$(history) AI draft history',
     'Открыть ранее сгенерированные запросы и BSL-код': 'Open previously generated 1C queries and BSL code',
+    'Запустить': 'Start',
+    'Токен': 'Token',
+    'Sidecar уже запущен на 127.0.0.1:18833.': 'Sidecar is already running on 127.0.0.1:18833.',
+    'Sidecar запущен на 127.0.0.1:18833.': 'Sidecar started on 127.0.0.1:18833.',
+    'Не удалось запустить Sidecar.': 'Failed to start Sidecar.',
+    'Sidecar остановлен.': 'Sidecar stopped.',
+    'Токен авторизации Sidecar скопирован в буфер обмена.': 'Sidecar authorization token copied to clipboard.',
 };

@@ -53,5 +53,8 @@
   "setting.auditLogEnabled": "Գրանցել AI հարցումների մետատվյալները (հոսթ, մոդել, DLP, թոքեններ) Output-ում առանց կոդի։",
   "command.editSelectionWithAi": "1C Copilot. Փոփոխել ընտրվածը / պրոցեդուրան AI-ով",
   "command.showDraftHistory": "1C Copilot. AI սևագրերի պատմություն",
-  "setting.draftHistoryLimit": "Յուրաքանչյուր նախագծի համար պահվող վերջին AI սևագրերի առավելագույն քանակը (0 — չպահպանել)։"
+  "setting.draftHistoryLimit": "Յուրաքանչյուր նախագծի համար պահվող վերջին AI սևագրերի առավելագույն քանակը (0 — չպահպանել)։",
+  "command.startSidecar": "1C Copilot. Գործարկել Sidecar-ը",
+  "command.stopSidecar": "1C Copilot. Կանգնեցնել Sidecar-ը",
+  "command.copySidecarToken": "1C Copilot. Պատճենել Sidecar-ի թոքենը"
 }

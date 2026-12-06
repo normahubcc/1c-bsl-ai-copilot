@@ -53,5 +53,8 @@
   "setting.auditLogEnabled": "Zapisuj metadane audytu zapytań AI (host, model, DLP, tokeny) w Output bez kodu.",
   "command.editSelectionWithAi": "1C Copilot: Edytuj zaznaczenie / procedurę z AI",
   "command.showDraftHistory": "1C Copilot: Historia szkiców AI",
-  "setting.draftHistoryLimit": "Maksymalna liczba ostatnich szkiców AI zapisywanych w historii obszaru roboczego (0 wyłącza zapis)."
+  "setting.draftHistoryLimit": "Maksymalna liczba ostatnich szkiców AI zapisywanych w historii obszaru roboczego (0 wyłącza zapis).",
+  "command.startSidecar": "1C Copilot: Uruchom Sidecar",
+  "command.stopSidecar": "1C Copilot: Zatrzymaj Sidecar",
+  "command.copySidecarToken": "1C Copilot: Kopiuj token Sidecar"
 }

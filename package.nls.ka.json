@@ -53,5 +53,8 @@
   "setting.auditLogEnabled": "AI მოთხოვნის მეტამონაცემების (ჰოსტი, მოდელი, DLP, ტოკენები) ჩაწერა Output-ში კოდის გარეშე.",
   "command.editSelectionWithAi": "1C Copilot: მონიშნულის / პროცედურის შეცვლა AI-ით",
   "command.showDraftHistory": "1C Copilot: AI მონახაზების ისტორია",
-  "setting.draftHistoryLimit": "თითო სამუშაო სივრცეში შენახული AI მონახაზების მაქსიმალური რაოდენობა (0 — გამორთულია)."
+  "setting.draftHistoryLimit": "თითო სამუშაო სივრცეში შენახული AI მონახაზების მაქსიმალური რაოდენობა (0 — გამორთულია).",
+  "command.startSidecar": "1C Copilot: Sidecar-ის გაშვება",
+  "command.stopSidecar": "1C Copilot: Sidecar-ის გაჩერება",
+  "command.copySidecarToken": "1C Copilot: Sidecar ტოკენის კოპირება"
 }

@@ -53,5 +53,8 @@
   "setting.auditLogEnabled": "Înregistrează metadate de audit AI (gazdă, model, DLP, tokenuri) în Output fără cod.",
   "command.editSelectionWithAi": "1C Copilot: Editează selecția / procedura cu AI",
   "command.showDraftHistory": "1C Copilot: Istoric ciorne AI",
-  "setting.draftHistoryLimit": "Numărul maxim de ciorne AI păstrate în istoric per proiect (0 dezactivează salvarea)."
+  "setting.draftHistoryLimit": "Numărul maxim de ciorne AI păstrate în istoric per proiect (0 dezactivează salvarea).",
+  "command.startSidecar": "1C Copilot: Pornește Sidecar",
+  "command.stopSidecar": "1C Copilot: Oprește Sidecar",
+  "command.copySidecarToken": "1C Copilot: Copiază tokenul Sidecar"
 }

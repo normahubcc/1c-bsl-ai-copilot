@@ -507,5 +507,12 @@
   "История AI-черновиков (последние генерации)": "Lịch sử bản nháp AI (các lần tạo gần đây)",
   "История черновиков очищена.": "Đã xóa lịch sử bản nháp.",
   "$(history) История AI-черновиков": "$(history) Lịch sử bản nháp AI",
-  "Открыть ранее сгенерированные запросы и BSL-код": "Mở các truy vấn và mã BSL đã tạo trước đó"
+  "Открыть ранее сгенерированные запросы и BSL-код": "Mở các truy vấn và mã BSL đã tạo trước đó",
+  "Запустить": "Khởi động",
+  "Токен": "Token",
+  "Sidecar уже запущен на 127.0.0.1:18833.": "Sidecar đã chạy tại 127.0.0.1:18833.",
+  "Sidecar запущен на 127.0.0.1:18833.": "Đã khởi động Sidecar tại 127.0.0.1:18833.",
+  "Не удалось запустить Sidecar.": "Không thể khởi động Sidecar.",
+  "Sidecar остановлен.": "Đã dừng Sidecar.",
+  "Токен авторизации Sidecar скопирован в буфер обмена.": "Đã sao chép token xác thực Sidecar vào bảng tạm."
 }

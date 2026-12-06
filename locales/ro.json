@@ -507,5 +507,12 @@
   "История AI-черновиков (последние генерации)": "Istoric ciorne AI (generări recente)",
   "История черновиков очищена.": "Istoricul ciornelor a fost șters.",
   "$(history) История AI-черновиков": "$(history) Istoric ciorne AI",
-  "Открыть ранее сгенерированные запросы и BSL-код": "Deschide interogările și codul BSL generate anterior"
+  "Открыть ранее сгенерированные запросы и BSL-код": "Deschide interogările și codul BSL generate anterior",
+  "Запустить": "Pornește",
+  "Токен": "Token",
+  "Sidecar уже запущен на 127.0.0.1:18833.": "Sidecar rulează deja pe 127.0.0.1:18833.",
+  "Sidecar запущен на 127.0.0.1:18833.": "Sidecar pornit pe 127.0.0.1:18833.",
+  "Не удалось запустить Sidecar.": "Nu s-a putut porni Sidecar.",
+  "Sidecar остановлен.": "Sidecar oprit.",
+  "Токен авторизации Sidecar скопирован в буфер обмена.": "Tokenul de autorizare Sidecar a fost copiat în clipboard."
 }
