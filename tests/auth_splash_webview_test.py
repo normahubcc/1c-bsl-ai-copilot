@@ -1,4 +1,4 @@
-"""Playwright checks for BootScreen-style ASCII matrix & 3D ASCII NormaHub Auth Splash."""
+"""Playwright checks for Norma Studio v2 non-ASCII Auth Splash."""
 import os
 import subprocess
 import tempfile
@@ -16,6 +16,7 @@ SCREENSHOT_DIR = Path(
 
 
 def generate_unauthorized_html():
+    """Render Webview HTML with no API key so Auth Splash is active on startup."""
     script = """
     const fs = require('fs');
     const path = require('path');
@@ -52,6 +53,7 @@ def generate_unauthorized_html():
 
 
 def contrast_script():
+    """Return a browser evaluation function measuring WCAG contrast on splash elements."""
     return """() => {
         const probe = document.createElement('span');
         document.body.appendChild(probe);
@@ -71,12 +73,16 @@ def contrast_script():
             return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
         };
         const css = getComputedStyle(document.body);
+        const bgMain = css.getPropertyValue('--bg-main');
+        const titleEl = getComputedStyle(document.getElementById('authSplashTitle'));
+        const subtitleEl = getComputedStyle(document.getElementById('authSplashSubtitle'));
         const cta = getComputedStyle(document.getElementById('authSignInBtn'));
         const guest = getComputedStyle(document.getElementById('authContinueGuestBtn'));
         const res = {
-            title: ratio(css.getPropertyValue('--text-main'), css.getPropertyValue('--bg-main')),
+            title: ratio(titleEl.color, bgMain),
+            subtitle: ratio(subtitleEl.color, bgMain),
             cta: ratio(cta.color, cta.backgroundColor),
-            guest: ratio(guest.color, css.getPropertyValue('--bg-main')),
+            guest: ratio(guest.color, bgMain),
         };
         probe.remove();
         return res;
@@ -84,6 +90,7 @@ def contrast_script():
 
 
 def canvas_non_empty(page, canvas_id: str) -> int:
+    """Count non-transparent pixels painted on the radial dot-wave canvas."""
     return page.evaluate(f"""() => {{
         const c = document.getElementById({canvas_id!r});
         if (!c || c.width === 0 || c.height === 0) return 0;
@@ -91,10 +98,22 @@ def canvas_non_empty(page, canvas_id: str) -> int:
         const data = ctx.getImageData(0, 0, c.width, c.height).data;
         let colored = 0;
         for (let i = 0; i < data.length; i += 16) {{
-            if (data[i + 3] > 0 && (data[i] !== 9 || data[i + 1] !== 9 || data[i + 2] !== 13)) colored++;
+            if (data[i + 3] > 0) colored++;
         }}
         return colored;
     }}""")
+
+
+def make_vscode_init_script():
+    return """
+        window.__messages = [];
+        window.__state = {};
+        window.acquireVsCodeApi = () => ({
+            postMessage: m => window.__messages.push(m),
+            getState: () => window.__state,
+            setState: s => { window.__state = s || {}; },
+        });
+    """
 
 
 def run():
@@ -108,17 +127,9 @@ def run():
             args=["--no-sandbox", "--disable-dev-shm-usage"],
         )
 
-        # Flow 1: BootScreen ASCII matrix + 3D ASCII Norma logo, tilt, screenshots, i18n, contrast, responsive & key submit
+        # Flow 1: Norma Studio v2 Splash (non-ASCII dot-wave canvas, official emblem, title/subtitle, 2-tier dock)
         context = browser.new_context(viewport={"width": 360, "height": 760})
-        context.add_init_script("""
-            window.__messages = [];
-            window.__state = {};
-            window.acquireVsCodeApi = () => ({
-                postMessage: m => window.__messages.push(m),
-                getState: () => window.__state,
-                setState: s => { window.__state = s || {}; },
-            });
-        """)
+        context.add_init_script(make_vscode_init_script())
         page = context.new_page()
         errors = []
         page.on("pageerror", lambda err: errors.append(str(err)))
@@ -127,29 +138,47 @@ def run():
         expect(page.locator("#authSplash")).to_be_visible()
         assert page.locator("#welcomeModal").count() == 0
         expect(page.locator(".top-navbar")).to_be_hidden()
-        expect(page.locator("#authContinueGuestBtn")).to_be_visible()
 
-        for sel in ["#authSplashBgCanvas", "#nhAsciiStage", "#nhAsciiLogoCanvas", ".nh-ascii-wordmark", ".nh-ascii-tag", ".auth-provider-card", "#authToggleKeyBtn"]:
+        for sel in [
+            "#authSplashBgCanvas",
+            "#authSplashEmblem",
+            "#authSplashTitle",
+            "#authSplashSubtitle",
+            ".auth-provider-card",
+            "#authToggleKeyBtn",
+            "#authContinueGuestBtn",
+        ]:
             expect(page.locator(sel)).to_be_visible()
 
+        for removed_sel in [
+            "#nhAsciiStage",
+            "#nhAsciiLogoCanvas",
+            ".nh-ascii-wordmark",
+            ".nh-ascii-tag",
+            ".auth-splash-topbar",
+            "#authSplashLangSelect",
+            "#authSplashThemeBtn",
+        ]:
+            assert page.locator(removed_sel).count() == 0, f"Unexpected element {removed_sel} on v2 Auth Splash"
+
+        emblem_img = page.locator("#authSplashEmblem img.auth-emblem-img")
+        expect(emblem_img).to_be_visible()
+        assert page.evaluate("""() => {
+            const img = document.querySelector('#authSplashEmblem img.auth-emblem-img');
+            return Boolean(img && img.complete && img.naturalWidth >= 64);
+        }"""), "Official Norma logo image failed to load in splash emblem"
+
+        emblem_box_360 = page.locator("#authSplashEmblem").bounding_box()
+        assert abs(emblem_box_360["width"] - 72) <= 1 and abs(emblem_box_360["height"] - 72) <= 1, emblem_box_360
+
         page.wait_for_timeout(120)
-        assert canvas_non_empty(page, "authSplashBgCanvas") > 20, "Background ASCII matrix canvas did not paint"
-        assert canvas_non_empty(page, "nhAsciiLogoCanvas") > 20, "3D ASCII Norma logo canvas did not paint"
+        assert canvas_non_empty(page, "authSplashBgCanvas") > 20, "Dot-wave background canvas did not paint in dark theme"
         assert page.evaluate("authSplashRunning === true"), "Splash animation loop should be running while visible"
 
-        logo_box_360 = page.locator("#nhAsciiLogoCanvas").bounding_box()
-        ratio_360 = logo_box_360["width"] / logo_box_360["height"]
-        assert 0.85 <= ratio_360 <= 1.35, f"Expected near-square 3D canvas at 360px, got {logo_box_360}"
+        hero_box = page.locator(".auth-splash-hero").bounding_box()
+        hero_center_y = hero_box["y"] + hero_box["height"] * 0.5
+        assert 760 * 0.18 <= hero_center_y <= 760 * 0.56, f"Expected hero centered vertically, got {hero_center_y} ({hero_box})"
 
-        # Verify Codex VSIX layout (centered 3D stage + textless bottom-docked CTAs) & solid purple button
-        assert page.locator("#authSplashTitle").count() == 0, "Title heading above buttons should be removed"
-        assert page.locator(".auth-splash-subtitle").count() == 0, "Subtitle text above buttons should be removed"
-        assert page.locator(".auth-splash-topbar").count() == 0, "Topbar language/theme switcher should be removed from splash"
-        assert page.locator("#authSplashLangSelect").count() == 0, "Splash language selector should be removed"
-        assert page.locator("#authSplashThemeBtn").count() == 0, "Splash theme toggle button should be removed"
-        ascii_stage_box = page.locator("#nhAsciiStage").bounding_box()
-        stage_center_y = ascii_stage_box["y"] + ascii_stage_box["height"] * 0.5
-        assert 760 * 0.22 <= stage_center_y <= 760 * 0.58, f"Expected 3D stage centered vertically, got {stage_center_y} ({ascii_stage_box})"
         sign_in_box = page.locator("#authSignInBtn").bounding_box()
         toggle_box = page.locator("#authToggleKeyBtn").bounding_box()
         guest_box = page.locator("#authContinueGuestBtn").bounding_box()
@@ -163,20 +192,20 @@ def run():
         assert cta_style_dark["bg"] == "rgb(124, 58, 237)" and cta_style_dark["color"] == "rgb(255, 255, 255)", cta_style_dark
         assert cta_style_dark["bgImg"] == "none", cta_style_dark
         assert cta_style_dark["borderTopWidth"] == "0px", cta_style_dark
+        guest_bg_dark = page.evaluate("getComputedStyle(document.getElementById('authContinueGuestBtn')).backgroundColor")
+        assert guest_bg_dark == "rgba(0, 0, 0, 0)", f"Expected transparent guest link in dark theme, got {guest_bg_dark}"
 
-        # Save dark 360px preview screenshot
+        # Save dark 360px & 720px preview screenshots
         page.screenshot(path=str(SCREENSHOT_DIR / "auth-splash-dark-360.png"))
-
-        # Save dark 720px wide preview screenshot
         page.set_viewport_size({"width": 720, "height": 760})
         page.wait_for_timeout(80)
         page.screenshot(path=str(SCREENSHOT_DIR / "auth-splash-dark-720.png"))
 
-        # Light theme preview screenshot + verify light canvas, solid purple CTA, and no grey pill artifact on guest link
+        # Light theme preview + dot canvas, solid purple CTA, and transparent guest link
         page.set_viewport_size({"width": 360, "height": 760})
         page.evaluate("applyTheme('warm-sand')")
-        page.wait_for_timeout(180)
-        assert canvas_non_empty(page, "nhAsciiLogoCanvas") > 20, "3D ASCII Norma logo canvas did not paint in light theme"
+        page.wait_for_timeout(160)
+        assert canvas_non_empty(page, "authSplashBgCanvas") > 20, "Dot-wave background canvas did not paint in light theme"
         cta_style_light = page.evaluate("""() => {
             const s = getComputedStyle(document.getElementById('authSignInBtn'));
             return { bg: s.backgroundColor, color: s.color, bgImg: s.backgroundImage, borderTopWidth: s.borderTopWidth };
@@ -184,36 +213,19 @@ def run():
         assert cta_style_light["bg"] == "rgb(109, 40, 217)" and cta_style_light["color"] == "rgb(255, 255, 255)", cta_style_light
         assert cta_style_light["bgImg"] == "none", cta_style_light
         assert cta_style_light["borderTopWidth"] == "0px", cta_style_light
-        guest_bg = page.evaluate("getComputedStyle(document.getElementById('authContinueGuestBtn')).backgroundColor")
-        assert "248, 247, 250" in guest_bg, f"Expected light guest pill background without mid-transition grey, got {guest_bg}"
+        guest_bg_light = page.evaluate("getComputedStyle(document.getElementById('authContinueGuestBtn')).backgroundColor")
+        assert guest_bg_light == "rgba(0, 0, 0, 0)", f"Expected transparent guest link in light theme, got {guest_bg_light}"
         page.screenshot(path=str(SCREENSHOT_DIR / "auth-splash-light-360.png"))
+
+        # Compact 220px responsive check
         page.evaluate("applyTheme('espresso')")
         page.set_viewport_size({"width": 220, "height": 700})
-        page.wait_for_timeout(120)
-        logo_box_220 = page.locator("#nhAsciiLogoCanvas").bounding_box()
-        ratio_220 = logo_box_220["width"] / logo_box_220["height"]
-        assert 0.85 <= ratio_220 <= 1.35, f"Expected near-square 3D canvas at 220px, got {logo_box_220}"
+        page.wait_for_timeout(100)
+        emblem_box_220 = page.locator("#authSplashEmblem").bounding_box()
+        assert abs(emblem_box_220["width"] - 60) <= 1 and abs(emblem_box_220["height"] - 60) <= 1, emblem_box_220
         page.screenshot(path=str(SCREENSHOT_DIR / "auth-splash-dark-220.png"))
         page.set_viewport_size({"width": 360, "height": 760})
         page.wait_for_timeout(60)
-
-        # Interactive 3D tilt on pointer move + drag-to-spin on canvas
-        stage_box = page.locator("#authSplash").bounding_box()
-        page.mouse.move(stage_box["x"] + stage_box["width"] * 0.85, stage_box["y"] + stage_box["height"] * 0.2)
-        page.wait_for_timeout(60)
-        rx_val = page.evaluate("document.getElementById('nhAsciiStage').style.getPropertyValue('--nh-rx')")
-        ry_val = page.evaluate("document.getElementById('nhAsciiStage').style.getPropertyValue('--nh-ry')")
-        assert rx_val.endswith("deg") and ry_val.endswith("deg"), (rx_val, ry_val)
-
-        logo_cx = logo_box_360["x"] + logo_box_360["width"] * 0.5
-        logo_cy = logo_box_360["y"] + logo_box_360["height"] * 0.5
-        page.mouse.move(logo_cx, logo_cy)
-        page.mouse.down()
-        page.mouse.move(logo_cx + 60, logo_cy - 24, steps=5)
-        drag_yaw = page.evaluate("authSplashDragTargetYaw")
-        assert abs(drag_yaw) > 0.2, f"Expected pointer drag on 3D canvas to rotate yaw, got {drag_yaw}"
-        page.mouse.up()
-        page.wait_for_timeout(40)
 
         # Manual key & provider card open/close, provider pills, eye toggle, and dark/light screenshots
         page.locator("#authToggleKeyBtn").click()
@@ -250,6 +262,10 @@ def run():
         expect(page.locator("#authSplashKeyError")).to_be_visible()
 
         page.evaluate("lang => applyUiLanguage(lang)", "en")
+        expect(page.locator("#authSplashTitle")).to_have_text("1C Copilot")
+        expect(page.locator("#authSplashSubtitle")).to_have_text(
+            "Engineering BSL AI assistant, query builders, and ITS standards auditing"
+        )
         expect(page.locator("#authSignInBtn")).to_contain_text("Sign in with Norma")
         expect(page.locator('#authSplashProviderPills [data-splash-provider="normahub"]')).to_have_text("Norma")
         expect(page.locator("#authToggleKeyBtn")).to_contain_text("API key or custom provider")
@@ -279,19 +295,20 @@ def run():
                 page.evaluate("theme => applyTheme(theme)", theme)
                 c = page.evaluate(contrast_script())
                 assert c["title"] >= 7, (lang, theme, c)
+                assert c["subtitle"] >= 4.5, (lang, theme, c)
                 assert c["cta"] >= 4.5, (lang, theme, c)
                 assert c["guest"] >= 4.5, (lang, theme, c)
                 for width in (220, 250, 280, 320, 390, 720):
                     page.set_viewport_size({"width": width, "height": 700})
                     page.wait_for_timeout(20)
                     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), (lang, theme, width)
-                    clipped = page.evaluate("""() => [...document.querySelectorAll('#authSplash button, #authSplash input, #authSplash select, .nh-ascii-wordmark, #nhAsciiLogoCanvas')]
+                    clipped = page.evaluate("""() => [...document.querySelectorAll('#authSplash button, #authSplash input, #authSplash select, #authSplashEmblem, #authSplashTitle, #authSplashSubtitle')]
                         .filter(e => e.getClientRects().length)
                         .map(e => ({ id: e.id || e.className, rect: e.getBoundingClientRect() }))
                         .filter(e => e.rect.left < -1 || e.rect.right > innerWidth + 1)""")
                     assert not clipped, (lang, theme, width, clipped)
 
-        # Non-NormaHub key pasted on splash shows suggestion button & sends atomic saveProviderKey
+        # Non-Norma key pasted on splash shows suggestion button & sends atomic saveProviderKey
         save_key_before = page.evaluate("window.__messages.filter(m => m.type === 'saveKey').length")
         page.fill("#authSplashKeyInput", "AIzaSyDemoKey12345678901234567890123456")
         page.locator("#authSplashSaveBtn").click()
@@ -319,17 +336,9 @@ def run():
         assert not errors, errors
         context.close()
 
-        # Flow 2: Fresh unauthorized splash -> "Продолжить без авторизации" -> workspace (without welcomeModal popup)
+        # Flow 2: Fresh unauthorized splash -> "Продолжить автономно" -> workspace
         ctx2 = browser.new_context(viewport={"width": 360, "height": 760})
-        ctx2.add_init_script("""
-            window.__messages = [];
-            window.__state = {};
-            window.acquireVsCodeApi = () => ({
-                postMessage: m => window.__messages.push(m),
-                getState: () => window.__state,
-                setState: s => { window.__state = s || {}; },
-            });
-        """)
+        ctx2.add_init_script(make_vscode_init_script())
         p2 = ctx2.new_page()
         p2_errors = []
         p2.on("pageerror", lambda err: p2_errors.append(str(err)))
@@ -347,15 +356,7 @@ def run():
 
         # Flow 2b: "Свой OpenAI API" pill inside provider card closes splash, opens Settings, focuses #providerPresetSelect
         ctx2b = browser.new_context(viewport={"width": 360, "height": 760})
-        ctx2b.add_init_script("""
-            window.__messages = [];
-            window.__state = {};
-            window.acquireVsCodeApi = () => ({
-                postMessage: m => window.__messages.push(m),
-                getState: () => window.__state,
-                setState: s => { window.__state = s || {}; },
-            });
-        """)
+        ctx2b.add_init_script(make_vscode_init_script())
         p2b = ctx2b.new_page()
         p2b_errors = []
         p2b.on("pageerror", lambda err: p2b_errors.append(str(err)))
@@ -369,29 +370,21 @@ def run():
         assert not p2b_errors, p2b_errors
         ctx2b.close()
 
-        # Flow 3: prefers-reduced-motion -> renders static non-empty 3D frame with animation loop off
+        # Flow 3: prefers-reduced-motion -> renders static dot field with animation loop off
         ctx3 = browser.new_context(viewport={"width": 360, "height": 760}, reduced_motion="reduce")
-        ctx3.add_init_script("""
-            window.__messages = [];
-            window.__state = {};
-            window.acquireVsCodeApi = () => ({
-                postMessage: m => window.__messages.push(m),
-                getState: () => window.__state,
-                setState: s => { window.__state = s || {}; },
-            });
-        """)
+        ctx3.add_init_script(make_vscode_init_script())
         p3 = ctx3.new_page()
         p3_errors = []
         p3.on("pageerror", lambda err: p3_errors.append(str(err)))
         p3.goto(HTML.as_uri())
         p3.wait_for_timeout(80)
-        assert canvas_non_empty(p3, "nhAsciiLogoCanvas") > 20, "Reduced-motion 3D logo must still paint a static frame"
+        assert canvas_non_empty(p3, "authSplashBgCanvas") > 20, "Reduced-motion dot wave must still paint a static frame"
         assert p3.evaluate("authSplashRunning === false"), "Reduced-motion must not start rAF loop"
         assert not p3_errors, p3_errors
         ctx3.close()
 
         browser.close()
-    print("BootScreen ASCII 3D auth splash webview checks passed.")
+    print("Norma Studio v2 auth splash webview checks passed.")
 
 
 if __name__ == "__main__":

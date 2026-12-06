@@ -1,26 +1,14 @@
 /**
- * Codex-style unauthorized start screen styled with the /resell (BootScreen.tsx)
- * living ASCII glyph background and extruded 3D ASCII NormaHub logo.
+ * Norma Studio v2 unauthorized start screen: jewel-crafted centerpiece with
+ * radial dot-wave backdrop, official Norma emblem, and 2-tier auth dock.
  */
-import {
-    NH_LOGO_COLS,
-    NH_LOGO_GLYPH_RAMP,
-    NH_LOGO_ROWS_COUNT,
-    NH_LOGO_SEMANTIC_ROWS,
-} from '../model/asciiLogo3d';
-
 export const authSplashStyles = `
         body.auth-splash-active > :not(#authSplash):not(#toast) {
             display: none !important;
         }
         body.auth-splash-active {
             padding: 0 !important;
-            --bg-main: #09090d;
-            background: #09090d;
-        }
-        body.auth-splash-active.theme-warm-sand {
-            --bg-main: #F8F7FA;
-            background: #F8F7FA;
+            background: var(--bg-main);
         }
         .auth-splash {
             position: relative;
@@ -57,74 +45,95 @@ export const authSplashStyles = `
         .auth-splash-center {
             flex: 1 1 auto;
             width: 100%;
-            max-width: 340px;
+            max-width: 320px;
             display: flex;
             flex-direction: column;
             align-items: center;
             justify-content: center;
-            padding: clamp(4px, 5vh, 44px) 0 10px;
+            padding: clamp(8px, 4vh, 32px) 0 12px;
             box-sizing: border-box;
         }
-        .nh-ascii-stage {
+        .auth-splash-hero {
             width: 100%;
             max-width: 300px;
             display: flex;
             flex-direction: column;
             align-items: center;
-            margin: 0 auto;
-            padding: 12px 16px;
-            border-radius: 26px;
-            background: rgba(9, 9, 13, 0.86);
-            box-shadow: 0 0 46px 28px rgba(9, 9, 13, 0.86);
+            text-align: center;
+            gap: 14px;
+            padding: 12px 4px;
             box-sizing: border-box;
         }
-        body.theme-warm-sand .nh-ascii-stage {
-            background: radial-gradient(ellipse at center, rgba(248, 247, 250, 0.94) 48%, rgba(248, 247, 250, 0) 100%);
-            box-shadow: none;
+        .auth-emblem-wrap {
+            position: relative;
+            display: inline-grid;
+            place-items: center;
         }
-        .nh-ascii-logo-canvas {
-            width: min(212px, 100%);
-            height: 184px;
+        .auth-emblem-glow {
+            position: absolute;
+            inset: -22px;
+            border-radius: 999px;
+            background: radial-gradient(circle, rgba(124, 58, 237, 0.28) 0%, transparent 70%);
+            filter: blur(12px);
+            pointer-events: none;
+        }
+        body.theme-warm-sand .auth-emblem-glow {
+            background: radial-gradient(circle, rgba(109, 40, 217, 0.16) 0%, transparent 70%);
+        }
+        .auth-emblem {
+            position: relative;
+            width: 72px;
+            height: 72px;
+            border-radius: 20px;
+            display: inline-grid;
+            place-items: center;
+            background: linear-gradient(155deg, #25252D 0%, #141418 100%);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 8px 24px -6px rgba(0, 0, 0, 0.42);
+            overflow: hidden;
+        }
+        body.theme-warm-sand .auth-emblem {
+            background: linear-gradient(155deg, #FFFFFF 0%, #EFECE6 100%);
+            border-color: rgba(20, 20, 24, 0.14);
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.90), 0 6px 18px -6px rgba(20, 20, 24, 0.12);
+        }
+        .auth-emblem-img {
+            width: 44px;
+            height: 44px;
+            object-fit: contain;
             display: block;
-            margin: 0 auto;
-            cursor: grab;
-            touch-action: none;
-            user-select: none;
+            border-radius: 9px;
         }
-        .nh-ascii-logo-canvas.is-dragging {
-            cursor: grabbing;
+        .auth-emblem-svg {
+            width: 44px;
+            height: 44px;
+            display: block;
+            color: var(--text-main);
         }
-        .nh-ascii-wordmark {
-            margin: 2px 0 0;
-            padding: 0;
-            border: 0;
-            background: transparent !important;
-            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-            font-size: clamp(7px, 2.8vw, 9.5px);
-            line-height: 1.15;
-            font-weight: 700;
-            color: #DFC9F7;
-            text-align: center;
-            white-space: pre;
-            overflow: visible;
-            user-select: none;
-            text-shadow: 0 0 14px rgba(168, 85, 247, 0.38);
+        .auth-emblem-svg-accent {
+            stroke: var(--btn-primary);
         }
-        body.theme-warm-sand .nh-ascii-wordmark {
-            color: #4C1D95;
-            text-shadow: none;
+        .auth-splash-copy {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 5px;
+            max-width: 100%;
         }
-        .nh-ascii-tag {
-            margin-top: 6px;
-            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-            font-size: 9.5px;
+        .auth-splash-title {
+            margin: 0;
+            font-size: 18px;
             font-weight: 600;
-            letter-spacing: 0.22em;
-            color: #9374b1;
-            user-select: none;
+            line-height: 1.25;
+            letter-spacing: -0.02em;
+            color: var(--text-main);
         }
-        body.theme-warm-sand .nh-ascii-tag {
-            color: #6d28d9;
+        .auth-splash-subtitle {
+            margin: 0;
+            max-width: 248px;
+            font-size: 11.5px;
+            line-height: 1.55;
+            color: var(--text-secondary);
         }
 
         .auth-splash-dock {
@@ -132,19 +141,14 @@ export const authSplashStyles = `
             max-width: 336px;
             margin-top: auto;
             flex-shrink: 0;
-            padding: 12px 10px 4px;
-            border-radius: 18px;
-            background: rgba(9, 9, 13, 0.90);
-            box-shadow: 0 0 36px 20px rgba(9, 9, 13, 0.90);
+            padding: 8px 0 4px;
+            background: transparent;
+            box-shadow: none;
             display: flex;
             flex-direction: column;
             align-items: center;
             text-align: center;
             box-sizing: border-box;
-        }
-        body.theme-warm-sand .auth-splash-dock {
-            background: rgba(248, 247, 250, 0.94);
-            box-shadow: 0 0 36px 20px rgba(248, 247, 250, 0.94);
         }
 
         .auth-splash-actions {
@@ -510,7 +514,7 @@ export const authSplashStyles = `
             width: auto !important;
             max-width: 100%;
             min-height: 26px;
-            background: rgba(9, 9, 13, 0.88);
+            background: transparent;
             box-shadow: none;
             border: none;
             border-radius: 999px;
@@ -526,13 +530,13 @@ export const authSplashStyles = `
             transition: none;
         }
         body.theme-warm-sand .auth-splash-guest-btn {
-            background: rgba(248, 247, 250, 0.94);
+            background: transparent;
             box-shadow: none;
             color: #52525E;
         }
         .auth-splash-guest-btn:hover,
         .auth-splash-guest-btn:focus-visible {
-            background: rgba(9, 9, 13, 0.92);
+            background: transparent;
             box-shadow: none;
             color: var(--text-secondary);
             text-decoration: underline;
@@ -540,7 +544,7 @@ export const authSplashStyles = `
         }
         body.theme-warm-sand .auth-splash-guest-btn:hover,
         body.theme-warm-sand .auth-splash-guest-btn:focus-visible {
-            background: rgba(248, 247, 250, 0.96);
+            background: transparent;
             box-shadow: none;
             color: var(--text-secondary);
         }
@@ -565,20 +569,26 @@ export const authSplashStyles = `
                 padding: 8px 10px 12px;
             }
             .auth-splash-center {
-                padding: 4px 0 6px;
+                padding: 6px 0 8px;
             }
-            .nh-ascii-stage {
-                padding: 8px 6px;
+            .auth-emblem {
+                width: 60px;
+                height: 60px;
+                border-radius: 17px;
             }
-            .nh-ascii-logo-canvas {
-                width: min(172px, 100%);
-                height: 150px;
+            .auth-emblem-img,
+            .auth-emblem-svg {
+                width: 36px;
+                height: 36px;
             }
-            .nh-ascii-tag {
-                letter-spacing: 0.14em;
+            .auth-splash-title {
+                font-size: 16px;
+            }
+            .auth-splash-subtitle {
+                font-size: 11px;
             }
             .auth-splash-dock {
-                padding: 10px 8px 4px;
+                padding: 6px 0 2px;
             }
             .auth-splash-secondary-btn {
                 padding: 8px 9px;
@@ -596,23 +606,35 @@ export const authSplashStyles = `
         }
 `;
 
-export function authSplashMarkup(_normahubLogoUri: string, initialHasKey: boolean): string {
-    const asciiWordmark = [
-        ' _  _  ___  ___  __  __   _   ',
-        '| \\| |/ _ \\| _ \\|  \\/  | /_\\  ',
-        '| .` | (_) |   /| |\\/| |/ _ \\ ',
-        '|_|\\_|\\___/|_|_\\|_|  |_/_/ \\_\\',
-    ].join('\n');
+function escapeAttr(value: string): string {
+    return value.replace(/[&<>"']/g, char => ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;',
+    }[char]!));
+}
 
-    return `    <!-- Начальная заставка (Auth Splash) в стиле /resell терминальной матрицы и 3D ASCII NormaHub -->
-    <section id="authSplash" class="auth-splash${initialHasKey ? ' is-hidden' : ''}" role="region" aria-label="1C BSL AI Copilot" aria-hidden="${initialHasKey ? 'true' : 'false'}">
+export function authSplashMarkup(normahubLogoUri: string, initialHasKey: boolean): string {
+    const emblemContent = normahubLogoUri
+        ? `<img class="auth-emblem-img" src="${escapeAttr(normahubLogoUri)}" alt="" width="44" height="44"/>`
+        : `<svg class="auth-emblem-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.75 18V6L14.5 18V6"/><path class="auth-emblem-svg-accent" d="M16.8 18H20" stroke-width="2.7"/></svg>`;
+
+    return `    <!-- Начальная заставка (Auth Splash) в стиле Norma Studio v2 -->
+    <section id="authSplash" class="auth-splash${initialHasKey ? ' is-hidden' : ''}" role="region" aria-labelledby="authSplashTitle" aria-hidden="${initialHasKey ? 'true' : 'false'}">
         <canvas id="authSplashBgCanvas" class="auth-splash-bg-canvas" aria-hidden="true"></canvas>
 
         <div class="auth-splash-center">
-            <div class="nh-ascii-stage" id="nhAsciiStage" aria-hidden="true">
-                <canvas id="nhAsciiLogoCanvas" class="nh-ascii-logo-canvas" width="212" height="184" aria-hidden="true"></canvas>
-                <pre class="nh-ascii-wordmark" aria-hidden="true" data-i18n-preserve>${asciiWordmark}</pre>
-                <div class="nh-ascii-tag" data-i18n-preserve>[1C · COPILOT]</div>
+            <div class="auth-splash-hero">
+                <div class="auth-emblem-wrap">
+                    <div class="auth-emblem-glow" aria-hidden="true"></div>
+                    <div id="authSplashEmblem" class="auth-emblem" aria-hidden="true">${emblemContent}</div>
+                </div>
+                <div class="auth-splash-copy">
+                    <h1 id="authSplashTitle" class="auth-splash-title" tabindex="-1" data-i18n-preserve>1C Copilot</h1>
+                    <p id="authSplashSubtitle" class="auth-splash-subtitle"><span data-i18n="Инженерный ИИ-ассистент BSL, конструкторы запросов и контроль стандартов ИТС">Инженерный ИИ-ассистент BSL, конструкторы запросов и контроль стандартов ИТС</span></p>
+                </div>
             </div>
         </div>
 
@@ -685,148 +707,7 @@ export function authSplashMarkup(_normahubLogoUri: string, initialHasKey: boolea
 
 export function authSplashScript(initialHasKey: boolean): string {
     return `
-        // Auth Splash state + /resell BootScreen living ASCII field & painter-sorted 3D ASCII Norma logo
-        const NH_ASCII_GLYPHS = '01.:+*#%/@<>[]{}=~^';
-        const NH_LOGO_COLS = ${NH_LOGO_COLS};
-        const NH_LOGO_ROWS_COUNT = ${NH_LOGO_ROWS_COUNT};
-        const NH_LOGO_RAMP = ${JSON.stringify(NH_LOGO_GLYPH_RAMP)};
-        const NH_LOGO_ROWS = ${JSON.stringify(NH_LOGO_SEMANTIC_ROWS)};
-        const NH_BASE_CELL_W = 5.4;
-        const NH_BASE_CELL_H = 8.8;
-
-        function nhIsFrameCode(code) {
-            return code !== undefined && code >= '1' && code <= '9';
-        }
-
-        function nhComputeFrameNormal(rows, x, y) {
-            const isEdge = !nhIsFrameCode(rows[y]?.[x - 1])
-                || !nhIsFrameCode(rows[y]?.[x + 1])
-                || !nhIsFrameCode(rows[y - 1]?.[x])
-                || !nhIsFrameCode(rows[y + 1]?.[x]);
-            if (!isEdge) return { isEdge: false, nx: 0, ny: 0 };
-
-            let sx = 0;
-            let sy = 0;
-            for (let dy = -1; dy <= 1; dy++) {
-                for (let dx = -1; dx <= 1; dx++) {
-                    if (dx === 0 && dy === 0) continue;
-                    if (!nhIsFrameCode(rows[y + dy]?.[x + dx])) {
-                        const dist = Math.hypot(dx, dy);
-                        sx += dx / dist;
-                        sy += dy / dist;
-                    }
-                }
-            }
-            const len = Math.hypot(sx, sy);
-            return len < 1e-6 ? { isEdge: true, nx: 0, ny: -1 } : { isEdge: true, nx: sx / len, ny: sy / len };
-        }
-
-        const NH_LOGO_CELLS = [];
-        for (let y = 0; y < NH_LOGO_ROWS.length; y++) {
-            const row = NH_LOGO_ROWS[y];
-            for (let x = 0; x < row.length; x++) {
-                const code = row[x];
-                if (!code || code === '0' || code === ' ') continue;
-                const u = NH_LOGO_COLS > 1 ? x / (NH_LOGO_COLS - 1) : 0.5;
-                const v = NH_LOGO_ROWS_COUNT > 1 ? y / (NH_LOGO_ROWS_COUNT - 1) : 0.5;
-                if (code === '.') {
-                    NH_LOGO_CELLS.push({ x, y, u, v, br: 0.16, kind: 'cavity', ch: '.', isEdge: false, nx: 0, ny: 0 });
-                } else if (code === 'p' || code === 'P') {
-                    const bright = code === 'P';
-                    const pCh = y === 13 && x >= 9 ? '=' : '>';
-                    NH_LOGO_CELLS.push({ x, y, u, v, br: bright ? 0.95 : 0.72, kind: 'prompt', ch: pCh, isEdge: true, nx: 0, ny: 0 });
-                } else if (nhIsFrameCode(code)) {
-                    const br = Number(code) / 9;
-                    const ch = br >= 0.60 ? '@' : '#';
-                    const norm = nhComputeFrameNormal(NH_LOGO_ROWS, x, y);
-                    NH_LOGO_CELLS.push({ x, y, u, v, br, kind: 'frame', ch, isEdge: norm.isEdge, nx: norm.nx, ny: norm.ny });
-                }
-            }
-        }
-
-        const NH_VOXELS = [];
-        (function buildNormahubVoxels() {
-            const halfCols = (NH_LOGO_COLS - 1) * 0.5;
-            const halfRows = (NH_LOGO_ROWS_COUNT - 1) * 0.5;
-            const wallZs = [-12.5, -7.5, -2.5];
-
-            for (let i = 0; i < NH_LOGO_CELLS.length; i++) {
-                const cell = NH_LOGO_CELLS[i];
-                const lx = (cell.x - halfCols) * NH_BASE_CELL_W;
-                const ly = (cell.y - halfRows) * NH_BASE_CELL_H;
-
-                if (cell.kind === 'frame') {
-                    NH_VOXELS.push({ lx, ly, lz: -15.5, layer: 0, kind: 'frame', cell, ch: cell.ch, depthT: 0, nx: 0, ny: 0 });
-                    NH_VOXELS.push({ lx, ly, lz: -15.4, layer: 0, kind: 'backMask', cell, ch: '', depthT: 0, nx: 0, ny: 0 });
-                    if (cell.isEdge) {
-                        for (let wi = 0; wi < wallZs.length; wi++) {
-                            const lz = wallZs[wi];
-                            const depthT = (lz + 15.5) / 17.0;
-                            const wallCh = depthT > 0.60 ? '#' : (depthT > 0.35 ? '+' : ':');
-                            NH_VOXELS.push({ lx, ly, lz, layer: 1, kind: 'wall', cell, ch: wallCh, depthT, nx: cell.nx, ny: cell.ny });
-                        }
-                    }
-                    NH_VOXELS.push({ lx, ly, lz: 1.4, layer: 3, kind: 'frontMask', cell, ch: '', depthT: 1, nx: 0, ny: 0 });
-                    NH_VOXELS.push({ lx, ly, lz: 1.5, layer: 4, kind: 'frontFrame', cell, ch: cell.ch, depthT: 1, nx: 0, ny: 0 });
-                } else if (cell.kind === 'cavity') {
-                    NH_VOXELS.push({ lx, ly, lz: -0.6, layer: 2, kind: 'cavityDot', cell, ch: '.', depthT: 0, nx: 0, ny: 0 });
-                } else if (cell.kind === 'prompt') {
-                    NH_VOXELS.push({ lx, ly, lz: 3.8, layer: 5, kind: 'promptWall', cell, ch: '+', depthT: 0.5, nx: 0, ny: 0 });
-                    NH_VOXELS.push({ lx, ly, lz: 6.7, layer: 5, kind: 'promptMask', cell, ch: '', depthT: 1, nx: 0, ny: 0 });
-                    NH_VOXELS.push({ lx, ly, lz: 6.8, layer: 6, kind: 'promptFront', cell, ch: cell.ch, depthT: 1, nx: 0, ny: 0 });
-                }
-            }
-        })();
-
-        const NH_RENDER_ITEMS = NH_VOXELS.map(v => ({ px: 0, py: 0, pz: 0, scale: 1, v }));
-
-        function nhHash(x, y) {
-            const value = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
-            return value - Math.floor(value);
-        }
-
-        function nhRgbCss(r, g, b, mul) {
-            const k = mul === undefined ? 1 : mul;
-            const cr = Math.max(0, Math.min(255, Math.round(r * k)));
-            const cg = Math.max(0, Math.min(255, Math.round(g * k)));
-            const cb = Math.max(0, Math.min(255, Math.round(b * k)));
-            return 'rgb(' + cr + ',' + cg + ',' + cb + ')';
-        }
-
-        function nhMixRgb(r1, g1, b1, r2, g2, b2, t, mul) {
-            const k = Math.max(0, Math.min(1, t));
-            return nhRgbCss(
-                r1 + (r2 - r1) * k,
-                g1 + (g2 - g1) * k,
-                b1 + (b2 - b1) * k,
-                mul
-            );
-        }
-
-        function nhSample3Stop(c0, c1, c2, mid, t, mul) {
-            const u = Math.max(0, Math.min(1, t));
-            if (u <= mid) {
-                return nhMixRgb(c0[0], c0[1], c0[2], c1[0], c1[1], c1[2], mid > 0 ? u / mid : 0, mul);
-            }
-            return nhMixRgb(c1[0], c1[1], c1[2], c2[0], c2[1], c2[2], mid < 1 ? (u - mid) / (1 - mid) : 1, mul);
-        }
-
-        function nhComputeLogoPose(elapsedMs, ptrX, ptrY, dragYaw, dragPitch, reducedMotion) {
-            if (reducedMotion) {
-                return { angleY: -0.34, angleX: 0.16, floatY: 0, specularPos: -2 };
-            }
-            const clampedPtrX = Math.max(-1, Math.min(1, ptrX));
-            const clampedPtrY = Math.max(-1, Math.min(1, ptrY));
-            const baseY = Math.sin(elapsedMs * 0.00125 - 0.85) * 0.40;
-            const baseX = Math.cos(elapsedMs * 0.00095 - 0.40) * 0.16;
-            const angleY = baseY + clampedPtrX * 0.44 + dragYaw;
-            const angleX = Math.max(-1.05, Math.min(1.05, baseX - clampedPtrY * 0.24 + dragPitch));
-            const floatY = Math.sin(elapsedMs * 0.0018) * 2.2;
-            const cycle = ((elapsedMs % 4200) + 4200) % 4200;
-            const specularPos = cycle < 1500 ? -0.35 + (cycle / 1500) * 1.70 : -2;
-            return { angleY, angleX, floatY, specularPos };
-        }
-
+        // Norma Studio v2 Auth Splash: subtle radial dot-wave field + 2-tier auth dock
         let authSplashHasKey = ${initialHasKey ? 'true' : 'false'};
         let authSplashDismissed = false;
         try {
@@ -838,22 +719,6 @@ export function authSplashScript(initialHasKey: boolean): string {
         let authSplashRafId = 0;
         let authSplashRunning = false;
         let authSplashLastElapsed = 0;
-        let authSplashPtrX = 0;
-        let authSplashPtrY = 0;
-        let authSplashCurPtrX = 0;
-        let authSplashCurPtrY = 0;
-        let authSplashDragging = false;
-        let authSplashDragLastX = 0;
-        let authSplashDragLastY = 0;
-        let authSplashDragTargetYaw = 0;
-        let authSplashDragTargetPitch = 0;
-        let authSplashDragYaw = 0;
-        let authSplashDragPitch = 0;
-
-        let nhBgCacheTick = -1;
-        let nhBgCacheW = 0;
-        let nhBgCacheH = 0;
-        let nhBgCacheLight = null;
 
         function isAuthSplashActive() {
             return Boolean(!authSplashHasKey && !authSplashDismissed);
@@ -867,7 +732,7 @@ export function authSplashScript(initialHasKey: boolean): string {
             }
         }
 
-        function drawSplashBackground(bgCanvas, elapsed, reducedMotion, isLight) {
+        function drawSplashDotField(bgCanvas, elapsed, reducedMotion, isLight) {
             const ctx = bgCanvas?.getContext?.('2d');
             if (!ctx) return;
             const width = Math.max(1, window.innerWidth || bgCanvas.clientWidth || 340);
@@ -875,333 +740,48 @@ export function authSplashScript(initialHasKey: boolean): string {
             const ratio = Math.min(window.devicePixelRatio || 1, 2);
             const targetW = Math.round(width * ratio);
             const targetH = Math.round(height * ratio);
-            const tick = reducedMotion ? 0 : Math.floor(elapsed / 75);
-
-            if (bgCanvas.width === targetW && bgCanvas.height === targetH && nhBgCacheTick === tick && nhBgCacheW === width && nhBgCacheH === height && nhBgCacheLight === isLight) {
-                return;
-            }
-
             if (bgCanvas.width !== targetW || bgCanvas.height !== targetH) {
                 bgCanvas.width = targetW;
                 bgCanvas.height = targetH;
             }
-            nhBgCacheTick = tick;
-            nhBgCacheW = width;
-            nhBgCacheH = height;
-            nhBgCacheLight = isLight;
 
             ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-            ctx.fillStyle = isLight ? '#F8F7FA' : '#09090d';
-            ctx.fillRect(0, 0, width, height);
+            ctx.clearRect(0, 0, width, height);
 
-            const cellWidth = width < 600 ? 8 : 9;
-            const cellHeight = 14;
-            const columns = Math.ceil(width / cellWidth);
-            const rows = Math.ceil(height / cellHeight);
+            const step = 22;
+            const cols = Math.max(1, Math.floor(width / step));
+            const rows = Math.max(1, Math.floor(height / step));
+            const x0 = Math.max(11, (width - (cols - 1) * step) * 0.5);
+            const cx = width * 0.5;
+            const cy = height * 0.40;
+            const maxR = Math.min(220, Math.max(150, width * 0.62));
+            const t = reducedMotion ? 0 : elapsed * 0.03;
 
-            ctx.font = '11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-            ctx.textAlign = 'left';
-
-            for (let row = 0; row < rows; row++) {
-                for (let col = 0; col < columns; col++) {
-                    const seed = nhHash(col, row);
-                    if (seed <= 0.72) continue;
-                    const stream = (row + tick * (1 + (col % 3))) % rows;
-                    const bright = stream < 3;
-                    if (isLight) {
-                        ctx.fillStyle = bright ? '#9D7FC6' : (seed > 0.94 ? '#CEC0E6' : '#E3DBEF');
-                    } else {
-                        ctx.fillStyle = bright ? '#70508f' : (seed > 0.94 ? '#352443' : '#1e1729');
-                    }
-                    const ch = NH_ASCII_GLYPHS[(col + row + Math.floor(tick / 3)) % NH_ASCII_GLYPHS.length];
-                    ctx.fillText(ch, col * cellWidth, row * cellHeight + 11);
+            for (let r = 0; r < rows; r++) {
+                const y = r * step + 11;
+                const dy = y - cy;
+                for (let c = 0; c < cols; c++) {
+                    const x = x0 + c * step;
+                    const dx = x - cx;
+                    const dist = Math.hypot(dx, dy);
+                    const wave = Math.sin(dist * 0.035 - t * 0.035 + c * 0.2) * 0.5 + 0.5;
+                    const alpha = Math.max(0.02, (1 - Math.min(dist / maxR, 1)) * 0.22 * wave);
+                    ctx.fillStyle = isLight
+                        ? ('rgba(109, 40, 217, ' + (alpha * 0.72).toFixed(3) + ')')
+                        : ('rgba(167, 139, 250, ' + alpha.toFixed(3) + ')');
+                    ctx.beginPath();
+                    ctx.arc(x, y, wave > 0.75 ? 1.35 : 0.9, 0, Math.PI * 2);
+                    ctx.fill();
                 }
-            }
-        }
-
-        function drawSplashAsciiLogo3D(logoCanvas, elapsed, reducedMotion, isLight) {
-            const ctx = logoCanvas?.getContext?.('2d');
-            if (!ctx) return;
-            const cssW = Math.max(120, logoCanvas.clientWidth || 212);
-            const cssH = Math.max(100, logoCanvas.clientHeight || 184);
-            const ratio = Math.min(window.devicePixelRatio || 1, 2);
-            const targetW = Math.round(cssW * ratio);
-            const targetH = Math.round(cssH * ratio);
-            if (logoCanvas.width !== targetW || logoCanvas.height !== targetH) {
-                logoCanvas.width = targetW;
-                logoCanvas.height = targetH;
-            }
-            ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-            ctx.clearRect(0, 0, cssW, cssH);
-
-            if (reducedMotion) {
-                authSplashCurPtrX = 0;
-                authSplashCurPtrY = 0;
-                authSplashDragYaw = 0;
-                authSplashDragPitch = 0;
-                authSplashDragTargetYaw = 0;
-                authSplashDragTargetPitch = 0;
-            } else {
-                authSplashCurPtrX += (authSplashPtrX - authSplashCurPtrX) * 0.14;
-                authSplashCurPtrY += (authSplashPtrY - authSplashCurPtrY) * 0.14;
-                if (!authSplashDragging) {
-                    authSplashDragTargetYaw *= 0.92;
-                    authSplashDragTargetPitch *= 0.92;
-                    if (Math.abs(authSplashDragTargetYaw) < 0.001) authSplashDragTargetYaw = 0;
-                    if (Math.abs(authSplashDragTargetPitch) < 0.001) authSplashDragTargetPitch = 0;
-                }
-                authSplashDragYaw += (authSplashDragTargetYaw - authSplashDragYaw) * 0.16;
-                authSplashDragPitch += (authSplashDragTargetPitch - authSplashDragPitch) * 0.16;
-            }
-
-            const pose = nhComputeLogoPose(
-                elapsed,
-                authSplashCurPtrX,
-                authSplashCurPtrY,
-                authSplashDragYaw,
-                authSplashDragPitch,
-                reducedMotion
-            );
-
-            const stage = document.getElementById('nhAsciiStage');
-            if (stage) {
-                stage.style.setProperty('--nh-rx', (pose.angleX * 57.2958).toFixed(2) + 'deg');
-                stage.style.setProperty('--nh-ry', (pose.angleY * 57.2958).toFixed(2) + 'deg');
-            }
-
-            const fit = Math.min(
-                (cssW - 26) / (NH_LOGO_COLS * NH_BASE_CELL_W),
-                (cssH - 22) / (NH_LOGO_ROWS_COUNT * NH_BASE_CELL_H)
-            );
-            const cx = cssW * 0.5;
-            const cy = cssH * 0.5 - 2 + pose.floatY;
-
-            // Soft ambient aura & elliptical ground shadow under the floating 3D object
-            const auraR = Math.max(cssW, cssH) * 0.46;
-            const auraGrad = ctx.createRadialGradient(cx, cy, 4, cx, cy, auraR);
-            if (isLight) {
-                auraGrad.addColorStop(0, 'rgba(109, 40, 217, 0.10)');
-                auraGrad.addColorStop(0.55, 'rgba(109, 40, 217, 0.02)');
-                auraGrad.addColorStop(1, 'rgba(248, 247, 250, 0)');
-            } else {
-                auraGrad.addColorStop(0, 'rgba(168, 85, 247, 0.16)');
-                auraGrad.addColorStop(0.55, 'rgba(168, 85, 247, 0.04)');
-                auraGrad.addColorStop(1, 'rgba(9, 9, 13, 0)');
-            }
-            ctx.fillStyle = auraGrad;
-            ctx.fillRect(0, 0, cssW, cssH);
-
-            const cosY = Math.cos(pose.angleY);
-            const sinY = Math.sin(pose.angleY);
-            const cosX = Math.cos(pose.angleX);
-            const sinX = Math.sin(pose.angleX);
-
-            const shadowScale = 1 - pose.floatY * 0.018;
-            const shadowX = cx + sinY * 8 * fit;
-            const shadowY = Math.min(cssH - 8, cy + 75 * fit);
-            const shadowRx = Math.max(24, (56 * Math.max(0.45, Math.abs(cosY)) + 14) * fit * shadowScale);
-            const shadowRy = Math.max(5, 8.5 * fit * shadowScale);
-            ctx.save();
-            ctx.translate(shadowX, shadowY);
-            ctx.scale(1, shadowRy / shadowRx);
-            const shadowGrad = ctx.createRadialGradient(0, 0, 2, 0, 0, shadowRx);
-            if (isLight) {
-                shadowGrad.addColorStop(0, 'rgba(76, 29, 149, 0.14)');
-                shadowGrad.addColorStop(0.65, 'rgba(76, 29, 149, 0.05)');
-                shadowGrad.addColorStop(1, 'rgba(248, 247, 250, 0)');
-            } else {
-                shadowGrad.addColorStop(0, 'rgba(0, 0, 0, 0.44)');
-                shadowGrad.addColorStop(0.6, 'rgba(88, 28, 135, 0.22)');
-                shadowGrad.addColorStop(1, 'rgba(9, 9, 13, 0)');
-            }
-            ctx.fillStyle = shadowGrad;
-            ctx.beginPath();
-            ctx.arc(0, 0, shadowRx, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.restore();
-
-            const fov = 290;
-            for (let i = 0; i < NH_RENDER_ITEMS.length; i++) {
-                const item = NH_RENDER_ITEMS[i];
-                const v = item.v;
-                const lx = v.lx * fit;
-                const ly = v.ly * fit;
-                const lz = v.lz * fit;
-
-                const x1 = lx * cosY - lz * sinY;
-                const z1 = lx * sinY + lz * cosY;
-                const y2 = ly * cosX - z1 * sinX;
-                const z2 = ly * sinX + z1 * cosX;
-
-                const scale = fov / Math.max(70, fov - z2);
-                item.px = cx + x1 * scale;
-                item.py = cy + y2 * scale;
-                item.pz = z2;
-                item.scale = scale;
-            }
-
-            const frontFaceZ = cosY * cosX;
-            const depthDir = frontFaceZ >= 0 ? 1 : -1;
-            NH_RENDER_ITEMS.sort((a, b) => ((a.v.lz - b.v.lz) * depthDir) || (a.pz - b.pz));
-
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-
-            const tick = reducedMotion ? 0 : Math.floor(elapsed / 75);
-            const scanRow = 3 + ((elapsed * 0.0045) % 13);
-            const facingMul = 0.88 + Math.max(0, frontFaceZ) * 0.24;
-            const backFacing = Math.max(0, -frontFaceZ);
-
-            const darkFront = [[183, 139, 255], [214, 158, 255], [244, 143, 216]];
-            const lightFront = [[76, 29, 149], [109, 40, 217], [162, 28, 175]];
-            const darkWall = [[33, 15, 56], [77, 34, 130], [139, 68, 201]];
-            const lightWall = [[217, 204, 250], [181, 148, 240], [131, 82, 214]];
-
-            let lastFont = '';
-            let lastFill = '';
-            const occFill = isLight ? 'rgba(248, 247, 250, 0.94)' : 'rgba(9, 9, 13, 0.94)';
-
-            for (let i = 0; i < NH_RENDER_ITEMS.length; i++) {
-                const item = NH_RENDER_ITEMS[i];
-                const v = item.v;
-                const cell = v.cell;
-
-                if (v.kind === 'frontMask') {
-                    if (frontFaceZ >= 0) {
-                        if (lastFill !== occFill) { ctx.fillStyle = occFill; lastFill = occFill; }
-                        const rw = NH_BASE_CELL_W * fit * item.scale * 1.04;
-                        const rh = NH_BASE_CELL_H * fit * item.scale * 1.02;
-                        ctx.fillRect(item.px - rw * 0.5, item.py - rh * 0.5, rw, rh);
-                    }
-                    continue;
-                }
-                if (v.kind === 'backMask') {
-                    if (frontFaceZ < 0) {
-                        if (lastFill !== occFill) { ctx.fillStyle = occFill; lastFill = occFill; }
-                        const rw = NH_BASE_CELL_W * fit * item.scale * 1.04;
-                        const rh = NH_BASE_CELL_H * fit * item.scale * 1.02;
-                        ctx.fillRect(item.px - rw * 0.5, item.py - rh * 0.5, rw, rh);
-                    }
-                    continue;
-                }
-                if (v.kind === 'promptMask') {
-                    if (lastFill !== occFill) { ctx.fillStyle = occFill; lastFill = occFill; }
-                    const rw = NH_BASE_CELL_W * fit * item.scale * 1.02;
-                    const rh = NH_BASE_CELL_H * fit * item.scale * 1.00;
-                    ctx.fillRect(item.px - rw * 0.5, item.py - rh * 0.5, rw, rh);
-                    continue;
-                }
-
-                let fill = '';
-                let ch = v.ch;
-                let baseFont = 7.0;
-                let fontWeight = '';
-                let offsetX = 0;
-
-                if (v.kind === 'cavityDot') {
-                    baseFont = 6.0;
-                    const wave = reducedMotion ? 0 : Math.max(0, 1 - Math.abs(cell.y - scanRow) / 1.4);
-                    fill = isLight
-                        ? nhMixRgb(196, 181, 227, 139, 92, 246, wave)
-                        : nhMixRgb(59, 40, 92, 125, 91, 166, wave);
-                    if (wave > 0.60) ch = ':';
-                } else if (v.kind === 'frame') {
-                    fill = isLight
-                        ? nhMixRgb(190, 170, 242, 162, 132, 226, cell.u, 1 - backFacing * 0.25)
-                        : nhMixRgb(36, 16, 62, 64, 24, 98, cell.u, 0.90 + backFacing * 0.65);
-                } else if (v.kind === 'wall') {
-                    const nx1 = v.nx * cosY;
-                    const nz1 = v.nx * sinY;
-                    const ny2 = v.ny * cosX - nz1 * sinX;
-                    const nz2 = v.ny * sinX + nz1 * cosX;
-                    const ndotl = nx1 * -0.65 + ny2 * -0.55 + nz2 * 0.52;
-
-                    if (isLight) {
-                        const base = nhSample3Stop(lightWall[0], lightWall[1], lightWall[2], 0.5, v.depthT);
-                        if (ndotl < -0.05) {
-                            const parts = base.slice(4, -1).split(',');
-                            fill = nhMixRgb(Number(parts[0]), Number(parts[1]), Number(parts[2]), 91, 33, 182, Math.min(0.72, -ndotl * 0.68));
-                        } else if (ndotl > 0.08) {
-                            const parts = base.slice(4, -1).split(',');
-                            fill = nhMixRgb(Number(parts[0]), Number(parts[1]), Number(parts[2]), 237, 233, 254, Math.min(0.26, ndotl * 0.26));
-                        } else {
-                            fill = base;
-                        }
-                    } else {
-                        const lightMul = Math.max(0.28, Math.min(1.18, 0.68 + ndotl * 0.48));
-                        const base = nhSample3Stop(darkWall[0], darkWall[1], darkWall[2], 0.5, v.depthT);
-                        const parts = base.slice(4, -1).split(',');
-                        fill = nhMixRgb(Number(parts[0]), Number(parts[1]), Number(parts[2]), 178, 72, 184, cell.u * 0.35 * v.depthT, lightMul);
-                    }
-                } else if (v.kind === 'frontFrame') {
-                    baseFont = 7.6;
-                    fontWeight = '700 ';
-                    const diag = cell.u * 0.72 + cell.v * 0.45;
-                    const specRaw = pose.specularPos > -1.5 ? Math.max(0, 1 - Math.abs(diag - pose.specularPos) / 0.16) : 0;
-                    const spec = specRaw * specRaw;
-                    const glitch = !reducedMotion && tick > 0 && tick % 29 === 0 && cell.y % 4 === 0;
-
-                    if (isLight) {
-                        const base = nhSample3Stop(lightFront[0], lightFront[1], lightFront[2], 0.55, cell.u, 0.86 + cell.br * 0.16);
-                        if (spec > 0.02) {
-                            const parts = base.slice(4, -1).split(',');
-                            fill = nhMixRgb(Number(parts[0]), Number(parts[1]), Number(parts[2]), 217, 70, 239, spec * 0.65);
-                        } else {
-                            fill = base;
-                        }
-                    } else {
-                        const brMul = (0.78 + cell.br * 0.24) * facingMul;
-                        const base = nhSample3Stop(darkFront[0], darkFront[1], darkFront[2], 0.55, cell.u, brMul);
-                        if (spec > 0.02) {
-                            const parts = base.slice(4, -1).split(',');
-                            fill = nhMixRgb(Number(parts[0]), Number(parts[1]), Number(parts[2]), 251, 244, 255, spec * 0.78);
-                        } else {
-                            fill = base;
-                        }
-                    }
-
-                    if (glitch) {
-                        ch = NH_ASCII_GLYPHS[(tick + cell.x) % NH_ASCII_GLYPHS.length];
-                        offsetX = 2.0 * fit;
-                    } else if (spec > 0.68) {
-                        ch = '@';
-                    }
-                } else if (v.kind === 'promptWall') {
-                    baseFont = 6.8;
-                    fill = isLight ? '#A78BFA' : '#5B21B6';
-                } else if (v.kind === 'promptFront') {
-                    baseFont = 8.0;
-                    fontWeight = '700 ';
-                    if (isLight) {
-                        fill = cell.br > 0.85 ? '#3B0764' : '#5B21B6';
-                    } else {
-                        const specPulse = pose.specularPos > 0.1 && pose.specularPos < 0.75;
-                        fill = specPulse ? '#FFFFFF' : (cell.br > 0.85 ? '#F8F2FF' : '#E9D5FF');
-                    }
-                }
-
-                const fontSize = Math.max(5.0, Math.round(baseFont * fit * item.scale * 2) / 2);
-                const fontStr = fontWeight + fontSize.toFixed(1) + 'px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-                if (fontStr !== lastFont) {
-                    ctx.font = fontStr;
-                    lastFont = fontStr;
-                }
-                if (fill !== lastFill) {
-                    ctx.fillStyle = fill;
-                    lastFill = fill;
-                }
-                ctx.fillText(ch, item.px + offsetX, item.py);
             }
         }
 
         function renderSplashFrame(elapsed) {
             authSplashLastElapsed = elapsed;
             const bgCanvas = document.getElementById('authSplashBgCanvas');
-            const logoCanvas = document.getElementById('nhAsciiLogoCanvas');
             const reducedMotion = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
             const isLight = document.body.classList.contains('theme-warm-sand');
-            drawSplashBackground(bgCanvas, elapsed, reducedMotion, isLight);
-            drawSplashAsciiLogo3D(logoCanvas, elapsed, reducedMotion, isLight);
+            drawSplashDotField(bgCanvas, elapsed, reducedMotion, isLight);
         }
 
         function startAuthSplashLoop() {
@@ -1223,7 +803,7 @@ export function authSplashScript(initialHasKey: boolean): string {
                     return;
                 }
                 authSplashRafId = requestAnimationFrame(step);
-                if (now - lastFrame < 1000 / 50) return;
+                if (now - lastFrame < 1000 / 30) return;
                 lastFrame = now;
                 renderSplashFrame(Math.max(0, now - start));
             };
@@ -1535,64 +1115,6 @@ export function authSplashScript(initialHasKey: boolean): string {
             }
         }
 
-        function initAuthSplashTilt() {
-            const splash = document.getElementById('authSplash');
-            const stage = document.getElementById('nhAsciiStage');
-            const logoCanvas = document.getElementById('nhAsciiLogoCanvas');
-            if (!splash || !stage) return;
-
-            const reduced = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-            if (reduced) {
-                stage.style.setProperty('--nh-rx', '9.17deg');
-                stage.style.setProperty('--nh-ry', '-19.48deg');
-                return;
-            }
-
-            splash.addEventListener('pointermove', event => {
-                const rect = splash.getBoundingClientRect();
-                if (!rect.width || !rect.height) return;
-                authSplashPtrX = Math.max(-1, Math.min(1, ((event.clientX - rect.left) / rect.width - 0.5) * 2));
-                authSplashPtrY = Math.max(-1, Math.min(1, ((event.clientY - rect.top) / rect.height - 0.5) * 2));
-                stage.style.setProperty('--nh-rx', (-authSplashPtrY * 13.75).toFixed(2) + 'deg');
-                stage.style.setProperty('--nh-ry', (authSplashPtrX * 25.21).toFixed(2) + 'deg');
-            });
-
-            splash.addEventListener('pointerleave', () => {
-                authSplashPtrX = 0;
-                authSplashPtrY = 0;
-            });
-
-            if (logoCanvas) {
-                logoCanvas.addEventListener('pointerdown', event => {
-                    authSplashDragging = true;
-                    authSplashDragLastX = event.clientX;
-                    authSplashDragLastY = event.clientY;
-                    logoCanvas.classList.add('is-dragging');
-                    if (typeof logoCanvas.setPointerCapture === 'function') {
-                        try { logoCanvas.setPointerCapture(event.pointerId); } catch (_) {}
-                    }
-                });
-
-                window.addEventListener('pointermove', event => {
-                    if (!authSplashDragging) return;
-                    const dx = event.clientX - authSplashDragLastX;
-                    const dy = event.clientY - authSplashDragLastY;
-                    authSplashDragLastX = event.clientX;
-                    authSplashDragLastY = event.clientY;
-                    authSplashDragTargetYaw += dx * 0.014;
-                    authSplashDragTargetPitch = Math.max(-0.75, Math.min(0.75, authSplashDragTargetPitch + dy * 0.010));
-                });
-
-                const stopDrag = () => {
-                    if (!authSplashDragging) return;
-                    authSplashDragging = false;
-                    logoCanvas.classList.remove('is-dragging');
-                };
-                window.addEventListener('pointerup', stopDrag);
-                window.addEventListener('pointercancel', stopDrag);
-            }
-        }
-
         function initAuthSplash() {
             const splash = document.getElementById('authSplash');
             if (!splash) return;
@@ -1625,24 +1147,20 @@ export function authSplashScript(initialHasKey: boolean): string {
                 });
             }
             window.addEventListener('resize', () => {
-                nhBgCacheTick = -1;
                 if (isAuthSplashActive()) renderSplashFrame(authSplashLastElapsed);
             });
             document.addEventListener('visibilitychange', () => {
                 if (document.hidden) {
                     stopAuthSplashLoop();
                 } else if (isAuthSplashActive()) {
-                    nhBgCacheTick = -1;
                     startAuthSplashLoop();
                 }
             });
             if (typeof MutationObserver === 'function') {
                 new MutationObserver(() => {
-                    nhBgCacheTick = -1;
                     if (isAuthSplashActive()) renderSplashFrame(authSplashLastElapsed);
                 }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
             }
-            initAuthSplashTilt();
             syncAuthSplashVisibility();
         }
     `;

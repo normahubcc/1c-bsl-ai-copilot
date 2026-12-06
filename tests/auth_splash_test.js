@@ -164,8 +164,11 @@ async function runHostTests() {
     assert.equal(renders, 1);
     assert.ok(view.webview.renderedHtml.includes('id="authSplash"'));
     assert.ok(view.webview.renderedHtml.includes('id="authSplashBgCanvas"'));
-    assert.ok(view.webview.renderedHtml.includes('id="nhAsciiLogoCanvas"'));
-    assert.ok(view.webview.renderedHtml.includes('class="nh-ascii-wordmark"'));
+    assert.ok(view.webview.renderedHtml.includes('id="authSplashEmblem"'));
+    assert.ok(view.webview.renderedHtml.includes('id="authSplashTitle"'));
+    assert.ok(view.webview.renderedHtml.includes('id="authSplashSubtitle"'));
+    assert.ok(!view.webview.renderedHtml.includes('nhAsciiLogoCanvas'));
+    assert.ok(!view.webview.renderedHtml.includes('nh-ascii-wordmark'));
     assert.ok(view.webview.renderedHtml.includes('class="theme-espresso auth-splash-active"'));
 
     await receive({ type: 'webviewReady' });

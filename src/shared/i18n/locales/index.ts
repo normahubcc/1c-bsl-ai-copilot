@@ -468,6 +468,7 @@ export const WEBVIEW_ACTIVE_KEYS: readonly string[] = [
     'Ключ не требуется (loopback)',
     'Объект',
     'История',
+    'Инженерный ИИ-ассистент BSL, конструкторы запросов и контроль стандартов ИТС',
 ];
 
 export interface WebviewLocaleBundle {
