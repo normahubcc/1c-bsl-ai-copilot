@@ -45,7 +45,7 @@ export const authSplashStyles = `
         .auth-splash-center {
             flex: 1 1 auto;
             width: 100%;
-            max-width: 320px;
+            max-width: 360px;
             display: flex;
             flex-direction: column;
             align-items: center;
@@ -55,13 +55,13 @@ export const authSplashStyles = `
         }
         .auth-splash-hero {
             width: 100%;
-            max-width: 300px;
+            max-width: 340px;
             display: flex;
             flex-direction: column;
             align-items: center;
             text-align: center;
-            gap: 14px;
-            padding: 12px 4px;
+            gap: 17px;
+            padding: 14px 4px;
             box-sizing: border-box;
         }
         .auth-emblem-wrap {
@@ -71,10 +71,10 @@ export const authSplashStyles = `
         }
         .auth-emblem-glow {
             position: absolute;
-            inset: -22px;
+            inset: -26px;
             border-radius: 999px;
             background: radial-gradient(circle, rgba(124, 58, 237, 0.28) 0%, transparent 70%);
-            filter: blur(12px);
+            filter: blur(14px);
             pointer-events: none;
         }
         body.theme-warm-sand .auth-emblem-glow {
@@ -82,9 +82,9 @@ export const authSplashStyles = `
         }
         .auth-emblem {
             position: relative;
-            width: 72px;
-            height: 72px;
-            border-radius: 20px;
+            width: 86px;
+            height: 86px;
+            border-radius: 24px;
             display: inline-grid;
             place-items: center;
             background: linear-gradient(155deg, #25252D 0%, #141418 100%);
@@ -98,15 +98,15 @@ export const authSplashStyles = `
             box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.90), 0 6px 18px -6px rgba(20, 20, 24, 0.12);
         }
         .auth-emblem-img {
-            width: 44px;
-            height: 44px;
+            width: 54px;
+            height: 54px;
             object-fit: contain;
             display: block;
-            border-radius: 9px;
+            border-radius: 11px;
         }
         .auth-emblem-svg {
-            width: 44px;
-            height: 44px;
+            width: 54px;
+            height: 54px;
             display: block;
             color: var(--text-main);
         }
@@ -117,12 +117,12 @@ export const authSplashStyles = `
             display: flex;
             flex-direction: column;
             align-items: center;
-            gap: 5px;
+            gap: 6px;
             max-width: 100%;
         }
         .auth-splash-title {
             margin: 0;
-            font-size: 18px;
+            font-size: 22px;
             font-weight: 600;
             line-height: 1.25;
             letter-spacing: -0.02em;
@@ -130,8 +130,8 @@ export const authSplashStyles = `
         }
         .auth-splash-subtitle {
             margin: 0;
-            max-width: 248px;
-            font-size: 11.5px;
+            max-width: 298px;
+            font-size: 13.8px;
             line-height: 1.55;
             color: var(--text-secondary);
         }
@@ -572,20 +572,21 @@ export const authSplashStyles = `
                 padding: 6px 0 8px;
             }
             .auth-emblem {
-                width: 60px;
-                height: 60px;
-                border-radius: 17px;
+                width: 72px;
+                height: 72px;
+                border-radius: 20px;
             }
             .auth-emblem-img,
             .auth-emblem-svg {
-                width: 36px;
-                height: 36px;
+                width: 44px;
+                height: 44px;
             }
             .auth-splash-title {
-                font-size: 16px;
+                font-size: 19px;
             }
             .auth-splash-subtitle {
-                font-size: 11px;
+                max-width: 100%;
+                font-size: 13px;
             }
             .auth-splash-dock {
                 padding: 6px 0 2px;
@@ -618,7 +619,7 @@ function escapeAttr(value: string): string {
 
 export function authSplashMarkup(normahubLogoUri: string, initialHasKey: boolean): string {
     const emblemContent = normahubLogoUri
-        ? `<img class="auth-emblem-img" src="${escapeAttr(normahubLogoUri)}" alt="" width="44" height="44"/>`
+        ? `<img class="auth-emblem-img" src="${escapeAttr(normahubLogoUri)}" alt="" width="54" height="54"/>`
         : `<svg class="auth-emblem-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.75 18V6L14.5 18V6"/><path class="auth-emblem-svg-accent" d="M16.8 18H20" stroke-width="2.7"/></svg>`;
 
     return `    <!-- Начальная заставка (Auth Splash) в стиле Norma Studio v2 -->
@@ -754,7 +755,7 @@ export function authSplashScript(initialHasKey: boolean): string {
             const x0 = Math.max(11, (width - (cols - 1) * step) * 0.5);
             const cx = width * 0.5;
             const cy = height * 0.40;
-            const maxR = Math.min(220, Math.max(150, width * 0.62));
+            const maxR = Math.min(250, Math.max(175, width * 0.68));
             const t = reducedMotion ? 0 : elapsed * 0.03;
 
             for (let r = 0; r < rows; r++) {
