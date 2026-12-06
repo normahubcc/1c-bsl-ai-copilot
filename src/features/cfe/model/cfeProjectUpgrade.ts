@@ -5,6 +5,9 @@ import { analyzeCfeUpgradeConflicts, CfeUpgradeConflict, extractAllBslMethods } 
 
 const MAX_CFE_BSL_MODULES = 2000;
 const MAX_MODULE_BYTES = 4 * 1024 * 1024;
+const MAX_CFE_WALK_DEPTH = 16;
+const MAX_CFE_VISITED_DIRS = 5000;
+const MAX_CFE_TOTAL_READ_BYTES = 64 * 1024 * 1024;
 
 export interface CfeProjectModuleFinding {
     readonly relativePath: string;
@@ -33,9 +36,11 @@ export interface CfeProjectUpgradeReport {
 
 function collectBslRelativePaths(rootDir: string): string[] {
     const out: string[] = [];
-    const stack: string[] = [''];
-    while (stack.length > 0 && out.length < MAX_CFE_BSL_MODULES) {
-        const relDir = stack.pop()!;
+    const stack: Array<{ relDir: string; depth: number }> = [{ relDir: '', depth: 0 }];
+    let visitedDirs = 0;
+    while (stack.length > 0 && out.length < MAX_CFE_BSL_MODULES && visitedDirs < MAX_CFE_VISITED_DIRS) {
+        const { relDir, depth } = stack.pop()!;
+        visitedDirs += 1;
         const absDir = relDir ? path.join(rootDir, relDir) : rootDir;
         let entries: fs.Dirent[];
         try {
@@ -48,8 +53,8 @@ function collectBslRelativePaths(rootDir: string): string[] {
             const relChild = relDir ? path.join(relDir, entry.name) : entry.name;
             if (entry.isSymbolicLink()) continue;
             if (entry.isDirectory()) {
-                if (entry.name === '.git' || entry.name === 'node_modules') continue;
-                stack.push(relChild);
+                if (entry.name === '.git' || entry.name === 'node_modules' || depth >= MAX_CFE_WALK_DEPTH) continue;
+                stack.push({ relDir: relChild, depth: depth + 1 });
             } else if (entry.isFile() && /\.(?:bsl|os)$/i.test(entry.name)) {
                 out.push(relChild);
                 if (out.length >= MAX_CFE_BSL_MODULES) break;
@@ -123,8 +128,10 @@ export function auditCfeProjectUpgrade(input: {
     let modulesWithInterceptors = 0;
     let criticalCount = 0;
     let warningCount = 0;
+    let totalBytesRead = 0;
 
     for (const rel of bslRelFiles) {
+        if (totalBytesRead >= MAX_CFE_TOTAL_READ_BYTES) break;
         const absExt = path.join(extRoot, rel);
         let stats: fs.Stats;
         try {
@@ -133,10 +140,12 @@ export function auditCfeProjectUpgrade(input: {
             continue;
         }
         if (!stats.isFile() || stats.size > MAX_MODULE_BYTES) continue;
+        if (totalBytesRead + stats.size > MAX_CFE_TOTAL_READ_BYTES) break;
 
+        totalBytesRead += stats.size;
         const extCode = fs.readFileSync(absExt, 'utf8');
-        const hasInterceptor = extractAllBslMethods(extCode).some(m => Boolean(m.extensionAnnotation));
-        if (!hasInterceptor) continue;
+        const extInterceptors = extractAllBslMethods(extCode).filter(m => Boolean(m.extensionAnnotation));
+        if (extInterceptors.length === 0) continue;
         modulesWithInterceptors += 1;
 
         const matchedNew = resolveMatchingVendorModule(rel, newVendorRoot);
@@ -145,7 +154,7 @@ export function auditCfeProjectUpgrade(input: {
             findings.push({
                 relativePath: rel.replace(/\\/g, '/'),
                 vendorRelativePath: rel.replace(/\\/g, '/'),
-                interceptorsCount: extractAllBslMethods(extCode).filter(m => Boolean(m.extensionAnnotation)).length,
+                interceptorsCount: extInterceptors.length,
                 status: 'missing_vendor_module',
                 issues: [{
                     code: 'CFE-PRJ-001',
@@ -159,8 +168,10 @@ export function auditCfeProjectUpgrade(input: {
         }
 
         const newVendorCode = fs.readFileSync(matchedNew.vendorPath, 'utf8');
+        totalBytesRead += Buffer.byteLength(newVendorCode, 'utf8');
         const matchedOld = oldVendorRoot ? resolveMatchingVendorModule(rel, oldVendorRoot) : undefined;
         const oldVendorCode = matchedOld ? fs.readFileSync(matchedOld.vendorPath, 'utf8') : undefined;
+        if (oldVendorCode) totalBytesRead += Buffer.byteLength(oldVendorCode, 'utf8');
         const single = analyzeCfeUpgradeConflicts({
             extensionModuleCode: extCode,
             newVendorModuleCode: newVendorCode,

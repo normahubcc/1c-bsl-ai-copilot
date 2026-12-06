@@ -364,7 +364,8 @@ ${fromTable ? [...new Set(mappings.filter(m => m.header).map(m => m.source))].ma
     public static refactorQuery(rawQuery: string): QueryRefactorResult {
         const unchanged = (reason: string): QueryRefactorResult => ({ refactoredQuery: rawQuery, appliedOptimizations: [], reason });
         const text = withoutComments(normalizeBslQueryInput(rawQuery)).trim().replace(/;\s*$/, '');
-        if (/\bFOR\s+UPDATE\b|ДЛЯ\s+ИЗМЕНЕНИЯ|РАЗРЕШЕННЫЕ/i.test(text)) {
+        const execText = text.replace(/"(?:""|[^"])*"|'(?:''|[^'])*'/g, '""');
+        if (/\bFOR\s+UPDATE\b|(?<![\w\u0400-\u04FF])(?:ДЛЯ\s+ИЗМЕНЕНИЯ|РАЗРЕШЕННЫЕ)(?![\w\u0400-\u04FF])/i.test(execText)) {
             return unchanged('Запрос с блокировками или РАЗРЕШЕННЫЕ требует ручного анализа транзакций и прав. Автоматическое преобразование отменено.');
         }
         const hasWildcardProjection = /(?:^|\s)ВЫБРАТЬ(?:\s+РАЗЛИЧНЫЕ)?(?:\s+ПЕРВЫЕ\s+\d+)?\s+\*(?=\s|,|$)|(?:\.|,)\s*\*(?=\s|,|$)/i.test(text);

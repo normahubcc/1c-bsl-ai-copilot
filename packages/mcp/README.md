@@ -1,33 +1,57 @@
-# 1C Copilot (BSL, AI & MCP): local MCP tools 0.1.0
+# @normahub/1c-copilot-mcp
 
-Eighteen local read-only tools over stdio for 1C:Enterprise BSL (`@normahub/1c-copilot-mcp`). No API key or cloud inference is required. Node.js 18+ is required.
+[![npm](https://img.shields.io/npm/v/@normahub/1c-copilot-mcp?label=%40normahub%2F1c-copilot-mcp)](https://www.npmjs.com/package/@normahub/1c-copilot-mcp)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/normahubcc/1c-bsl-ai-copilot/blob/main/LICENSE)
 
-> Pre-publication release candidate note: publish `@normahub/1c-copilot-mcp` from a reviewed tag (or install the verified tarball shipped alongside the GitHub release) once registry ownership is confirmed.
+**18 read-only local stdio MCP tools for 1C:Enterprise (1С:Предприятие 8.3 / BSL / OneScript / EDT).**
+Zero cloud inference. Zero API keys. Zero external dependencies. Runs offline via Node.js >= 18 in **Claude Code**, **Cursor**, **Windsurf**, **Cline**, **Roo Code**, **Trae**, and any MCP client.
 
-## Install from npm or local tarball
+## 30-Second Setup (No VS Code Required)
 
-```bash
-npm install -g @normahub/1c-copilot-mcp
-# or install from the reviewed release tarball:
-npm install --ignore-scripts /absolute/path/normahub-1c-copilot-mcp-0.1.0.tgz
-node node_modules/@normahub/1c-copilot-mcp/bin/mcp-server-1c.js
-```
-
-MCP client configuration example:
+### Claude Code / Claude Desktop / Cline / Roo Code / Cursor
 
 ```json
 {
   "mcpServers": {
     "1c-copilot": {
-      "command": "node",
-      "args": ["<absolute install path>/node_modules/@normahub/1c-copilot-mcp/bin/mcp-server-1c.js"]
+      "command": "npx",
+      "args": ["-y", "@normahub/1c-copilot-mcp@2.0.0"],
+      "env": {
+        "MCP_ALLOWED_WORKSPACE_ROOT": "/absolute/path/to/1c-project"
+      }
     }
   }
 }
 ```
 
-Tools: `1c_scan_metadata`, `1c_audit_standards`, `1c_build_batch_query`, `1c_inspect_query`, `1c_refactor_query`, `1c_inspect_skd`, `1c_generate_skd`, `1c_inspect_managed_form`, `1c_generate_extension`, `1c_analyze_cfe_upgrade`, `1c_audit_cfe_project_upgrade`, `1c_generate_module_passport`, `1c_generate_yaxunit`, `1c_bsp_search`, `1c_generate_bdd_feature`, `1c_analyze_tech_log`, `1c_generate_logcfg`, `1c_review_git_diff`.
+Or install globally:
 
-The scanner reads only paths inside the workspace boundary (Path-Jail + `.normahubignore`), handles Cyrillic paths and CRLF files, and executes no arbitrary BSL. Query inspection sets `syntaxChecked: false` and Vanessa features are editable drafts.
+```bash
+npm install -g @normahub/1c-copilot-mcp@2.0.0
+```
 
-Source/license/support: [normahubcc/1c-bsl-ai-copilot](https://github.com/normahubcc/1c-bsl-ai-copilot) · MIT License.
+## 18 Local Tools (`readOnlyHint: true`, `openWorldHint: false`)
+
+1. `1c_audit_standards` — AST-backed ITS check (`ITS-PERF-001`, `ITS-LOCK-001`, `ITS-UI-003`, inline `ПриАктивизацииСтроки`, etc.)
+2. `1c_build_batch_query` — Batch temporary-table shortage/balance query builder
+3. `1c_inspect_query` — 1C query antipattern inspector (`ITS-QUERY-001..008`)
+4. `1c_refactor_query` — Safe deterministic `LEFT JOIN` to indexed temporary table refactor
+5. `1c_generate_extension` — CFE interceptor generator (`&Вместо`, `&Перед`, `&После`, `&ИзменениеИКонтроль`)
+6. `1c_bsp_search` — Hybrid search over BSP 3.1 + project `CommonModules`
+7. `1c_scan_metadata` — Path-Jailed XML/EDT metadata indexer with pagination (`Configuration.xml` / `.mdo`)
+8. `1c_generate_bdd_feature` — Strict Vanessa Automation `.feature` feature scaffolder
+9. `1c_analyze_tech_log` — Streaming 1C Tech Log (`rphost_*.log`: `TLOCK`, `TDEADLOCK`, `EXCP`, slow `DBPOSTGRS`/`DBMSSQL`) + lock graph
+10. `1c_generate_logcfg` — Minimal-overhead incident `logcfg.xml` generator
+11. `1c_review_git_diff` — Deterministic Git Diff audit with **SARIF 2.1.0**, **GitLab CodeClimate**, and **JUnit XML** reports
+12. `1c_inspect_skd` — Data Composition Schema (`DataCompositionSchema` / SKD XML) validator
+13. `1c_generate_skd` — Valid SKD XML generator from 1C queries
+14. `1c_inspect_managed_form` — `Form.xml` (Configurator & EDT) + form BSL analyzer (`ITS-FORM-001..003`)
+15. `1c_analyze_cfe_upgrade` — Module-level 2/3-way CFE extension upgrade conflict analyzer
+16. `1c_audit_cfe_project_upgrade` — Whole `.CFE` export folder upgrade audit against vendor release
+17. `1c_generate_module_passport` — Markdown business passport + Mermaid dataflow graph + rounding/RLS risks
+18. `1c_generate_yaxunit` — Deterministic YAxUnit `.bsl` test suite generator with transaction rollback
+
+Verified with [`mcpsheriff`](https://github.com/normahubcc/mcpsheriff): **100/100 (A+)** across handshake, schema hygiene, annotations, and zero poisoning/leak checks.
+
+- Source & VSIX Extension: [github.com/normahubcc/1c-bsl-ai-copilot](https://github.com/normahubcc/1c-bsl-ai-copilot)
+- Official MCP Registry ID: `io.github.normahubcc/1c-copilot`

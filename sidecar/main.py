@@ -21,6 +21,11 @@ def main():
     # daemon
     daemon_parser = subparsers.add_parser("daemon", help="Start background HTTP server and clipboard daemon")
     daemon_parser.add_argument("--with-clipboard", action="store_true", help="Also start background clipboard watcher")
+    daemon_parser.add_argument(
+        "--allow-unauthenticated-local",
+        action="store_true",
+        help="Allow loopback HTTP without SIDECAR_AUTH_TOKEN (unsafe on multi-user hosts)",
+    )
 
     # audit
     audit_parser = subparsers.add_parser("audit", help="Audit BSL file or code snippet")
@@ -71,7 +76,7 @@ def main():
             t = threading.Thread(target=watcher.watch_loop, daemon=True)
             t.start()
 
-        run_server(config)
+        run_server(config, allow_unauthenticated_local=getattr(args, "allow_unauthenticated_local", False))
 
     elif args.command == "audit":
         try:

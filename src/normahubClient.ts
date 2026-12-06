@@ -430,13 +430,13 @@ export class NormaHubClient {
         if (!apiKey && !isLoopback && !isTrustedPrivateHttp) {
             throw new Error('API-ключ не задан.');
         }
+        const requestedModel = model;
         const providerId = baseUrl === this.DEFAULT_BASE_URL ? 'normahub' : detectProviderPreset(baseUrl).id;
         const requestedPurpose = options?.inlineMode ? 'inline' : 'task';
-        if (baseUrl === this.DEFAULT_BASE_URL && isAutoModel(model)) {
-            model = AutoModelRouter.getBestCachedModel(requestedPurpose).model;
-        }
-        const useAnthropicMessages = usesNormaMessagesEndpoint(model, providerId);
-        const url = new URL(`${baseUrl}${useAnthropicMessages ? '/messages' : '/chat/completions'}`);
+        const autoRouteEnabled = baseUrl === this.DEFAULT_BASE_URL && isAutoModel(requestedModel);
+        let activeModel = autoRouteEnabled ? AutoModelRouter.getBestCachedModel(requestedPurpose).model : requestedModel;
+        let useAnthropicMessages = usesNormaMessagesEndpoint(activeModel, providerId);
+        let activeUrl = new URL(`${baseUrl}${useAnthropicMessages ? '/messages' : '/chat/completions'}`);
         const cfg = vscode.workspace?.getConfiguration?.('normahub1c');
         const dlpEnabled = options?.dlp?.enabled ?? (readProtectedSetting<boolean>(cfg, 'dlpEnabled', true) !== false);
         const dlpRedactPii = options?.dlp?.redactPii ?? (readProtectedSetting<boolean>(cfg, 'dlpRedactPii', false) === true);
@@ -455,11 +455,11 @@ export class NormaHubClient {
         let lastDiagnostics: CompletionDiagnostics | undefined;
 
         const { ca, proxyUrl: configuredProxy } = this.readNetworkExtras();
-        const proxyUrl = resolveProxyForTarget(url, configuredProxy, undefined, this.readEndpointPolicy().airGappedOnly);
-        const buildPayload = (useStream: boolean): string => JSON.stringify(
-            useAnthropicMessages
+        const airGappedOnly = this.readEndpointPolicy().airGappedOnly;
+        const buildPayload = (targetModel: string, useMessagesApi: boolean, useStream: boolean): string => JSON.stringify(
+            useMessagesApi
                 ? buildAnthropicMessagesBody({
-                    model,
+                    model: targetModel,
                     systemPrompt: safeSystemPrompt,
                     userPrompt: safeUserPrompt,
                     temperature,
@@ -467,7 +467,7 @@ export class NormaHubClient {
                     streaming: useStream,
                 })
                 : buildChatCompletionBody({
-                    model,
+                    model: targetModel,
                     systemPrompt: safeSystemPrompt,
                     userPrompt: safeUserPrompt,
                     temperature,
@@ -486,6 +486,13 @@ export class NormaHubClient {
                 const remainingMs = deadline - performance.now();
                 if (remainingMs <= 0) throw new Error('Таймаут запроса к шлюзу Norma');
 
+                if (autoRouteEnabled) {
+                    activeModel = AutoModelRouter.getBestCachedModel(requestedPurpose).model;
+                }
+                useAnthropicMessages = usesNormaMessagesEndpoint(activeModel, providerId);
+                activeUrl = new URL(`${baseUrl}${useAnthropicMessages ? '/messages' : '/chat/completions'}`);
+                const attemptProxyUrl = resolveProxyForTarget(activeUrl, configuredProxy, undefined, airGappedOnly);
+
                 let attemptTokensDelivered = false;
                 const rawOnToken = options?.onToken;
                 const trackedOnToken = rawOnToken
@@ -494,12 +501,12 @@ export class NormaHubClient {
                         rawOnToken(delta, accumulated);
                     }
                     : undefined;
-                const thinkFilter = attemptStreaming && trackedOnToken
-                    ? createThinkStreamFilter(trackedOnToken)
+                const restorer = attemptStreaming && restoreRedacted && trackedOnToken
+                    ? dlpSession.createStreamRestorer(trackedOnToken)
                     : undefined;
-                const dlpTarget = thinkFilter ? thinkFilter.onToken : trackedOnToken;
-                const restorer = attemptStreaming && restoreRedacted && dlpTarget
-                    ? dlpSession.createStreamRestorer(dlpTarget)
+                const thinkTarget = restorer ? restorer.onToken : trackedOnToken;
+                const thinkFilter = attemptStreaming && thinkTarget
+                    ? createThinkStreamFilter(thinkTarget)
                     : undefined;
                 const attemptOptions: CompletionRequestOptions | undefined = options
                     ? {
@@ -513,9 +520,7 @@ export class NormaHubClient {
                             lastDiagnostics = diagnostics;
                             options.onDiagnostics?.(diagnostics);
                         },
-                        onToken: attemptStreaming
-                            ? (restorer ? restorer.onToken : (thinkFilter ? thinkFilter.onToken : trackedOnToken))
-                            : trackedOnToken,
+                        onToken: attemptStreaming ? thinkFilter?.onToken : undefined,
                     }
                     : undefined;
 
@@ -523,19 +528,19 @@ export class NormaHubClient {
                 try {
                     const rawResponse = await this.completeOnce(
                         apiKey,
-                        url,
-                        buildPayload(attemptStreaming),
+                        activeUrl,
+                        buildPayload(activeModel, useAnthropicMessages, attemptStreaming),
                         maxTokens,
                         Math.min(timeoutMs, remainingMs),
                         attemptStreaming,
                         attemptOptions,
                         ca,
-                        proxyUrl,
+                        attemptProxyUrl,
                         useAnthropicMessages
                     );
                     if (baseUrl === this.DEFAULT_BASE_URL) {
                         AutoModelRouter.recordOutcome(
-                            model,
+                            activeModel,
                             Math.round(performance.now() - attemptStartedAt),
                             true,
                             false,
@@ -543,12 +548,17 @@ export class NormaHubClient {
                             requestedPurpose
                         );
                     }
-                    const restored = restorer
-                        ? restorer.flush(rawResponse)
-                        : (restoreRedacted ? dlpSession.restore(rawResponse) : rawResponse);
-                    const finalResponse = thinkFilter
-                        ? thinkFilter.flush(restored)
-                        : stripLeadingThinkBlock(restored);
+                    const stripped = thinkFilter
+                        ? thinkFilter.flush(rawResponse)
+                        : stripLeadingThinkBlock(rawResponse);
+                    const finalResponse = restorer
+                        ? restorer.flush(stripped)
+                        : (restoreRedacted ? dlpSession.restore(stripped) : stripped);
+                    if (streaming && !attemptStreaming && trackedOnToken && finalResponse.length > 0) {
+                        try {
+                            trackedOnToken(finalResponse, finalResponse);
+                        } catch { /* Listener errors cannot abort completion. */ }
+                    }
                     outcomeStatus = 'ok';
                     return finalResponse;
                 } catch (error) {
@@ -558,7 +568,7 @@ export class NormaHubClient {
                             || (error instanceof NormaHubHttpError && (error.status === 502 || error.status === 503 || error.status === 504 || error.status === 429 || error.status === 408));
                         if (cooldownWorthy) {
                             AutoModelRouter.recordOutcome(
-                                model,
+                                activeModel,
                                 Math.round(performance.now() - attemptStartedAt),
                                 false,
                                 true,
@@ -604,8 +614,8 @@ export class NormaHubClient {
         } finally {
             recordSecurityAuditEvent({
                 timestamp: new Date().toISOString(),
-                endpointHost: url.host,
-                model,
+                endpointHost: activeUrl.host,
+                model: activeModel,
                 streaming,
                 status: outcomeStatus,
                 dlpRedactions: dlpSummary.totalRedactions,
@@ -923,8 +933,8 @@ export class NormaHubClient {
                 const handleSocket = (socket: net.Socket | tls.TLSSocket) => {
                     if (settled || responseStarted || socketConnected) return;
                     socketAttached = true;
-                    const isTls = url.protocol === 'https:' && !proxyUrl;
                     const tlsSocket = socket as tls.TLSSocket;
+                    const isTls = url.protocol === 'https:' && (!proxyUrl || ('encrypted' in socket && Boolean(tlsSocket.encrypted)));
                     const alreadyConnected = isTls
                         ? (!socket.connecting && (typeof tlsSocket.getCipher !== 'function' || Boolean(tlsSocket.getCipher())))
                         : !socket.connecting;
@@ -987,6 +997,7 @@ export class NormaHubClient {
                 method: 'POST',
                 headers,
                 timeoutMs,
+                connectTlsTimeoutMs,
                 ca,
                 proxyUrl,
                 signal,

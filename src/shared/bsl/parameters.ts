@@ -1,17 +1,24 @@
-import { identifier } from './text';
+import { identifier, withoutComments } from './text';
 
 /** Parameter separators inside quoted default values are not argument separators. */
 export function splitParameters(source: string): string[] {
+    const cleanSource = withoutComments(String(source || ''));
     const result: string[] = []; let start = 0, quoted = false;
-    for (let i = 0; i < source.length; i++) {
-        if (source[i] === '"') {
-            if (quoted && source[i + 1] === '"') { i++; continue; }
+    for (let i = 0; i < cleanSource.length; i++) {
+        if (cleanSource[i] === '"') {
+            if (quoted && cleanSource[i + 1] === '"') { i++; continue; }
             quoted = !quoted;
         }
-        if (source[i] === ',' && !quoted) { result.push(source.slice(start,i).trim()); start = i + 1; }
+        if (cleanSource[i] === ',' && !quoted) {
+            const item = cleanSource.slice(start, i).replace(/\s+/g, ' ').trim();
+            if (item) result.push(item);
+            start = i + 1;
+        }
     }
-    if (quoted) throw new Error('Незакрытая строка в значении параметра.');
-    if (source.trim()) result.push(source.slice(start).trim());
+    if (cleanSource.trim()) {
+        const tail = cleanSource.slice(start).replace(/\s+/g, ' ').trim();
+        if (tail) result.push(tail);
+    }
     return result;
 }
 

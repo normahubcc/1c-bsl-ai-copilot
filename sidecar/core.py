@@ -21,6 +21,7 @@ from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
+from sidecar import SIDECAR_VERSION
 
 _slots = threading.BoundedSemaphore(4)
 _NON_RETRYABLE_GATEWAY_CODES = {
@@ -32,35 +33,55 @@ _PEM_KEY_RE = re.compile(
     r"-----BE" + r"GIN (?:[A-Z0-9]+ )?PRI" + r"VATE KEY-----[\s\S]*?-----END (?:[A-Z0-9]+ )?PRI" + r"VATE KEY-----"
 )
 _CONN_PWD_RE = re.compile(
-    r'((?:Pwd|Password|Пароль)\s*=\s*)((?:""(?:""""|""(?![;"\s\r\n]|$)|[^"\r\n])*""|"(?:""|[^"\r\n])*"|\'[^\'\r\n]*\'|[^;"\'\r\n]*[^\s;"\'\r\n]))',
+    r'((?:Pwd|Password|Пароль)\s*=\s*)((?:""(?:""""|""(?![;"\s\r\n]|$)|[^"\r\n])*""|"(?:""|[^"\r\n])*"|\'[^\'\r\n]*\'|[^\s;"\'\r\n]+))',
     re.IGNORECASE,
 )
-_URL_CREDS_RE = re.compile(r"((?:https?|postgres(?:ql)?|redis|amqp|mongodb)://[^/\s:@]*:)([^/\s@]+)(@)", re.IGNORECASE)
+_URL_CREDS_RE = re.compile(r"((?:https?|postgres(?:ql)?|redis|rediss|amqps?|mongodb(?:\+srv)?|mysql|mssql|clickhouse|s?ftp|socks5)://[^/\s:@]*:)([^/\s@]+)(@)", re.IGNORECASE)
 _BEARER_RE = re.compile(r"((?:Bearer|Basic)\s+|(?:X-API-Key|Api-Key)\s*:\s*)([A-Za-z0-9._~+/=-]{12,})", re.IGNORECASE)
 _BSL_HTTP_CONN_RE = re.compile(
-    r'(Новый\s+(?:HTTPСоединение|FTPСоединение)\s*\(\s*(?:"(?:""|[^"\r\n])*"|[^,)\r\n]+)\s*,\s*[^,)\r\n]+\s*,\s*(?:"(?:""|[^"\r\n])*"|[^,)\r\n]+)\s*,\s*)("(?:""|[^"\r\n])*"|""(?:""""|[^"\r\n])*"")',
+    r'((?:Новый|New)\s+(?:HTTPСоединение|FTPСоединение|HTTPConnection|FTPConnection)\s*\(\s*(?:""(?:""""|[^"\r\n])*""|"(?:""|[^"\r\n])*"|[^,)\r\n]+)\s*,\s*[^,)\r\n]+\s*,\s*(?:""(?:""""|[^"\r\n])*""|"(?:""|[^"\r\n])*"|[^,)\r\n]+)\s*,\s*)(""(?:""""|""(?![,);\s\r\n]|$)|[^"\r\n])*""|"(?:""|[^"\r\n])*")(?=\s*[,)])',
     re.IGNORECASE,
 )
 _KNOWN_TOKEN_RE = re.compile(
     r"(?:nr" + r"_hub_[A-Za-z0-9_-]{10,}"
     r"|ovsx" + r"at_[A-Za-z0-9]{12,}"
+    r"|github_pat_[A-Za-z0-9_]{22,}"
     r"|sk-(?:proj-|ant-|or-v1-)?[A-Za-z0-9_-]{20,}"
     r"|AIza[0-9A-Za-z_-]{35}"
     r"|gh[pousr]_[A-Za-z0-9_]{20,}"
-    r"|glpat-[A-Za-z0-9_-]{16,}"
-    r"|AKIA[0-9A-Z]{16}"
-    r"|\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b"
-    r"|\b\d{8,10}:[A-Za-z0-9_-]{35}\b)"
+    r"|glpat-[A-Za-z0-9._=-]{16,}"
+    r"|(?:AKIA|ASIA)[0-9A-Z]{16}"
+    r"|(?<![A-Za-z0-9_А-Яа-яЁё])eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}(?![A-Za-z0-9_А-Яа-яЁё])"
+    r"|(?<![A-Za-z0-9_А-Яа-яЁё])\d{8,10}:[A-Za-z0-9_-]{35}(?![A-Za-z0-9_А-Яа-яЁё]))"
 )
 _OPENAI_REASONING_STYLE_RE = re.compile(r"^(?:openai/)?(?:o1|o3|o4|gpt-5)(?:$|[-._])", re.IGNORECASE)
 _LEADING_THINK_RE = re.compile(r"^\s*<think>[\s\S]*?</think>\s*", re.IGNORECASE)
-SIDECAR_USER_AGENT = "NormaHub-1C-Copilot-Sidecar/0.1.0"
-_SNILS_RE = re.compile(r"\b\d{3}-\d{3}-\d{3}[ -]\d{2}\b")
+SIDECAR_USER_AGENT = f"NormaHub-1C-Copilot-Sidecar/{SIDECAR_VERSION}"
+_SNILS_RE = re.compile(r"(?<![A-Za-z0-9_А-Яа-яЁё])\d{3}-\d{3}-\d{3}[ -]\d{2}(?![A-Za-z0-9_А-Яа-яЁё])")
 _INN_RE = re.compile(
-    r'((?:[А-Яа-яЁё0-9_]{0,32}(?:ИНН|инн|Инн)[А-Яа-яЁё0-9_]{0,32}|(?<![A-Za-z])(?:INN|Inn|inn)(?:_[A-Za-z0-9_]{1,32}|[A-Z][A-Za-z0-9_]{0,31})?|[A-Za-z0-9_]{1,32}_(?:INN|Inn|inn)(?:_[A-Za-z0-9_]{1,32})?)\s*[:=#>]?\s*(?:""|["\'«])?)(\d{10}|\d{12})(?!\d)'
+    r'((?:[А-Яа-яЁё0-9_]{0,32}(?:ИНН|инн|Инн)[А-Яа-яЁё0-9_]{0,32}|(?<![A-Za-z])(?:INN|Inn|inn)(?:_[A-Za-z0-9_]{1,32}|[A-Z][A-Za-z0-9_]{0,31})?|[A-Za-z0-9_]{1,32}_(?:INN|Inn|inn)(?:_[A-Za-z0-9_]{1,32})?)(?:""|["\'»])?\s*(?:[:=#>,]\s*)?(?:""|["\'«])?)(\d{10}|\d{12})(?!\d)'
 )
-_EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
-_PHONE_RU_RE = re.compile(r"(?<![\wА-Яа-яЁё])(?:\+7|8)[\s(-]*\d{3}[\s)-]*\d{3}[\s-]*\d{2}[\s-]*\d{2}\b")
+_EMAIL_RE = re.compile(r"(?<![A-Za-z0-9_А-Яа-яЁё])[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}(?![A-Za-z0-9_А-Яа-яЁё])")
+_PHONE_RU_RE = re.compile(r"(?<![A-Za-z0-9_А-Яа-яЁё])(?:\+7|8)[\s(-]*\d{3}[\s)-]*\d{3}[\s-]*\d{2}[\s-]*\d{2}(?![A-Za-z0-9_А-Яа-яЁё])")
+_PAN_CANDIDATE_RE = re.compile(r"(?<![A-Za-z0-9_А-Яа-яЁё\d-])(?:\d[ -]?){13,18}\d(?![A-Za-z0-9_А-Яа-яЁё\d])")
+_TOKEN_PLACEHOLDER_RE = re.compile(r"<REDACTED_[A-Z0-9_]+>")
+_MAX_WORKER_REQUEST_BYTES = 2 * 1024 * 1024
+
+
+def _is_valid_luhn_pan(digits: str) -> bool:
+    if len(digits) < 13 or len(digits) > 19 or len(set(digits)) == 1:
+        return False
+    total = 0
+    dbl = False
+    for ch in reversed(digits):
+        d = ord(ch) - 48
+        if dbl:
+            d *= 2
+            if d > 9:
+                d -= 9
+        total += d
+        dbl = not dbl
+    return total % 10 == 0
 
 
 class _NoGatewayRedirect(urllib.request.HTTPRedirectHandler):
@@ -197,6 +218,30 @@ def _validate_base_url(base_url: str) -> Tuple[str, bool]:
         )
     if _env_flag("NORMAHUB_AIR_GAPPED_ONLY", False) and not is_loopback and not _is_private_or_internal_host(host):
         raise ValueError("Включён режим NORMAHUB_AIR_GAPPED_ONLY: внешние облачные шлюзы запрещены.")
+
+    raw_allowed = os.getenv("NORMAHUB_ALLOWED_ENDPOINTS", "").strip()
+    if raw_allowed and not is_loopback:
+        allowed_prefixes = [item.strip().rstrip("/").lower() for item in raw_allowed.split(",") if item.strip()]
+        cleaned_lower = cleaned.lower()
+        if allowed_prefixes and not any(cleaned_lower == p or cleaned_lower.startswith(p + "/") for p in allowed_prefixes):
+            raise ValueError("Адрес шлюза не входит в политику NORMAHUB_ALLOWED_ENDPOINTS.")
+
+    if not is_loopback:
+        try:
+            infos = socket.getaddrinfo(host, None)
+        except OSError:
+            infos = []
+        for _fam, _type, _proto, _canon, sockaddr in infos:
+            resolved_ip = sockaddr[0].split("%")[0]
+            if _is_blocked_metadata_host(resolved_ip):
+                raise ValueError("DNS-разрешение указывает на link-local / metadata IP (SSRF заблокирован).")
+            try:
+                ip_obj = ipaddress.ip_address(resolved_ip)
+                if ip_obj.is_loopback and not is_private_http:
+                    raise ValueError("DNS rebinding на loopback адрес заблокирован.")
+            except ValueError as exc:
+                if "заблокирован" in str(exc):
+                    raise
     return cleaned, (is_loopback or is_private_http)
 
 
@@ -220,13 +265,18 @@ def _scrub_outbound_prompts(system_prompt: str, user_prompt: str, redact_pii: Op
     effective_redact_pii = _env_flag("NORMAHUB_DLP_REDACT_PII", False) if redact_pii is None else bool(redact_pii)
     mapping: Dict[str, str] = {}
     reverse: Dict[str, str] = {}
+    combined_input = f"{system_prompt}\n{user_prompt}"
 
     def register(secret: str, prefix: str) -> str:
         if not secret or secret.startswith("<REDACTED_"):
             return secret
         if secret in reverse:
             return reverse[secret]
-        token = f"<REDACTED_{prefix}_{len(mapping) + 1}>"
+        idx = len(mapping) + 1
+        token = f"<REDACTED_{prefix}_{idx}>"
+        while token in mapping or token in combined_input:
+            idx += 1
+            token = f"<REDACTED_{prefix}_{idx}>"
         reverse[secret] = token
         mapping[token] = secret
         return token
@@ -249,6 +299,10 @@ def _scrub_outbound_prompts(system_prompt: str, user_prompt: str, redact_pii: Op
             res = _INN_RE.sub(lambda m: f"{m.group(1)}{register(m.group(2), 'PII_INN')}", res)
             res = _EMAIL_RE.sub(lambda m: register(m.group(0), "PII_EMAIL"), res)
             res = _PHONE_RU_RE.sub(lambda m: register(m.group(0), "PII_PHONE"), res)
+            res = _PAN_CANDIDATE_RE.sub(
+                lambda m: register(m.group(0), "PII_CARD") if _is_valid_luhn_pan(re.sub(r"\D", "", m.group(0))) else m.group(0),
+                res,
+            )
         return res
 
     return scrub_text(system_prompt), scrub_text(user_prompt), mapping
@@ -257,9 +311,7 @@ def _scrub_outbound_prompts(system_prompt: str, user_prompt: str, redact_pii: Op
 def _restore_redacted(text: str, mapping: Dict[str, str]) -> str:
     if not text or not mapping:
         return text
-    for token, secret in mapping.items():
-        text = text.replace(token, secret)
-    return text
+    return _TOKEN_PLACEHOLDER_RE.sub(lambda m: mapping.get(m.group(0), m.group(0)), text)
 
 
 def _retryable_gateway_response(status: int, code: str) -> bool:
@@ -359,17 +411,23 @@ class _ToolboxWorkerClient:
         return proc
 
     def call(self, node: str, bundle: str, name: str, arguments: Dict[str, Any], timeout_sec: float = 15.0) -> Any:
+        payload = json.dumps({"id": 0, "name": name, "arguments": arguments}, ensure_ascii=False) + "\n"
+        if len(payload.encode("utf-8")) > _MAX_WORKER_REQUEST_BYTES:
+            raise ValueError("Запрос к локальному инструменту превышает лимит 2 МБ.")
         with self._lock:
             proc = self._ensure_started_locked(node, bundle)
             self._seq += 1
             req_id = self._seq
             payload = json.dumps({"id": req_id, "name": name, "arguments": arguments}, ensure_ascii=False) + "\n"
+            if len(payload.encode("utf-8")) > _MAX_WORKER_REQUEST_BYTES:
+                raise ValueError("Запрос к локальному инструменту превышает лимит 2 МБ.")
             try:
                 assert proc.stdin is not None
                 proc.stdin.write(payload)
                 proc.stdin.flush()
             except OSError:
-                # Respawn once in case the worker exited idly between calls.
+                # Discard broken pipe process cleanly before respawning once.
+                self._stop_locked()
                 proc = self._ensure_started_locked(node, bundle)
                 assert proc.stdin is not None
                 proc.stdin.write(payload)
@@ -397,6 +455,8 @@ class _ToolboxWorkerClient:
                 except (json.JSONDecodeError, TypeError):
                     self._stop_locked()
                     raise RuntimeError("Не удалось прочитать ответ локального ядра.") from None
+                if resp.get("id") is None and resp.get("error"):
+                    raise ValueError(resp["error"])
                 if resp.get("id") != req_id:
                     continue
                 if resp.get("error"):
@@ -729,12 +789,17 @@ class SidecarCore:
             "Content-Type": "application/json",
             "User-Agent": SIDECAR_USER_AGENT,
         }
+        parsed_gateway = urllib.parse.urlparse(normalized_base_url)
+        gateway_origin = f"{parsed_gateway.scheme.lower()}://{parsed_gateway.netloc.lower()}"
+        effective_key = api_key
+        if api_key and api_key.startswith("nr_hub_") and not is_keyless and gateway_origin != "https://api.normahub.cc":
+            effective_key = ""
         if use_anthropic:
             headers["anthropic-version"] = "2023-06-01"
-        if api_key:
-            headers["Authorization"] = f"Bearer {api_key}"
+        if effective_key:
+            headers["Authorization"] = f"Bearer {effective_key}"
             if use_anthropic:
-                headers["x-api-key"] = api_key
+                headers["x-api-key"] = effective_key
 
         req = urllib.request.Request(
             url,
@@ -766,11 +831,12 @@ class SidecarCore:
                         result = choice["message"]["content"]
                     if not isinstance(result, str) or not result.strip():
                         raise ValueError("Модель вернула пустой ответ.")
-                    restored = _restore_redacted(result, dlp_map)
-                    cleaned = _LEADING_THINK_RE.sub("", restored, count=1)
-                    if not cleaned.strip():
+                    # Strip hidden <think> reasoning before DLP restore so a secret containing </think> cannot break stripping.
+                    cleaned_raw = _LEADING_THINK_RE.sub("", result, count=1)
+                    restored = _restore_redacted(cleaned_raw, dlp_map)
+                    if not restored.strip():
                         raise ValueError("Модель вернула пустой ответ.")
-                    return cleaned
+                    return restored
             except urllib.error.HTTPError as error:
                 code = _gateway_error_code(error, attempt_deadline)
                 delay = max(0.5 + random.random() * 0.25, _retry_after_seconds(error))

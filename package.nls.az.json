@@ -58,8 +58,8 @@
   "command.stopSidecar": "1C Copilot: Sidecar-ı dayandır",
   "command.copySidecarToken": "1C Copilot: Sidecar tokenini kopyala",
   "setting.taskTimeoutMs": "Bir AI tapşırığı cəhdinin maksimum gözləmə müddəti, ms (0 — modelə görə avtomatik: sürətli modellər üçün 60 s, reasoning üçün 90–120 s; 15000..300000 ms).",
-  "setting.autoSelfHealQueries": "Yaradilan 1C sorgusunda struktur ve ya metamalumat xetasi tapildiqda 1 avtomatik duzelis addimi icra et.",
-  "command.openMasterGuide": "1C Copilot: Addim-addim Beladcini ac",
-  "command.generateModulePassport": "1C Copilot: Modul Biznes-Pasportunu yarat",
+  "setting.autoSelfHealQueries": "Yaradılan 1C sorğusunda struktur və ya metaməlumat xətası tapıldıqda 1 avtomatik düzəliş addımı icra et.",
+  "command.openMasterGuide": "1C Copilot: Addım-addım Bələdçini aç",
+  "command.generateModulePassport": "1C Copilot: Modulun Biznes-Pasportunu yarat",
   "command.generateYAxUnitTest": "1C Copilot: YAxUnit testi yarat (.bsl)"
 }

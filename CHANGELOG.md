@@ -1,5 +1,19 @@
 # Changelog — 1C Copilot (NormaHub)
 
+## 2.0.0 — 2026-12-06
+
+Major **Production v2.0.0** release of `normahub.1c-copilot` (VS Code / Open VSX) and standalone `@normahub/1c-copilot-mcp` (`io.github.normahubcc/1c-copilot` Official GitHub MCP Registry).
+
+### Added & Upgraded in 2.0.0
+
+- **18 Read-Only Local Stdio MCP Tools (`bin/mcp-server-1c.js`):** Expanded from early prototypes to the full 18-tool offline suite — adding `1c_generate_yaxunit`, `1c_inspect_managed_form`, `1c_generate_skd`, `1c_inspect_skd`, `1c_generate_module_passport`, `1c_audit_cfe_project_upgrade`, `1c_analyze_cfe_upgrade`, `1c_review_git_diff` (`SARIF`, `CodeClimate`, `JUnit XML`), and `1c_generate_logcfg`. Audited by `mcpsheriff` with **100/100 (A+)** score.
+- **Reproducible Benchmark (`benchmarks/normahub-1c-bench-2026`):** Verified **10 / 10 (100%)** deterministic pass rate in `331.14 ms` total (`32.98 ms` mean per spawned MCP process, zero cloud calls).
+- **AutoModelRouter (`auto` mode + `?` tooltip):** Selects the lowest-latency healthy Norma model from `/v1/models` catalog + session EWMA, re-resolving to fallback models across retries without pinning timed-out endpoints.
+- **Step-by-Step 5-Step Master Guide & Zero-Key Mode:** Interactive 60-second onboarding running live offline ITS audit, temporary-table query refactor, metadata scan, DLP sandbox, and Configurator/YAxUnit demos without registration.
+- **Query Self-Heal & Extended 1C Domain Accuracy:** Fixed accounting-register virtual table suffixes (`РегистрБухгалтерии`), `СрезПоследних` resource validation, optional `КАК` aliases, `Знач`/default stripping in YAxUnit, EDT `http://g5.1c.ru/v8/dt/form` managed forms, SKD XML comment sanitization & `<dcs:dataSetLink>`, escaped Mermaid labels, and `&НаКлиентеНаСервере` CFE directives.
+- **14 Native Tier-1 Locales Restored:** Replaced remaining Latin transliterations in Armenian (`hy`) and Georgian (`ka`) with full native Unicode scripts and restored native UTF-8 diacritics across `vi`, `az`, `de`, `pl`, `ro`.
+- **Hardened DLP, Sidecar Auth, EPF & Path-Jail:** Expanded client/Sidecar DLP parity (`Pwd=`, `HTTPConnection` / `HTTPСоединение` EN/RU, `mongodb+srv://`/`clickhouse://`/`socks5://`, Luhn PAN, placeholder collision avoidance, `<think>` stripping prior to DLP restore), strict fail-closed Path-Jail, ephemeral loopback Sidecar auth tokens with DNS-rebinding SSRF checks, and admin-gated in-memory metadata export in `NormaHubCopilot_Module.bsl`.
+
 ## 0.1.0 — 2026-12-06
 
 Первый production-релиз чистой линейки `0.1.0 → 1.0` для VS Code и Cursor под Extension ID **`normahub.1c-copilot`** и MCP-пакетом **`@normahub/1c-copilot-mcp`** (`1c`, `1с`, `bsl`, `copilot`, `mcp`).

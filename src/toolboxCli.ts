@@ -2,8 +2,10 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as readline from 'node:readline';
 import { executeTool } from './entities/toolbox/api/executeTool';
+import { assertAllowedMcpPath } from './shared/security/ignorePolicy';
 
 const MAX_REQUEST_BYTES = 2 * 1024 * 1024;
+const MAX_DIFF_FILE_BYTES = 16 * 1024 * 1024;
 
 function runWorkerLoop(): void {
     const rl = readline.createInterface({
@@ -103,31 +105,42 @@ async function runCli(argv: string[]): Promise<void> {
     try {
         if (subcommand === 'review-diff') {
             const format = (strFlag(flags, 'format') || 'markdown').toLowerCase();
-            if (!['markdown', 'json', 'sarif', 'gitlab'].includes(format)) {
-                process.stderr.write(`Invalid --format value "${format}". Expected: markdown | json | sarif | gitlab\n`);
+            if (!['markdown', 'json', 'sarif', 'gitlab', 'junit'].includes(format)) {
+                process.stderr.write(`Invalid --format value "${format}". Expected: markdown | json | sarif | gitlab | junit\n`);
                 process.exitCode = 1;
                 return;
             }
             const workspacePath = strFlag(flags, 'workspace');
             const diffFile = strFlag(flags, 'diff-file');
-            const diffText = diffFile ? fs.readFileSync(path.resolve(diffFile), 'utf8') : undefined;
+            let diffText: string | undefined;
+            if (diffFile) {
+                const resolvedDiff = assertAllowedMcpPath(diffFile, workspacePath);
+                const diffStats = fs.statSync(resolvedDiff);
+                if (!diffStats.isFile() || diffStats.size > MAX_DIFF_FILE_BYTES) {
+                    throw new Error('Файл --diff-file должен быть обычным файлом размером не более 16 МБ.');
+                }
+                diffText = fs.readFileSync(resolvedDiff, 'utf8');
+            }
             const res = (await executeTool('1c_review_git_diff', {
                 workspacePath,
                 diffText,
                 staged: flags.staged === true,
                 baseRef: strFlag(flags, 'base'),
-                outputFormat: format === 'sarif' || format === 'gitlab' ? format : 'markdown',
+                outputFormat: format === 'sarif' || format === 'gitlab' || format === 'junit' ? format : 'markdown',
             })) as {
                 issues?: Array<{ severity?: string }>;
                 report?: string;
                 sarif?: unknown;
                 gitlabCodeQuality?: unknown;
+                junitXml?: string;
             };
 
             if (format === 'sarif') {
                 process.stdout.write(JSON.stringify(res.sarif, null, 2) + '\n');
             } else if (format === 'gitlab') {
                 process.stdout.write(JSON.stringify(res.gitlabCodeQuality, null, 2) + '\n');
+            } else if (format === 'junit') {
+                process.stdout.write((res.junitXml || res.report || '') + '\n');
             } else if (format === 'json') {
                 process.stdout.write(JSON.stringify(res, null, 2) + '\n');
             } else {

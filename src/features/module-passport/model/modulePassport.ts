@@ -1,5 +1,5 @@
 import { extractAllBslMethods } from '../../cfe/model/cfeToolkit';
-import { querySources } from '../../../entities/query/model/source';
+import { queryExecutable, querySources } from '../../../entities/query/model/source';
 import { StandardsChecker } from '../../../standardsChecker';
 import { ConfigurationMetadata } from '../../../types';
 
@@ -41,25 +41,45 @@ export function generateModulePassport(input: {
     const exportedMethods = methods.filter(m => m.isExport);
     const moduleRole = classifyModuleRole(methods.map(m => m.name), moduleName);
 
+    const codeWithoutComments = code.replace(/"(?:""|[^"\r\n])*"|\/\/[^\r\n]*/g, m => (m.startsWith('"') ? m : ''));
+    const maskedCode = code.replace(/"(?:""|[^"\r\n])*"|\/\/[^\r\n]*/g, m => (m.startsWith('"') ? '""' : ''));
+
     // 1. Register movements (`Движения.<Имя>`)
     const registerSet = new Set<string>();
     const writeFlags = new Map<string, Set<string>>();
-    for (const m of code.matchAll(/(?:Движения|RegisterRecords)\s*\.\s*([А-Яа-яЁёA-Za-z_][А-Яа-яЁёA-Za-z0-9_]*)/gi)) {
+    const varToReg = new Map<string, string>();
+    for (const m of maskedCode.matchAll(/(?:Движения|RegisterRecords)\s*\.\s*([А-Яа-яЁёA-Za-z_][А-Яа-яЁёA-Za-z0-9_]*)/gi)) {
         const regName = m[1];
         if (!['записать', 'write', 'очистить', 'clear', 'прочитать', 'read'].includes(regName.toLowerCase())) {
             registerSet.add(regName);
             if (!writeFlags.has(regName)) writeFlags.set(regName, new Set());
         }
     }
-    for (const m of code.matchAll(/ВидДвиженияНакопления\s*\.\s*(Приход|Расход)/gi)) {
-        for (const flags of writeFlags.values()) flags.add(m[1]);
+    for (const m of maskedCode.matchAll(/([А-Яа-яЁёA-Za-z_][А-Яа-яЁёA-Za-z0-9_]*)\s*=\s*(?:Движения|RegisterRecords)\s*\.\s*([А-Яа-яЁёA-Za-z_][А-Яа-яЁёA-Za-z0-9_]*)\s*\.\s*(?:Добавить|Add)\s*\(/gi)) {
+        varToReg.set(m[1].toLowerCase(), m[2]);
+    }
+    for (const m of maskedCode.matchAll(/([А-Яа-яЁёA-Za-z_][А-Яа-яЁёA-Za-z0-9_]*)\s*\.\s*(?:ВидДвижения|RecordType)\s*=\s*(?:ВидДвиженияНакопления|AccumulationRecordType)\s*\.\s*(Приход|Расход|Receipt|Expense)/gi)) {
+        const regName = varToReg.get(m[1].toLowerCase());
+        const kind = /Приход|Receipt/i.test(m[2]) ? 'Приход' : 'Расход';
+        if (regName && writeFlags.has(regName)) {
+            writeFlags.get(regName)!.add(kind);
+        }
+    }
+    if (registerSet.size === 1) {
+        const onlyReg = [...registerSet][0];
+        for (const m of maskedCode.matchAll(/(?:ВидДвиженияНакопления|AccumulationRecordType)\s*\.\s*(Приход|Расход|Receipt|Expense)/gi)) {
+            writeFlags.get(onlyReg)?.add(/Приход|Receipt/i.test(m[1]) ? 'Приход' : 'Расход');
+        }
     }
     const registersAffected = [...registerSet];
 
     // 2. Queried 1C metadata tables
     const tableSet = new Set<string>();
-    for (const src of querySources(code)) {
-        for (const tm of src.text.matchAll(/(?:ИЗ|СОЕДИНЕНИЕ|FROM|JOIN)\s+((?:Справочник|Документ|РегистрНакопления|РегистрСведений|РегистрБухгалтерии|РегистрРасчета|Перечисление|Catalog|Document|AccumulationRegister|InformationRegister)\.[А-Яа-яЁёA-Za-z0-9_]+(?:\.[А-Яа-яЁёA-Za-z0-9_]+)?)/gi)) {
+    const metadataPrefixPattern = '(?:Справочник|Документ|РегистрНакопления|РегистрСведений|РегистрБухгалтерии|РегистрРасчета|Перечисление|ПланВидовХарактеристик|ПланСчетов|ПланВидовРасчета|ПланОбмена|БизнесПроцесс|Задача|Константа|ЖурналДокументов|Catalog|Document|AccumulationRegister|InformationRegister|AccountingRegister|CalculationRegister|Enum|ChartOfCharacteristicTypes|ChartOfAccounts|ChartOfCalculationTypes|ExchangePlan|BusinessProcess|Task|Constant|DocumentJournal)';
+    const tableRegex = new RegExp(`(?:ИЗ|СОЕДИНЕНИЕ|FROM|JOIN)\\s+(${metadataPrefixPattern}\\.[А-Яа-яЁёA-Za-z0-9_]+(?:\\.[А-Яа-яЁёA-Za-z0-9_]+)?)`, 'gi');
+    for (const src of querySources(codeWithoutComments)) {
+        const execSql = queryExecutable(src.text);
+        for (const tm of execSql.matchAll(tableRegex)) {
             tableSet.add(tm[1]);
         }
     }
@@ -67,20 +87,20 @@ export function generateModulePassport(input: {
 
     // 3. Functional options and access control checks
     const foSet = new Set<string>();
-    for (const m of code.matchAll(/ПолучитьФункциональнуюОпцию(?:ИЗначение)?\s*\(\s*"([^"]+)"/gi)) {
+    for (const m of codeWithoutComments.matchAll(/ПолучитьФункциональнуюОпцию(?:ИЗначение)?\s*\(\s*"([^"]+)"/gi)) {
         foSet.add(m[1]);
     }
     const functionalOptions = [...foSet];
 
     const accessChecks: string[] = [];
-    if (/ПравоДоступа\s*\(/i.test(code)) accessChecks.push('Явная проверка `ПравоДоступа(...)`');
-    if (/УстановитьПривилегированныйРежим\s*\(\s*Истина/i.test(code)) accessChecks.push('Внимание: используется `УстановитьПривилегированныйРежим(Истина)` (обход RLS)');
-    if (/ОбменДанными\.Загрузка/i.test(code)) accessChecks.push('Учитывается флаг `ОбменДанными.Загрузка`');
+    if (/ПравоДоступа\s*\(/i.test(maskedCode)) accessChecks.push('Явная проверка `ПравоДоступа(...)`');
+    if (/УстановитьПривилегированныйРежим\s*\(\s*(?:Истина|True)/i.test(maskedCode)) accessChecks.push('Внимание: используется `УстановитьПривилегированныйРежим(Истина)` (обход RLS)');
+    if (/ОбменДанными\.Загрузка/i.test(maskedCode)) accessChecks.push('Учитывается флаг `ОбменДанными.Загрузка`');
 
     // 4. Penny / distribution rounding heuristic & ITS issues
     let roundingRisksCount = 0;
     const riskNotes: string[] = [];
-    if (/(?:Для\s+Каждого|Пока)(?:\s|$)[\s\S]{0,600}(?:Окр\s*\(|Round\s*\()/i.test(code) && !/ОстатокКопеек|Распредел|РазницаКопеек|Максимальн/i.test(code)) {
+    if (/(?:Для\s+Каждого|Пока)(?:\s|$)[\s\S]{0,600}(?:Окр\s*\(|Round\s*\()/i.test(maskedCode) && !/ОстатокКопеек|Распредел|РазницаКопеек|Максимальн/i.test(maskedCode)) {
         roundingRisksCount += 1;
         riskNotes.push('В цикле используется округление `Окр(...)` — проверьте распределение погрешности копеек на последнюю/крупнейшую строку.');
     }
@@ -88,7 +108,12 @@ export function generateModulePassport(input: {
     const stdIssues = StandardsChecker.auditCode(code).filter(i => i.rule !== 'INPUT-EMPTY');
 
     // 5. Mermaid flowchart
-    const safeNodeLabel = (label: string) => label.replace(/["\[\]()]/g, '');
+    const safeNodeLabel = (label: string) => label
+        .replace(/\\/g, '\\\\')
+        .replace(/[\r\n\t]+/g, ' ')
+        .replace(/["`\[\]()<>{}#;]/g, '')
+        .trim() || 'node';
+    const safeModuleTitle = moduleName.replace(/[`\r\n]/g, '');
     const mermaidLines = ['```mermaid', 'flowchart LR', `    Src["${safeNodeLabel(moduleName)}"]`];
     if (queriedTables.length > 0) {
         queriedTables.slice(0, 6).forEach((tbl, idx) => {
@@ -112,7 +137,7 @@ export function generateModulePassport(input: {
     const mermaidDiagram = mermaidLines.join('\n');
 
     const mdLines: string[] = [
-        `## Бизнес-паспорт модуля: \`${moduleName}\``,
+        `## Бизнес-паспорт модуля: \`${safeModuleTitle}\``,
         `**Назначение:** ${moduleRole}`,
         input.metadata && !input.metadata.isDemoFallback && input.metadata.name
             ? `**Конфигурация:** ${input.metadata.name}`
@@ -120,7 +145,7 @@ export function generateModulePassport(input: {
         '',
         '### 1. Публичный интерфейс и обработчики',
         methods.length > 0
-            ? methods.slice(0, 20).map(m => `- ${m.isFunction ? 'Функция' : 'Процедура'} \`${m.name}(${m.parameters.join(', ')})\`${m.isExport ? ' **Экспорт**' : ''}${m.compilationDirective ? ` \`${m.compilationDirective}\`` : ''}`).join('\n')
+            ? methods.slice(0, 20).map(m => `- ${m.isAsync ? 'Асинх ' : ''}${m.isFunction ? 'Функция' : 'Процедура'} \`${m.name}(${m.parameters.join(', ')})\`${m.isExport ? ' **Экспорт**' : ''}${m.compilationDirective ? ` \`${m.compilationDirective}\`` : ''}`).join('\n')
             : '- Исполняемый код верхнего уровня без выделенных процедур.',
         '',
         '### 2. Движения по регистрам и данные',

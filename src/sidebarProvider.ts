@@ -250,6 +250,11 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
         await this._handleReviewGitDiff(false);
     }
 
+    public async openQueryInspection(): Promise<void> {
+        await this.openTool('queries-refactor', false);
+        await this._handleInspectQueryOrSkd();
+    }
+
     public async runModulePassportFromCommand(): Promise<void> {
         await this._handleGenerateModulePassport();
     }
@@ -876,7 +881,8 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                     break;
 
                 case 'previewDlpSandbox': {
-                    const preview = previewDlpScrub(typeof data.sampleText === 'string' ? data.sampleText : '', { redactPii: true });
+                    const sample = typeof data.sampleText === 'string' ? data.sampleText.slice(0, 50_000) : '';
+                    const preview = previewDlpScrub(sample, { redactPii: true });
                     this._postMessage({ type: 'dlpSandboxResult', ...preview });
                     break;
                 }
@@ -1469,12 +1475,35 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
 
     private async _handleAnalyzeTechLogFile() {
         if (!this._view) return;
+        let pickFolder = false;
+        if (typeof vscode.window.showQuickPick === 'function') {
+            const choice = await vscode.window.showQuickPick(
+                [
+                    {
+                        label: translateText('Файл лога ТЖ (.log / .txt)', this._language),
+                        description: translateText('Проанализировать один выбранный файл rphost_*.log', this._language),
+                        mode: 'file' as const,
+                    },
+                    {
+                        label: translateText('Папка выгрузки ТЖ (все логи)', this._language),
+                        description: translateText('Рекурсивно проанализировать каталог логов ТЖ', this._language),
+                        mode: 'folder' as const,
+                    },
+                ],
+                { placeHolder: translateText('Выберите источник логов Технологического Журнала', this._language) }
+            );
+            if (!choice) return;
+            pickFolder = choice.mode === 'folder';
+        }
         const picked = await vscode.window.showOpenDialog({
-            canSelectFiles: true,
-            canSelectFolders: false,
+            canSelectFiles: !pickFolder,
+            canSelectFolders: pickFolder,
             canSelectMany: false,
-            filters: { '1C Tech Log': ['log', 'txt'] },
-            title: 'Выберите файл или каталог логов ТЖ 1С (rphost_*.log)',
+            ...(pickFolder ? {} : { filters: { '1C Tech Log': ['log', 'txt'] } }),
+            title: translateText(
+                pickFolder ? 'Выберите каталог логов ТЖ 1С' : 'Выберите файл лога ТЖ 1С (rphost_*.log)',
+                this._language
+            ),
         });
         if (!picked?.length) return;
         const analysis = await TechLogAnalyzer.analyzeLogPath(picked[0].fsPath, {
@@ -2016,7 +2045,6 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                 <div id="refactorOutput" class="code-box is-hidden"></div>
                 <div class="btn-group is-hidden" id="refactorActions">
                     <button class="secondary" type="button" data-action="openResultFrom" data-target="refactorOutput"><span data-i18n="Открыть отдельно">Открыть отдельно</span></button>
-                    <button class="secondary" type="button" data-action="insertCodeFrom" data-target="refactorOutput"><span data-i18n="Вставить в модуль">Вставить в модуль</span></button>
                     <button class="secondary" type="button" data-action="copyCodeFrom" data-target="refactorOutput"><span data-i18n="Копировать">Копировать</span></button>
                 </div>
             </section>
@@ -2534,13 +2562,19 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
         ].join("\n");
         const mainScript = `${bootstrapScript}\n${resolveWebviewClientScript()}`;
 
+        const titleText = translateText('Norma · Помощник 1С', this._language)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
         return `<!DOCTYPE html>
 <html lang="${this._language}">
 <head>
     <meta charset="UTF-8">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${styleSrcDirective}; script-src 'nonce-${cspNonce}'; img-src ${cspSource} data: https:;">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${styleSrcDirective}; script-src 'nonce-${cspNonce}'; img-src ${cspSource} data:;">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>${translateText('Norma · Помощник 1С', this._language)}</title>
+    <title>${titleText}</title>
     ${styleHeadTag}
 </head>
 <body class="theme-espresso${!hasInitialAccess ? ' auth-splash-active' : ''}">

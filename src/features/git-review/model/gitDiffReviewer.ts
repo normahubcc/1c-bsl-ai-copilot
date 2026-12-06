@@ -3,12 +3,13 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { StandardsChecker } from '../../../standardsChecker';
 import { QueryBuilder } from '../../../queryBuilder';
-import { isPathIgnoredForAi } from '../../../shared/security/ignorePolicy';
+import { querySources } from '../../../entities/query/model/source';
+import { assertAllowedMcpPath, isPathIgnoredForAi } from '../../../shared/security/ignorePolicy';
 import { StandardIssue } from '../../../types';
 
 const MAX_RULES_FILE_BYTES = 64 * 1024;
 const MAX_DIFF_REPORT_CHARS = 52_000;
-const GIT_REF_RE = /^[A-Za-z0-9._/~^]{1,120}$/;
+const GIT_REF_RE = /^[A-Za-zА-Яа-яЁё0-9._/~^-]{1,120}$/;
 
 export interface DeclarativeTeamRule {
     readonly rule: string;
@@ -66,17 +67,12 @@ function isPathInside(parentReal: string, childReal: string): boolean {
 function resolveJailedWorkspace(workspacePath: string): string {
     assertSafePathInput(workspacePath);
     const resolved = path.resolve(workspacePath);
-    const allowedEnv = process.env.MCP_ALLOWED_WORKSPACE_ROOT?.trim();
-    if (allowedEnv) {
-        assertSafePathInput(allowedEnv);
-        const allowedReal = fs.realpathSync(path.resolve(allowedEnv));
-        const candidateReal = fs.realpathSync(resolved);
-        if (!isPathInside(allowedReal, candidateReal)) {
-            throw new Error('Доступ запрещён Path-Jail: путь находится за пределами MCP_ALLOWED_WORKSPACE_ROOT.');
-        }
-    }
+    // Validate closest existing real ancestor against MCP_ALLOWED_WORKSPACE_ROOT before
+    // calling fs.realpathSync(resolved) directly, avoiding host path-existence oracles via ENOENT.
+    assertAllowedMcpPath(resolved, resolved);
     const stats = fs.lstatSync(resolved);
     const realRoot = fs.realpathSync(resolved);
+    assertAllowedMcpPath(realRoot, realRoot);
     const realStats = stats.isSymbolicLink() ? fs.lstatSync(realRoot) : stats;
     if (!realStats.isDirectory()) {
         throw new Error('Указанный путь к рабочему пространству не является директорией.');
@@ -84,13 +80,32 @@ function resolveJailedWorkspace(workspacePath: string): string {
     return realRoot;
 }
 
+function isPotentiallyExponentialRegex(body: string): boolean {
+    if (/(?:\+|\*|\{[0-9,]+\})\??\s*\)\s*(?:\+|\*|\?|\{[0-9,]+\})/.test(body)) {
+        return true;
+    }
+    // Nested quantifier anywhere inside a quantified group, e.g. ([a-z]+x)+
+    if (/\([^()]*[+*?{][^()]*\)\s*(?:[+*?]|\{\d)/.test(body)) {
+        return true;
+    }
+    // Identical or obviously overlapping alternation inside a quantified group, e.g. (a|a)+
+    const altMatch = body.match(/\(([^()]+)\)\s*(?:[+*?]|\{\d)/);
+    if (altMatch && altMatch[1].includes('|')) {
+        const branches = altMatch[1].split('|').map(b => b.trim());
+        if (new Set(branches).size < branches.length) {
+            return true;
+        }
+    }
+    return false;
+}
+
 function parseRegexLiteral(spec: string): RegExp | null {
     const m = spec.match(/^\/(.+)\/([gimsuvy]*)$/);
-    if (!m || m[1].length === 0 || m[1].length > 200) return null;
-    if (/(?:\+|\*|\{[0-9,]+\})\??\s*\)\s*(?:\+|\*|\?|\{[0-9,]+\})/.test(m[1])) {
+    if (!m || m[1].length === 0 || m[1].length > 240) return null;
+    if (isPotentiallyExponentialRegex(m[1])) {
         return null;
     }
-    const flags = m[2].replace(/g/g, '');
+    const flags = m[2].replace(/[gy]/g, '');
     try {
         return new RegExp(m[1], flags);
     } catch {
@@ -271,7 +286,13 @@ export function collectWorkspaceGitDiff(
 ): string {
     const realRoot = resolveJailedWorkspace(rootPath);
     const runGitDiff = (extraArgs: string[]): string => {
-        const args = ['-C', realRoot, '-c', 'core.quotePath=false', 'diff', '--no-color', '--unified=3', ...extraArgs];
+        const args = [
+            '-C', realRoot,
+            '-c', 'core.quotePath=false',
+            '-c', 'core.fsmonitor=false',
+            'diff', '--no-ext-diff', '--no-textconv', '--no-color', '--unified=3',
+            ...extraArgs,
+        ];
         try {
             return execFileSync('git', args, {
                 encoding: 'utf8',
@@ -294,10 +315,10 @@ export function collectWorkspaceGitDiff(
     }
     if (options.baseRef && options.baseRef.trim()) {
         const ref = options.baseRef.trim();
-        if (ref.startsWith('-') || !GIT_REF_RE.test(ref)) {
+        if (ref.startsWith('-') || ref.includes('..') || ref.includes('@{') || !GIT_REF_RE.test(ref)) {
             throw new Error('Некорректный baseRef для git diff.');
         }
-        extra.push(ref);
+        extra.push('--end-of-options', ref, '--');
     }
     let output = runGitDiff(extra);
     if (!output.trim() && !options.staged && !options.baseRef?.trim()) {
@@ -372,23 +393,27 @@ export function prepareFilteredGitDiffReview(params: GitDiffReviewOptions): {
                 }
             }
 
-            if (/(?:ВЫБРАТЬ|SELECT)\s+/i.test(hunk.hunkCode)) {
-                const qResult = QueryBuilder.inspectQuery(hunk.hunkCode);
+            const qSources = querySources(hunk.hunkCode);
+            for (const qSrc of qSources) {
+                const qResult = QueryBuilder.inspectQuery(qSrc.text);
                 for (const qi of qResult.issues) {
-                    const targetLine = file.addedLines[0]?.lineNumber ?? hunk.targetStartLine;
-                    pushIssue(file.filePath, {
-                        line: targetLine,
-                        rule: qi.code,
-                        severity: qi.severity === 'error' ? 'error' : 'warning',
-                        message: qi.message,
-                        suggestion: qi.recommendation,
-                    });
+                    const hunkOffsetLine = (qSrc.line - 1) + Math.max(1, qi.line || 1) - 1;
+                    const targetLine = hunk.lineMap[hunkOffsetLine] ?? (hunk.targetStartLine + hunkOffsetLine);
+                    if (hunk.addedLineSet.has(targetLine) || qi.severity === 'error') {
+                        pushIssue(file.filePath, {
+                            line: targetLine,
+                            rule: qi.code,
+                            severity: qi.severity === 'error' ? 'error' : 'warning',
+                            message: qi.message,
+                            suggestion: qi.recommendation,
+                        });
+                    }
                 }
             }
         }
 
         for (const added of file.addedLines) {
-            const bounded = added.text.slice(0, 2000);
+            const bounded = added.text.slice(0, 1000);
             for (const rule of teamRules.declarativeRules) {
                 if (rule.pattern.test(bounded)) {
                     pushIssue(file.filePath, {
@@ -402,6 +427,9 @@ export function prepareFilteredGitDiffReview(params: GitDiffReviewOptions): {
             }
         }
     }
+
+    const severityOrder: Record<StandardIssue['severity'], number> = { error: 0, warning: 1, info: 2 };
+    issues.sort((a, b) => (severityOrder[a.severity] ?? 2) - (severityOrder[b.severity] ?? 2) || a.file.localeCompare(b.file) || a.line - b.line);
 
     const lines: string[] = [
         `## Review Git Diff BSL (файлов: ${allFiles.length}, добавленных строк: ${changedLinesCount})`,

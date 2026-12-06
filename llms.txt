@@ -1,13 +1,19 @@
-# 1C Copilot (BSL, AI & MCP) — NormaHub
+# 1C Copilot (BSL, AI & MCP) v2.0.0 — Agent Overview
 
-> Extension `normahub.1c-copilot` (`@normahub/1c-copilot-mcp`) Version 0.1.0: local 1C/BSL tooling, 13 stdio MCP tools, managed Python Sidecar (using Electron `ELECTRON_RUN_AS_NODE=1` with no separate Node install), 14 Tier 1 UI languages, daily DX helpers, reversible DLP & BYOM/air-gapped AI drafts for VS Code and Cursor.
+NormaHub 1C Copilot (`normahub.1c-copilot` / `@normahub/1c-copilot-mcp`) is an MIT-licensed VS Code / Cursor / Windsurf extension and standalone stdio MCP server (**v2.0.0**) for 1C:Enterprise 8.3 (BSL) and OneScript developers.
 
-- Local ITS/query/SKD auditing, Git Diff review (`.1c-copilot-rules.md`), CFE `&ИзменениеИКонтроль` & 2/3-way upgrade analysis, streaming tech-log parsing & `logcfg.xml`, BSP 3.1 + project CommonModules search, BDD drafts and thirteen stdio MCP tools work without an API key.
-- 1-click sign-in stays exclusive to https://normahub.cc (one-time random `state` with TTL and confirmation prompt). Auth Splash and Settings also allow OpenAI, Google Gemini (`/v1beta/openai` with `models/` normalization), DeepSeek, OpenRouter, Ollama (`reasoning_effort: 'none'` for inline), LM Studio, or any OpenAI-compatible gateway with origin-isolated API keys in VS Code `SecretStorage` and key-prefix mismatch guards.
-- Defaults: `gpt-6.1-sol` for tasks/explain/review (`60 s / 125 s` timeouts, `120 s / 245 s` for reasoning-capable models, `max_completion_tokens` for `o1`/`o3`/`o4`/`gpt-5`), `deepseek-v4.1-flash-1017` for inline (`reasoning_effort: 'none'`), `<think>` stripping in Webview/Sidecar streams, and 12 s `/models` balance timeout with proxy hints.
-- Daily DX: post-generation local ITS check on cockpit drafts with 1-click refine fix, `Ctrl+Alt+K` (`Cmd+Alt+K`) selection or enclosing-procedure AI edit via diff/replace preview, `@Тип.Имя` metadata autocomplete with RAG boost, and per-workspace Draft History (`normahub1c.draftHistoryLimit`, default 20).
-- Managed Python Sidecar (`127.0.0.1:18833`, Python 3.10+): start/stop/copy-token commands and UI buttons, `SIDECAR_AUTH_TOKEN` stored in `SecretStorage`, DLP-scrubbed OutputChannel, automatic restart on provider change, clean shutdown on deactivate.
-- Outputs remain unverified drafts; Linux VS Code/Cursor are the qualification environments. Other OS, binary `.epf`, EDT bridge and paid third-party gateways require separate validation.
-- Source and docs: https://github.com/normahubcc/1c-bsl-ai-copilot
-- Downloads: https://github.com/normahubcc/1c-bsl-ai-copilot/releases
-- Support: https://github.com/normahubcc/1c-bsl-ai-copilot/issues
+## Canonical Entry Points
+
+- `README.md` — English overview, 30-second install, 18 MCP tools, `normahub-1c-bench-2026` metrics
+- `README.ru.md` — Complete Russian documentation for CIS / Russian 1C engineering teams
+- `packages/mcp/package.json` & `server.json` — Standalone `@normahub/1c-copilot-mcp@2.0.0` (`io.github.normahubcc/1c-copilot`)
+- `bin/mcp-server-1c.js` -> `src/mcp/server.ts` — 18 read-only local stdio MCP tools (`readOnlyHint: true`, `openWorldHint: false`)
+- `src/toolboxCli.ts` — Deterministic headless CLI for CI (`--git-diff --format sarif|codeclimate|junit`)
+- `benchmarks/normahub-1c-bench-2026/` — Reproducible 10-task local MCP benchmark (`10/10 pass`, `331.14 ms`)
+- `sidecar/server.py` & `sidecar/clipboard_watcher.py` — 1C Configurator / TurboConf local HTTP + clipboard bridge
+- `src/shared/security/dlpScrubber.ts` — Client-side reversible secret/PII scrubber
+- `src/shared/api/autoModelRouter.ts` — `"auto"` lowest-latency healthy gateway router
+
+## All 18 Local Stdio MCP Tools
+
+`1c_audit_standards`, `1c_build_batch_query`, `1c_inspect_query`, `1c_refactor_query`, `1c_generate_extension`, `1c_bsp_search`, `1c_scan_metadata`, `1c_generate_bdd_feature`, `1c_analyze_tech_log`, `1c_generate_logcfg`, `1c_review_git_diff`, `1c_inspect_skd`, `1c_generate_skd`, `1c_inspect_managed_form`, `1c_analyze_cfe_upgrade`, `1c_audit_cfe_project_upgrade`, `1c_generate_module_passport`, `1c_generate_yaxunit`.

@@ -93,9 +93,12 @@ export function configureRoiTelemetry(memento?: RoiMemento): void {
 
 /** Return strictly numeric local productivity and DLP protection counters (zero code/PII stored). */
 export function getRoiStats(): RoiStats {
-    if (activeMemento) {
+    if (activeMemento && memoryStats.updatedAt === 0) {
         try {
-            memoryStats = sanitizeStats(activeMemento.get(ROI_STATS_STORAGE_KEY) ?? memoryStats);
+            const persisted = activeMemento.get<unknown>(ROI_STATS_STORAGE_KEY);
+            if (persisted !== undefined) {
+                memoryStats = sanitizeStats(persisted);
+            }
         } catch {
             // Ignore read errors and fall back to memoryStats.
         }

@@ -6,6 +6,9 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -52,6 +55,9 @@ jobs:
           mkdir "$RUNNER_TEMP/own-mcp-clean"
           npm install --prefix "$RUNNER_TEMP/own-mcp-clean" --offline --ignore-scripts --no-audit --no-fund "$RUNNER_TEMP/normahub-1c-copilot-mcp-$(node -p 'require("./package.json").version').tgz"
           python3 tests/mcp_standalone_qa.py "$RUNNER_TEMP/own-mcp-clean/node_modules/@normahub/1c-copilot-mcp"
+
+      - name: Verify local MCP benchmark suite
+        run: node benchmarks/normahub-1c-bench-2026/run_benchmark.mjs --mode local-mcp
 
       - name: Upload standalone MCP candidate
         uses: actions/upload-artifact@v4
@@ -127,14 +133,48 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install dependencies and compile
+      - name: Install dependencies and lint
+        shell: bash
         run: |
           npm ci
           npm run compile
-          npm run build:core
+          npx tsc --noEmit -p ./
+          python -m pip install "ruff==0.15.19"
+          python -m ruff check sidecar/ scripts/
 
-      - name: Run Windows path, Sidecar launcher and i18n checks
+      - name: Run full Windows tests and Python Sidecar suite
+        shell: bash
         run: |
-          node tests/cross_platform_paths_test.js
-          node tests/sidecar_launcher_test.js
+          node tests/test_runner.js
+          node tests/audit_diagnostics_and_cache_test.js
+          node tests/sse_streaming_and_refine_test.js
           node tests/ui_language_host_test.js
+          node tests/production_defects_test.js
+          node tests/deep_recheck_test.js
+          node tests/ai_transport_test.js
+          node tests/timeout_and_auto_router_test.js
+          node tests/multi_provider_test.js
+          node tests/sidecar_health_test.js
+          npm run build:core
+          node tests/sidecar_launcher_test.js
+          node tests/cross_platform_paths_test.js
+          node tests/product_core_test.js
+          node tests/sidebar_host_test.js
+          node tests/dx_features_test.js
+          node tests/markdown_render_test.js
+          node tests/editor_snapshot_test.js
+          node tests/query_comparison_job_test.js
+          node tests/v2_phase1_security_rag_agent_test.js
+          node tests/v2_phase2_enterprise_ops_test.js
+          node tests/v2_phase2_1_hardening_test.js
+          node tests/v0_1_senior_roadmap_2_to_9_test.js
+          node tests/v2_0_phase_a_audit_regressions_test.js
+          python -m unittest discover -s sidecar/tests/ -v
+
+      - name: Package Windows VSIX and verify release QA + benchmark
+        shell: bash
+        run: |
+          npm run build
+          python build_vsix.py
+          python tests/release_qa.py
+          node benchmarks/normahub-1c-bench-2026/run_benchmark.mjs --mode local-mcp

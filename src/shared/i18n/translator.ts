@@ -143,6 +143,7 @@ export function localizeHostMessage<T extends Record<string, any>>(message: T, l
         'message',
         'error',
         'report',
+        'reason',
         'gatewayStatusLabel',
         'balanceDisplay',
         'metadataLabel',

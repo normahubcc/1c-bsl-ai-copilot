@@ -1,4 +1,4 @@
-import { querySources } from '../../../entities/query/model/source';
+import { queryExecutable, querySources } from '../../../entities/query/model/source';
 import { splitQueryBatchStatements } from '../../../entities/runner/model/queryJob';
 import { QueryBuilder } from '../../../queryBuilder';
 import { ConfigurationMetadata, MetadataObject } from '../../../types';
@@ -11,7 +11,18 @@ export interface QueryMetadataValidationIssue {
     readonly recommendation: string;
 }
 
-const VIRTUAL_TABLE_RESOURCE_SUFFIXES = ['Остаток', 'Оборот', 'Приход', 'Расход', 'НачальныйОстаток', 'КонечныйОстаток'];
+const VIRTUAL_TABLE_RESOURCE_SUFFIXES = [
+    'Остаток', 'Оборот', 'Приход', 'Расход', 'НачальныйОстаток', 'КонечныйОстаток',
+    'ОборотДт', 'ОборотКт', 'НачальныйОстатокДт', 'НачальныйОстатокКт',
+    'КонечныйОстатокДт', 'КонечныйОстатокКт',
+    'НачальныйРазвернутыйОстатокДт', 'НачальныйРазвернутыйОстатокКт',
+    'КонечныйРазвернутыйОстатокДт', 'КонечныйРазвернутыйОстатокКт',
+    'СуммаДт', 'СуммаКт', 'КоличествоДт', 'КоличествоКт',
+];
+const SUFFIXED_VIRTUAL_TABLE_NAMES = new Set([
+    'остатки', 'обороты', 'остаткииобороты', 'оборотыдткт', 'баланс',
+    'balance', 'turnovers', 'balanceandturnovers',
+]);
 const STANDARD_QUERY_ROOT_FIELDS = new Set([
     'ссылка', 'пометкаудаления', 'предопределенный', 'код', 'наименование', 'родитель', 'этогруппа', 'владелец',
     'номер', 'дата', 'проведен', 'регистратор', 'номерстроки', 'период', 'активность', 'виддвижения',
@@ -107,17 +118,48 @@ export function validateQueryAgainstMetadata(code: string, metadata?: Configurat
         for (const stmt of statements) {
             if (/^\s*(?:УНИЧТОЖИТЬ|DROP)(?:\s|$)/i.test(stmt)) continue;
 
-            // Map alias -> bound metadata target within this statement
+            // Map alias -> bound metadata target within this statement (run on executable query code)
+            const execStmt = queryExecutable(stmt);
             const aliasMap = new Map<string, {
                 obj: MetadataObject;
                 tabSectionName?: string;
                 virtualTableName?: string;
             }>();
+            const tableNameSpans: Array<[number, number]> = [];
+            const reservedClauseKeywords = new Set(['где', 'where', 'по', 'on', 'левое', 'правое', 'полное', 'внутреннее', 'left', 'right', 'full', 'inner', 'соединение', 'join', 'сгруппировать', 'group', 'упорядочить', 'order', 'итоги', 'totals', 'поместить', 'into', 'для', 'for', 'объединить', 'union', 'индексировать', 'index']);
 
-            const tableRefRe = /(?:ИЗ|СОЕДИНЕНИЕ|FROM|JOIN)\s+([А-Яа-яЁёA-Za-z_][А-Яа-яЁёA-Za-z0-9_]*(?:\.[А-Яа-яЁёA-Za-z_][А-Яа-яЁёA-Za-z0-9_]*){0,2})(?:\s*\([^)]*\))?(?:\s+(?:КАК|AS)\s+([А-Яа-яЁёA-Za-z_][А-Яа-яЁёA-Za-z0-9_]*))?/gi;
-            for (const match of stmt.matchAll(tableRefRe)) {
+            const tableHeadRe = /(?:ИЗ|СОЕДИНЕНИЕ|FROM|JOIN)\s+([А-Яа-яЁёA-Za-z_][А-Яа-яЁёA-Za-z0-9_]*(?:\.[А-Яа-яЁёA-Za-z_][А-Яа-яЁёA-Za-z0-9_]*){0,2})/gi;
+            for (const match of execStmt.matchAll(tableHeadRe)) {
                 const rawTable = match[1];
-                const alias = normalizeId(match[2] || rawTable.split('.').pop() || '');
+                const tableStart = (match.index ?? 0) + match[0].length - rawTable.length;
+                tableNameSpans.push([tableStart, tableStart + rawTable.length]);
+
+                let afterPos = tableStart + rawTable.length;
+                while (afterPos < execStmt.length && /\s/.test(execStmt[afterPos])) afterPos++;
+                if (execStmt[afterPos] === '(') {
+                    let depth = 1;
+                    afterPos++;
+                    while (afterPos < execStmt.length && depth > 0) {
+                        if (execStmt[afterPos] === '(') depth++;
+                        else if (execStmt[afterPos] === ')') depth--;
+                        afterPos++;
+                    }
+                    while (afterPos < execStmt.length && /\s/.test(execStmt[afterPos])) afterPos++;
+                }
+
+                let explicitAlias = '';
+                const rest = execStmt.slice(afterPos);
+                const explicitAsMatch = rest.match(/^(?:КАК|AS)\s+([А-Яа-яЁёA-Za-z_][А-Яа-яЁёA-Za-z0-9_]*)/i);
+                if (explicitAsMatch) {
+                    explicitAlias = explicitAsMatch[1];
+                } else {
+                    const bareAliasMatch = rest.match(/^([А-Яа-яЁёA-Za-z_][А-Яа-яЁёA-Za-z0-9_]*)/);
+                    if (bareAliasMatch && !reservedClauseKeywords.has(normalizeId(bareAliasMatch[1]))) {
+                        explicitAlias = bareAliasMatch[1];
+                    }
+                }
+
+                const alias = normalizeId(explicitAlias || rawTable.split('.').pop() || '');
                 const parts = rawTable.split('.');
                 if (parts.length === 1) {
                     if (tempTables.has(normalizeId(parts[0]))) continue;
@@ -167,8 +209,10 @@ export function validateQueryAgainstMetadata(code: string, metadata?: Configurat
 
             // Check root `<Alias>.<Field>` references when the metadata object actually has scanned fields.
             if (aliasMap.size === 0) continue;
-            const fieldRefRe = /([А-Яа-яЁёA-Za-z_][А-Яа-яЁёA-Za-z0-9_]*)\s*\.\s*([А-Яа-яЁёA-Za-z_][А-Яа-яЁёA-Za-z0-9_]*)/g;
-            for (const fMatch of stmt.matchAll(fieldRefRe)) {
+            const fieldRefRe = /(?<![А-Яа-яЁёA-Za-z0-9_.])([А-Яа-яЁёA-Za-z_][А-Яа-яЁёA-Za-z0-9_]*)\s*\.\s*([А-Яа-яЁёA-Za-z_][А-Яа-яЁёA-Za-z0-9_]*)/g;
+            for (const fMatch of execStmt.matchAll(fieldRefRe)) {
+                const matchOffset = fMatch.index ?? -1;
+                if (tableNameSpans.some(([s, e]) => matchOffset >= s && matchOffset < e)) continue;
                 const aliasLow = normalizeId(fMatch[1]);
                 const fieldName = fMatch[2];
                 const fieldLow = normalizeId(fieldName);
@@ -181,12 +225,14 @@ export function validateQueryAgainstMetadata(code: string, metadata?: Configurat
                 const knownFields = tabSection ? tabSection.fields : binding.obj.fields;
                 if (!knownFields || knownFields.length === 0) continue;
 
+                const vtLow = binding.virtualTableName ? normalizeId(binding.virtualTableName) : '';
+                const requiresResourceSuffix = Boolean(vtLow && SUFFIXED_VIRTUAL_TABLE_NAMES.has(vtLow));
                 const directMatch = knownFields.some(f =>
-                    f.name.toLowerCase() === fieldLow && (!binding.virtualTableName || f.role !== 'resource')
+                    f.name.toLowerCase() === fieldLow && (!requiresResourceSuffix || f.role !== 'resource')
                 );
                 if (directMatch) continue;
 
-                if (binding.virtualTableName) {
+                if (requiresResourceSuffix) {
                     const baseName = VIRTUAL_TABLE_RESOURCE_SUFFIXES.reduce<string | undefined>((acc, suffix) => {
                         if (acc) return acc;
                         const sLow = suffix.toLowerCase();
@@ -199,7 +245,6 @@ export function validateQueryAgainstMetadata(code: string, metadata?: Configurat
                     }
                     const resourceMatch = knownFields.find(f => f.role === 'resource' && f.name.toLowerCase() === fieldLow);
                     if (resourceMatch) {
-                        const vtLow = normalizeId(binding.virtualTableName);
                         const hintSuffix = vtLow.includes('оборот') ? 'Оборот' : 'Остаток';
                         addIssue({
                             code: 'METADATA-FLD-001',

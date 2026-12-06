@@ -70,24 +70,24 @@ function readPositiveNumber(value: unknown): number | undefined {
 
 function extractNormaLatencyMs(entry: Record<string, unknown>, purpose: AutoRoutePurpose = 'task'): number | undefined {
     const metrics = entry.metrics && typeof entry.metrics === 'object' ? (entry.metrics as Record<string, unknown>) : undefined;
-    const direct = readPositiveNumber(entry.avg_latency_ms)
+    const totalLatency = readPositiveNumber(entry.avg_latency_ms)
         ?? readPositiveNumber(entry.latency_ms)
         ?? readPositiveNumber(entry.p50_latency_ms)
-        ?? readPositiveNumber(entry.ttft_ms)
         ?? readPositiveNumber(metrics?.latency_ms)
-        ?? readPositiveNumber(metrics?.p50_latency_ms)
-        ?? readPositiveNumber(metrics?.ttft_ms);
-    if (direct !== undefined) {
-        return direct;
+        ?? readPositiveNumber(metrics?.p50_latency_ms);
+    if (totalLatency !== undefined) {
+        return totalLatency;
     }
+    const ttftMs = readPositiveNumber(entry.ttft_ms) ?? readPositiveNumber(metrics?.ttft_ms);
     const tps = readPositiveNumber(entry.tokens_per_second)
         ?? readPositiveNumber(entry.speed_tps)
         ?? readPositiveNumber(metrics?.tokens_per_second);
     if (tps !== undefined) {
         const estimatedTokens = purpose === 'inline' ? 64 : 500;
-        return Math.max(200, Math.round((estimatedTokens / tps) * 1000));
+        const generationMs = Math.round((estimatedTokens / tps) * 1000);
+        return ttftMs !== undefined ? Math.round(ttftMs + generationMs) : Math.max(200, generationMs);
     }
-    return undefined;
+    return ttftMs;
 }
 
 function isCatalogEntryAvailable(entry: Record<string, unknown>): boolean {
@@ -186,7 +186,7 @@ export class AutoModelRouter {
             .map(([id]) => id);
         const baseCandidates: SupportedModel[] = availableFromCatalog.length > 0
             ? availableFromCatalog
-            : [...SUPPORTED_MODELS];
+            : (this.catalog.size > 0 ? [...this.catalog.keys()] : [...SUPPORTED_MODELS]);
 
         const activePool = baseCandidates.filter(id => {
             const cd = this.telemetry.get(id)?.cooldownUntil;

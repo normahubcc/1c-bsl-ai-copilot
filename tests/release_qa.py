@@ -37,10 +37,43 @@ def main() -> None:
     cff_match = re.search(r"^version:\s*([^\s#]+)", cff_text, re.MULTILINE)
     if not cff_match or cff_match.group(1) != version:
         fail(f"CITATION.cff version differs from {version}")
-    sidecar_py = (ROOT / "sidecar" / "server.py").read_text(encoding="utf-8")
-    sidecar_match = re.search(r'"version"\s*:\s*"([^"]+)"', sidecar_py)
+    sidecar_init = (ROOT / "sidecar" / "__init__.py").read_text(encoding="utf-8")
+    sidecar_match = re.search(r'SIDECAR_VERSION\s*=\s*"([^"]+)"', sidecar_init)
     if not sidecar_match or sidecar_match.group(1) != version:
-        fail(f"sidecar/server.py /health version differs from {version}")
+        fail(f"sidecar/__init__.py SIDECAR_VERSION differs from {version}")
+    sidecar_py = (ROOT / "sidecar" / "server.py").read_text(encoding="utf-8")
+    if "SIDECAR_VERSION" not in sidecar_py:
+        fail("sidecar/server.py /health must reference SIDECAR_VERSION")
+    for server_json_path in (ROOT / "packages" / "mcp" / "server.json", ROOT / "server.json"):
+        if not server_json_path.is_file():
+            fail(f"Missing MCP Registry manifest: {server_json_path.relative_to(ROOT)}")
+        srv_manifest = json.loads(server_json_path.read_text(encoding="utf-8"))
+        if srv_manifest.get("version") != version or (srv_manifest.get("packages") or [{}])[0].get("version") != version:
+            fail(f"{server_json_path.relative_to(ROOT)} version differs from {version}")
+        desc = srv_manifest.get("description", "")
+        if not (10 <= len(desc) <= 100):
+            fail(f"{server_json_path.relative_to(ROOT)} description length {len(desc)} exceeds 100-char MCP Registry cap")
+    for doc_name in ("README.md", "README.ru.md", "CHANGELOG.md", "SECURITY.md", "llms.txt"):
+        doc_path = ROOT / doc_name
+        if not doc_path.is_file():
+            fail(f"Missing synced doc: {doc_name}")
+        doc_text = doc_path.read_text(encoding="utf-8")
+        if doc_name == "CHANGELOG.md":
+            header = f"## {version}"
+            if header not in doc_text:
+                fail(f"CHANGELOG.md missing current release section {header}")
+            section_start = doc_text.index(header)
+            after_header = section_start + len(header)
+            next_section = re.search(r"\n##\s+", doc_text[after_header:])
+            check_text = (
+                doc_text[section_start : after_header + next_section.start()]
+                if next_section
+                else doc_text[section_start:]
+            )
+        else:
+            check_text = doc_text
+        if re.search(r"\b13\s+(?:read-only\b|локальн\w+\s+инструмент|stdio\s+MCP)", check_text, re.IGNORECASE):
+            fail(f"Stale 13-tool reference found in {doc_name}")
     release_note = ROOT / "docs" / "releases" / f"v{version}.md"
     if not release_note.is_file():
         fail(f"Missing release notes file: {release_note.relative_to(ROOT)}")
@@ -227,8 +260,8 @@ def main() -> None:
     if by_id.get(1,{}).get("result",{}).get("serverInfo",{}).get("version") != version:
         fail("Packaged MCP reports a stale product version")
     tools = by_id.get(2,{}).get("result",{}).get("tools",[])
-    if {tool["name"] for tool in tools} != set(calls):
-        fail("MCP inventory differs from the tested tools")
+    if len(tools) != 18 or {tool["name"] for tool in tools} != set(calls):
+        fail(f"MCP inventory differs from the 18 tested tools (got {len(tools)})")
     expected_annotations = {"readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False}
     for tool in tools:
         if tool.get("annotations") != expected_annotations:

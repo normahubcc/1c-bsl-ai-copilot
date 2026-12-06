@@ -296,7 +296,7 @@ export function computeBspAttributeReaderEdit(
     const hidden = BSLTokenizer.tokenize(lineText)
         .filter(tok => tok.type === BSLTokenType.COMMENT || tok.type === BSLTokenType.STRING_LITERAL);
     const executable = maskedText(lineText, hidden);
-    if (/^\s*(?:Для\s+Каждого|For\s+Each)\b/i.test(executable)) {
+    if (/^\s*(?:Для\s+Каждого|For\s+Each)(?![\w\u0400-\u04FF])/i.test(executable)) {
         return null;
     }
 

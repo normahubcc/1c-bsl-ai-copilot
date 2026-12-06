@@ -148,6 +148,33 @@ async function run(){
   }
  }
 
+ // Authentic native scripts and diacritics on v2/Master-Guide/TechLog keys (no ASCII SMS transliteration)
+ const sampleCheckKeys=['Пошаговый Мастер-гайд','1. Проверка кода без интернета','Сформировать паспорт','Пакетная проверка .CFE'];
+ const hyLocale=LOCALE_CATALOGUES.hy;
+ const kaLocale=LOCALE_CATALOGUES.ka;
+ for(const key of sampleCheckKeys){
+  assert.ok(/[\u0530-\u058F]/.test(hyLocale[key]),`hy.json must use Armenian script for "${key}": ${hyLocale[key]}`);
+  assert.ok(/[\u10A0-\u10FF]/.test(kaLocale[key]),`ka.json must use Georgian script for "${key}": ${kaLocale[key]}`);
+ }
+ const hyNls=JSON.parse(fs.readFileSync(path.join(rootDir,'package.nls.hy.json'),'utf8'));
+ const kaNls=JSON.parse(fs.readFileSync(path.join(rootDir,'package.nls.ka.json'),'utf8'));
+ for(const key of ['setting.autoSelfHealQueries','command.openMasterGuide','command.generateModulePassport','command.generateYAxUnitTest']){
+  assert.ok(/[\u0530-\u058F]/.test(hyNls[key]),`package.nls.hy.json must use Armenian script for "${key}"`);
+  assert.ok(/[\u10A0-\u10FF]/.test(kaNls[key]),`package.nls.ka.json must use Georgian script for "${key}"`);
+ }
+ const diacriticChecks=[
+  ['vi',/[ăâđêôơưàáảãạằắẳẵặầấẩẫậèéẻẽẹềếểễệìíỉĩịòóỏõọồốổỗộờớởỡợùúủũụừứửữựỳýỷỹỵ]/i],
+  ['az',/[əığöüçşİ]/i],
+  ['de',/[äöüß]/i],
+  ['pl',/[ąćęłńóśźż]/i],
+  ['ro',/[ăâîșț]/i],
+ ];
+ for(const [lang,re] of diacriticChecks){
+  const cat=LOCALE_CATALOGUES[lang];
+  const sampleJoined=sampleCheckKeys.map(k=>cat[k]).join(' ');
+  assert.ok(re.test(sampleJoined),`${lang}.json must use native diacritics for v2 keys`);
+ }
+
  const reopened=new Sidebar({},context);assert.ok(reopened._getHtmlForWebview('',undefined,'gpt-6-sol').includes('<html lang="en">'));
  console.log('UI language host: 14 Tier 1 locales, IDE auto-detection, host-pushed catalogue, 100% key/placeholder & package.nls parity, TechLog localization and exact code preservation passed.');
 }

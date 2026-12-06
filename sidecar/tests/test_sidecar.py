@@ -284,7 +284,7 @@ class TestSidecarHTTPServer(unittest.TestCase):
             data = json.loads(resp.read().decode("utf-8"))
             self.assertEqual(data["status"], "ok")
             self.assertEqual(data["service"], "1c-configurator-sidecar")
-            self.assertEqual(data["version"], "0.1.0")
+            self.assertEqual(data["version"], "2.0.0")
 
     def test_audit_endpoint(self):
         url = f"http://127.0.0.1:{self.port}/v1/audit"
@@ -540,7 +540,7 @@ class TestSidecarHTTPServer(unittest.TestCase):
             self.assertNotIn("max_tokens", captured_bodies[-1])
             self.assertNotIn("temperature", captured_bodies[-1])
             ua_headers = {k.lower(): v for k, v in captured_headers[-1].items()}
-            self.assertEqual(ua_headers.get("user-agent"), "NormaHub-1C-Copilot-Sidecar/0.1.0")
+            self.assertEqual(ua_headers.get("user-agent"), "NormaHub-1C-Copilot-Sidecar/2.0.0")
 
             out_s = SidecarCore.call_normahub_llm(fake_google, "https://generativelanguage.googleapis.com/v1beta/openai", "gemini-2.5-pro", "sys", "usr", max_tokens=1500)
             self.assertEqual(out_s, "Итог = 1;")
@@ -644,7 +644,7 @@ class TestSidecarHTTPServer(unittest.TestCase):
             self.assertEqual(_resolve_attempt_timeout_sec("gpt-6.1-sol"), 300)
 
     def test_persistent_worker_reuse_and_clipboard_markers(self):
-        from sidecar.clipboard_watcher import has_explicit_marker
+        from sidecar.clipboard_watcher import ClipboardWatcher, has_explicit_marker
         self.assertFalse(has_explicit_marker("Процедура Обычная()\nКонецПроцедуры"))
         self.assertTrue(has_explicit_marker("// запрос остатки товаров"))
         self.assertTrue(has_explicit_marker("// yaxunit ОбработкаПроведения"))
@@ -715,6 +715,76 @@ class TestSidecarHTTPServer(unittest.TestCase):
             srv.shutdown()
             srv.server_close()
             SidecarHandler.config = prev_cfg
+
+    def test_phase_a_security_and_watcher_regressions(self):
+        from sidecar.clipboard_watcher import ClipboardWatcher, has_explicit_marker
+        from sidecar.core import _scrub_outbound_prompts, _validate_base_url, SidecarCore
+
+        # 1. Word-boundary & colon syntax check on clipboard triggers
+        self.assertTrue(has_explicit_marker("// запрос: выбрать остатки"))
+        self.assertTrue(has_explicit_marker("// ии: проверь код"))
+        self.assertTrue(has_explicit_marker("// yaxunit: Рассчитать"))
+        self.assertFalse(has_explicit_marker("// иишник это просто комментарий"))
+        watcher = ClipboardWatcher(SidecarConfig(api_key="", base_url="https://api.normahub.cc/v1"))
+        yax_out = watcher.process_text("// yaxunit: Рассчитать\nФункция Рассчитать() Экспорт\nВозврат 1;\nКонецФункции")
+        self.assertIsNotNone(yax_out)
+        self.assertIn("ИсполняемыеСценарии", yax_out or "")
+
+        # 2. Hardened DLP: unquoted Pwd, mongodb+srv, Luhn PAN, placeholder collision avoidance
+        raw = (
+            "<REDACTED_SECRET_1>\n"
+            "Pwd=SidecarPass#9!;Server=10.1.2.3\n"
+            "mongodb+srv://u:MongoSec88@db.local/app\n"
+            "goodPan=4111111111111111 badPan=4111111111111112"
+        )
+        _sys_p, scrubbed, mapping = _scrub_outbound_prompts("sys", raw, redact_pii=True)
+        self.assertNotIn("SidecarPass#9!", scrubbed)
+        self.assertNotIn("MongoSec88", scrubbed)
+        self.assertNotIn("4111111111111111", scrubbed)
+        self.assertIn("4111111111111112", scrubbed)
+        self.assertIn("<REDACTED_SECRET_2>", scrubbed)
+        self.assertEqual(_restore_redacted(scrubbed, mapping), raw)
+
+        # 3. SSRF endpoint check + think-block stripped before DLP restoration
+        with self.assertRaises(ValueError):
+            _validate_base_url("http://169.254.169.254/latest/meta-data")
+        captured_headers = {}
+
+        import io
+
+        class _FakeResp:
+            status = 200
+            headers = {}
+
+            def __init__(self, body: bytes):
+                self._buf = io.BytesIO(body)
+
+            def read(self, n: int = -1) -> bytes:
+                return self._buf.read(n)
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+        def fake_urlopen(req, timeout=None):
+            captured_headers.update({k.lower(): v for k, v in req.header_items()})
+            return _FakeResp(json.dumps({
+                "choices": [{"message": {"content": "<think>secret <REDACTED_SECRET_1></think>\nPwd=Safe!1"}}],
+            }).encode("utf-8"))
+
+        with mock.patch("sidecar.core.socket.getaddrinfo", return_value=[(2, 1, 6, "", ("93.184.216.34", 443))]):
+            with mock.patch("sidecar.core._open_gateway", side_effect=fake_urlopen):
+                res = SidecarCore.call_normahub_llm(
+                    "nr_hub" + "_fake_key",
+                    "https://api.openai.com/v1",
+                    "gpt-4.1",
+                    "sys",
+                    "Pwd=Safe!1",
+                )
+        self.assertNotIn("authorization", captured_headers, "nr_hub_* key must not leak to non-Norma endpoint")
+        self.assertEqual(res, "Pwd=Safe!1")
 
 
 if __name__ == "__main__":

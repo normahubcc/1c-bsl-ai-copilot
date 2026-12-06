@@ -1,6 +1,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { BSLTokenizer, BSLToken, BSLTokenType } from '../../../bslTokenizer';
+import { queryExecutable } from '../../../entities/query/model/source';
 import { QueryBuilder, QueryIssue } from '../../../queryBuilder';
 import { assertAllowedMcpPath } from '../../../shared/security/ignorePolicy';
 import { extractAllBslMethods } from '../../cfe/model/cfeToolkit';
@@ -102,10 +103,79 @@ function stripNestedBlock(body: string, tagName: string): string {
     return body.replace(new RegExp(`<(?:[A-Za-z0-9_-]+:)?${tagName}\\b[^>]*>[\\s\\S]*?<\\/(?:[A-Za-z0-9_-]+:)?${tagName}>`, 'gi'), '');
 }
 
+function parseFormElements(xml: string, isEdt: boolean): ParsedFormElement[] {
+    const elements: ParsedFormElement[] = [];
+    const seenNames = new Set<string>();
+
+    const collectEvents = (ownBody: string): Record<string, string> => {
+        const events: Record<string, string> = {};
+        for (const ev of ownBody.matchAll(/<(?:[A-Za-z0-9_-]+:)?Event\b[^>]*name\s*=\s*"([^"]+)"[^>]*>([^<]+)<\/(?:[A-Za-z0-9_-]+:)?Event>/gi)) {
+            events[ev[1].trim()] = ev[2].trim();
+        }
+        for (const ev of ownBody.matchAll(/<(?:[A-Za-z0-9_-]+:)?handlers\b[^>]*>\s*<(?:[A-Za-z0-9_-]+:)?event>([^<]+)<\/(?:[A-Za-z0-9_-]+:)?event>\s*<(?:[A-Za-z0-9_-]+:)?name>([^<]+)<\/(?:[A-Za-z0-9_-]+:)?name>\s*<\/(?:[A-Za-z0-9_-]+:)?handlers>/gi)) {
+            events[ev[1].trim()] = ev[2].trim();
+        }
+        return events;
+    };
+
+    const pushElement = (kind: string, attrs: string, body: string, childTags: readonly string[]) => {
+        if (elements.length >= 120) return;
+        let strippedOwn = body;
+        for (const ct of childTags) {
+            strippedOwn = stripNestedBlock(strippedOwn, ct);
+        }
+        const name = attrs.match(/\bname\s*=\s*"([^"]+)"/i)?.[1]?.trim() || readDirectOrFirstTag(strippedOwn, 'name') || readDirectOrFirstTag(strippedOwn, 'Name');
+        if (name && !seenNames.has(name)) {
+            seenNames.add(name);
+            const dataPath = readDirectOrFirstTag(strippedOwn, 'DataPath') || readDirectOrFirstTag(strippedOwn, 'dataPath') || undefined;
+            const events = collectEvents(strippedOwn);
+            elements.push({ name, kind, ...(dataPath ? { dataPath } : {}), events });
+        }
+        for (const ct of childTags) {
+            for (const subContainer of extractBalancedTagBlocks(body, ct)) {
+                walkContainer(subContainer.body, ct);
+            }
+        }
+    };
+
+    const designerTags = ['InputField', 'Table', 'Button', 'CheckBoxField', 'LabelField', 'RadioButtonField', 'SpreadSheetDocumentField', 'UsualGroup', 'Pages', 'Page', 'CommandBar'];
+    const walkContainer = (containerBody: string, tagHint?: string) => {
+        if (elements.length >= 120) return;
+        if (isEdt) {
+            for (const blk of extractBalancedTagBlocks(containerBody, 'items')) {
+                const kind = blk.attrs.match(/xsi:type\s*=\s*"(?:[^:]+:)?([^"]+)"/i)?.[1] || 'FormField';
+                pushElement(kind, blk.attrs, blk.body, ['items', 'extendedTooltip', 'contextMenu', 'autoCommandBar']);
+            }
+            return;
+        }
+        if (tagHint === 'AutoCommandBar') return;
+        const cleanBody = containerBody.replace(/<(?:[A-Za-z0-9_-]+:)?AutoCommandBar\b[^>]*>[\s\S]*?<\/(?:[A-Za-z0-9_-]+:)?AutoCommandBar>/gi, '');
+        for (const tag of designerTags) {
+            for (const blk of extractBalancedTagBlocks(cleanBody, tag)) {
+                pushElement(tag, blk.attrs, blk.body, ['ChildItems']);
+            }
+        }
+    };
+
+    if (isEdt) {
+        const rootFormBody = xml;
+        for (const blk of extractBalancedTagBlocks(rootFormBody, 'items')) {
+            const kind = blk.attrs.match(/xsi:type\s*=\s*"(?:[^:]+:)?([^"]+)"/i)?.[1] || 'FormField';
+            pushElement(kind, blk.attrs, blk.body, ['items', 'extendedTooltip', 'contextMenu', 'autoCommandBar']);
+        }
+    } else {
+        const withoutAcb = xml.replace(/<(?:[A-Za-z0-9_-]+:)?AutoCommandBar\b[^>]*>[\s\S]*?<\/(?:[A-Za-z0-9_-]+:)?AutoCommandBar>/gi, '');
+        const rootChildren = extractBalancedTagBlocks(withoutAcb, 'ChildItems')[0]?.body || '';
+        if (rootChildren) walkContainer(rootChildren);
+    }
+
+    return elements;
+}
+
 /** Parse 1C Designer `Form.xml` or 1C:EDT `.form` XML into attributes, DynamicList metadata, commands, and elements. */
 export function parseManagedFormXml(rawXml: string): ParsedManagedForm | null {
     const xml = (rawXml || '').replace(/^\uFEFF/, '');
-    const isEdt = /<(?:[A-Za-z0-9_-]+:)?Form\b[^>]*xmlns(?::form)?=["'][^"']*xcore\/forms/i.test(xml) || /<form:Form\b/i.test(xml);
+    const isEdt = /<(?:[A-Za-z0-9_-]+:)?Form\b[^>]*xmlns(?::form)?=["'][^"']*(?:xcore\/forms|g5\.1c\.ru\/v8\/dt\/form)/i.test(xml) || /<form:Form\b/i.test(xml);
     const isDesigner = /<(?:[A-Za-z0-9_-]+:)?Form\b/i.test(xml);
     if (!isDesigner) return null;
 
@@ -135,8 +205,8 @@ export function parseManagedFormXml(rawXml: string): ParsedManagedForm | null {
         }
 
         let dynamicList: ParsedFormAttribute['dynamicList'];
-        if (types.some(t => /DynamicList/i.test(t)) || /<(?:CustomQuery|customQuery|MainTable|mainTable)\b/i.test(ownBody)) {
-            const customQuery = /<(?:CustomQuery|customQuery)>\s*true\s*<\/(?:CustomQuery|customQuery)>/i.test(ownBody);
+        if (types.some(t => /DynamicList/i.test(t)) || /<(?:CustomQuery|customQuery|ManualQuery|manualQuery|MainTable|mainTable)\b/i.test(ownBody)) {
+            const customQuery = /<(?:CustomQuery|customQuery|ManualQuery|manualQuery)>\s*true\s*<\/(?:CustomQuery|customQuery|ManualQuery|manualQuery)>/i.test(ownBody);
             const mainTable = readDirectOrFirstTag(ownBody, 'MainTable') || readDirectOrFirstTag(ownBody, 'mainTable') || undefined;
             const queryText = readDirectOrFirstTag(ownBody, 'QueryText') || readDirectOrFirstTag(ownBody, 'queryText') || undefined;
             dynamicList = { mainTable, customQuery, queryText };
@@ -154,31 +224,7 @@ export function parseManagedFormXml(rawXml: string): ParsedManagedForm | null {
         if (name) commands.push({ name, action });
     }
 
-    const elements: ParsedFormElement[] = [];
-    const itemsScope = format === 'edt' ? xml : (extractBalancedTagBlocks(xml, 'ChildItems')[0]?.body || '');
-    const elPattern = format === 'edt'
-        ? /<(?:[A-Za-z0-9_-]+:)?items\b([^>]*)>([\s\S]*?)<\/(?:[A-Za-z0-9_-]+:)?items>/gi
-        : /<(InputField|Table|Button|CheckBoxField|LabelField|RadioButtonField|SpreadSheetDocumentField)\b([^>]*)>([\s\S]*?)<\/\1>/gi;
-
-    for (const m of itemsScope.matchAll(elPattern)) {
-        const kind = format === 'edt'
-            ? (m[1].match(/xsi:type\s*=\s*"(?:[^:]+:)?([^"]+)"/i)?.[1] || 'FormField')
-            : m[1];
-        const attrs = format === 'edt' ? m[1] : m[2];
-        const body = format === 'edt' ? m[2] : m[3];
-        const name = attrs.match(/\bname\s*=\s*"([^"]+)"/i)?.[1]?.trim() || readDirectOrFirstTag(body, 'name');
-        if (!name || elements.some(e => e.name === name)) continue;
-        const dataPath = readDirectOrFirstTag(body, 'DataPath') || readDirectOrFirstTag(body, 'dataPath') || undefined;
-        const events: Record<string, string> = {};
-        for (const ev of body.matchAll(/<Event\b[^>]*name\s*=\s*"([^"]+)"[^>]*>([^<]+)<\/Event>/gi)) {
-            events[ev[1].trim()] = ev[2].trim();
-        }
-        for (const ev of body.matchAll(/<handlers\b[^>]*>\s*<event>([^<]+)<\/event>\s*<name>([^<]+)<\/name>\s*<\/handlers>/gi)) {
-            events[ev[1].trim()] = ev[2].trim();
-        }
-        elements.push({ name, kind, ...(dataPath ? { dataPath } : {}), events });
-        if (elements.length >= 120) break;
-    }
+    const elements = parseFormElements(xml, isEdt);
 
     return { format, attributes, commands, elements };
 }
@@ -266,13 +312,24 @@ export function detectInlineFormAuditIssues(tokens: readonly BSLToken[]): Array<
 }> {
     const clean = tokens.filter(t => t.type !== BSLTokenType.COMMENT);
     const serverMethods = new Set<string>();
-    const procs: Array<{ name: string; nameLower: string; startIdx: number; endIdx: number; startLine: number }> = [];
+    const procs: Array<{ name: string; nameLower: string; directive: string; startIdx: number; endIdx: number; startLine: number }> = [];
 
     let pendingDir = '';
     for (let i = 0; i < clean.length; i++) {
         const tok = clean[i];
         if (tok.type === BSLTokenType.DIRECTIVE) {
-            pendingDir = tok.value.toLowerCase();
+            const dirLow = tok.value.toLowerCase();
+            if (/^&(?:наклиенте|насервере|насерверебезконтекста|наклиентенасервере|наклиентенасерверебезконтекста|atclient|atserver|atservernocontext|atclientatserver|atclientatservernocontext)$/i.test(dirLow)) {
+                pendingDir = dirLow;
+            } else if (clean[i + 1]?.value === '(') {
+                let pDepth = 1;
+                i += 2;
+                while (i < clean.length && pDepth > 0) {
+                    if (clean[i].value === '(') pDepth++;
+                    else if (clean[i].value === ')') pDepth--;
+                    if (pDepth > 0) i++;
+                }
+            }
             continue;
         }
         const low = tok.value.toLowerCase();
@@ -292,7 +349,7 @@ export function detectInlineFormAuditIssues(tokens: readonly BSLToken[]): Array<
                 }
             }
             if (name) {
-                procs.push({ name, nameLower, startIdx: i, endIdx, startLine: tok.line });
+                procs.push({ name, nameLower, directive: pendingDir, startIdx: i, endIdx, startLine: tok.line });
             }
             pendingDir = '';
             continue;
@@ -302,11 +359,10 @@ export function detectInlineFormAuditIssues(tokens: readonly BSLToken[]): Array<
         }
     }
 
-    if (serverMethods.size === 0) return [];
-
     const issues: Array<{ line: number; rule: string; severity: 'error' | 'warning' | 'info'; message: string; suggestion: string }> = [];
     for (const proc of procs) {
         if (!/(?:приактивизациистроки|onactivaterow)$/i.test(proc.nameLower)) continue;
+        if (proc.directive && !/^&(?:наклиенте|atclient)$/i.test(proc.directive)) continue;
         let usesIdleHandler = false;
         let serverCallLine = 0;
         let calledServerName = '';
@@ -317,9 +373,15 @@ export function detectInlineFormAuditIssues(tokens: readonly BSLToken[]): Array<
                 usesIdleHandler = true;
                 break;
             }
-            if (!serverCallLine && clean[k].type === BSLTokenType.IDENTIFIER && clean[k - 1]?.value !== '.' && clean[k + 1]?.value === '(' && serverMethods.has(vLow)) {
-                serverCallLine = clean[k].line;
-                calledServerName = clean[k].value;
+            if (!serverCallLine && clean[k].type === BSLTokenType.IDENTIFIER && clean[k + 1]?.value === '(') {
+                const prevDot = clean[k - 1]?.value === '.';
+                const receiverLow = prevDot ? (clean[k - 2]?.value || '').toLowerCase() : '';
+                const isLocalServerCall = (!prevDot || receiverLow === 'этаформа' || receiverLow === 'thisform') && serverMethods.has(vLow);
+                const isCommonServerModuleCall = prevDot && /(?:вызовсервера|servercall)$/i.test(receiverLow);
+                if (isLocalServerCall || isCommonServerModuleCall) {
+                    serverCallLine = clean[k].line;
+                    calledServerName = prevDot ? `${clean[k - 2]?.value}.${clean[k].value}` : clean[k].value;
+                }
             }
         }
 
@@ -338,11 +400,22 @@ export function detectInlineFormAuditIssues(tokens: readonly BSLToken[]): Array<
 }
 
 const FORM_STATE_SYMBOLS = [
-    'объект', 'этаформа', 'элементы', 'модифицированность', 'параметры', 'толькопросмотр',
-    'реквизитформывзначение', 'значениевреквизитформы', 'поместитьвобъектформы',
-    'thisobject', 'thisform', 'items', 'modified', 'parameters', 'readonly',
-    'formattributetovalue', 'valuetoformattribute',
+    'объект', 'этаформа', 'элементы', 'модифицированность', 'параметры', 'толькопросмотр', 'команды', 'заголовок', 'условноеоформление',
+    'реквизитформывзначение', 'значениевреквизитформы', 'данныеформывзначение', 'значениевданныеформы', 'поместитьвобъектформы',
+    'thisobject', 'thisform', 'items', 'modified', 'parameters', 'readonly', 'commands', 'title',
+    'formattributetovalue', 'valuetoformattribute', 'formdatatovalue', 'valuetoformdata',
 ];
+const MANDATORY_SERVER_FORM_HANDLERS = new Set([
+    'присозданиинасервере', 'oncreateatserver',
+    'причтениинасервере', 'onreadatserver',
+    'передзаписьюнасервере', 'beforewriteatserver',
+    'призаписинасервере', 'onwriteatserver',
+    'послезаписинасервере', 'afterwriteatserver',
+    'обработкапроверкизаполнениянасервере', 'fillcheckprocessingatserver',
+    'призагрузкеданныхизнастроекнасервере', 'onloaddatafromsettingsatserver',
+    'присохраненииданныхвнастройкахнасервере', 'onsavedatainsettingsatserver',
+    'обработкаоповещения', 'notificationprocessing',
+]);
 
 /** Inspect 1C Managed Form XML and optional Form Module BSL for DynamicList and client-server anti-patterns. */
 export function inspectManagedForm(input: {
@@ -422,11 +495,21 @@ export function inspectManagedForm(input: {
 
         const formAttrNames = new Set((parsed?.attributes || []).map(a => a.name.toLowerCase()));
         const methods = extractAllBslMethods(moduleCode);
+        const contextServerMethods = new Set(
+            methods
+                .filter(m => m.compilationDirective && /^&(?:НаСервере|AtServer)$/i.test(m.compilationDirective))
+                .map(m => m.name.toLowerCase())
+        );
         for (const m of methods) {
             if (!m.compilationDirective || !/^&(?:НаСервере|AtServer)$/i.test(m.compilationDirective)) continue;
-            const bodyLow = m.bodyText.toLowerCase();
-            const usesFormState = FORM_STATE_SYMBOLS.some(sym => new RegExp(`(?<![\\wа-яё])${sym}(?![\\wа-яё])`, 'i').test(bodyLow))
-                || [...formAttrNames].some(attr => attr !== 'объект' && new RegExp(`(?<![\\wа-яё.])${attr.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\wа-яё])`, 'i').test(bodyLow));
+            if (MANDATORY_SERVER_FORM_HANDLERS.has(m.name.toLowerCase())) continue;
+            const bodyLow = queryExecutable(m.bodyText).toLowerCase();
+            const callsSiblingContextServer = [...contextServerMethods].some(targetName =>
+                targetName !== m.name.toLowerCase() && new RegExp(`(?<![\\w\\u0400-\\u04FF.])${targetName.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&')}\\s*\\(`, 'i').test(bodyLow)
+            );
+            const usesFormState = callsSiblingContextServer
+                || FORM_STATE_SYMBOLS.some(sym => new RegExp(`(?<![\\w\\u0400-\\u04FF.])${sym}(?![\\w\\u0400-\\u04FF])`, 'i').test(bodyLow))
+                || [...formAttrNames].some(attr => attr !== 'объект' && new RegExp(`(?<![\\w\\u0400-\\u04FF.])${attr.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&')}(?![\\w\\u0400-\\u04FF])`, 'i').test(bodyLow));
             if (!usesFormState) {
                 issues.push({
                     code: 'ITS-FORM-003',
