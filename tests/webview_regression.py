@@ -11,11 +11,12 @@ TOOLS = ["ai-overview", "tools", "queries-gen", "queries-refactor", "queries-bat
 
 def run_regression():
     with sync_playwright() as p:
-        browser = p.chromium.launch(executable_path="/usr/bin/google-chrome", headless=True,
+        browser = p.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH", "/usr/bin/google-chrome"), headless=True,
                                     args=["--no-sandbox", "--disable-dev-shm-usage"])
         page = browser.new_page(viewport={"width": 360, "height": 750})
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
+        page.on("console", lambda msg: errors.append(f"console.{msg.type}: {msg.text}") if msg.type == "error" else None)
         page.add_init_script("""
             localStorage.clear();
             window.__messages = [];
@@ -27,23 +28,30 @@ def run_regression():
             });
         """)
         page.goto(HTML.as_uri())
-        page.evaluate("openWelcomeModal()")
-        expect(page.locator("#welcomeModal")).to_be_visible()
-        expect(page.locator(".modal-btn-primary")).to_be_focused()
-        page.keyboard.press("Tab")
-        assert page.evaluate("document.getElementById('welcomeModal').contains(document.activeElement)")
-        page.keyboard.press("Escape")
-        expect(page.locator("#welcomeModal")).to_be_hidden()
-        expect(page.locator(".workspace-hero h1")).to_be_focused()
+        for obsolete in ("#welcomeModal", "#quickStartBox", "#workspaceHero", ".killer-actions-grid", ".hotkeys-footer", "#toolSelector", "#tabNavSelector", "#tab-queries"):
+            assert page.locator(obsolete).count() == 0, f"Phase 1 bloat selector still present: {obsolete}"
         assert page.evaluate("__messages.some(m => m.type === 'webviewReady')")
         page.evaluate("selectSubTool('settings')")
+        page.locator("#settingsLegalDetails > summary").click()
         for link in ['privacy', 'terms', 'pricing', 'support']:
-            page.locator(f"button[onclick*=\"link:'{link}'\"]").click()
+            page.locator(f"button[data-action='openProductLink'][data-link='{link}']").click()
             assert page.evaluate("__messages.at(-1)") == {'type': 'openProductLink', 'link': link}
         page.evaluate("m => window.dispatchEvent(new MessageEvent('message', {data:m}))", {'type': 'taskProgress', 'message': 'Последний повтор; обе попытки могут тарифицироваться.'})
         expect(page.locator('#cockpitPromptStatus')).to_have_text('Последний повтор; обе попытки могут тарифицироваться.')
+        assert "show" not in (page.locator("#toast").get_attribute("class") or ""), "taskProgress must not duplicate toast"
         page.evaluate("selectSubTool('ai-overview')")
-        assert page.locator("#tab-ai-overview").evaluate("el => [...el.children].map(x => x.className || x.id).indexOf('pilot-prompt-card') < [...el.children].map(x => x.className || x.id).indexOf('killer-actions-grid')"), "Prompt should precede secondary actions in reading order"
+        order = page.locator("#tab-ai-overview").evaluate("el => [...el.children].map(x => x.id || x.className)")
+        assert order.index('editorContextBanner') < order.index('pilot-prompt-card') < order.index('cockpitOutputStudio'), f"Unexpected #tab-ai-overview order: {order}"
+
+        assert not page.evaluate("""() => {
+            const ids = ['#tab-ai-overview', '#tab-settings', '#tab-metadata', '#tab-bdd', '#tab-bsp'];
+            return ids.some(sel => [...document.querySelectorAll(sel + ' [style]')].some(el => el.id !== 'cockpitPromptInput'));
+        }"""), "Unexpected inline style attributes in redesigned tabs"
+        assert page.locator("#batchDimensions").get_attribute("type") == "text"
+        assert page.locator("#batchResource").get_attribute("type") == "text"
+        assert page.locator("#btnFormParent").get_attribute("type") == "text"
+        batch_dim_bg = page.locator("#batchDimensions").evaluate("el => getComputedStyle(el).backgroundColor")
+        assert batch_dim_bg == "rgb(22, 21, 28)", f"Unstyled input background in espresso theme: {batch_dim_bg}"
 
         def send(message):
             page.evaluate("m => window.dispatchEvent(new MessageEvent('message', {data: m}))", message)
@@ -61,8 +69,8 @@ def run_regression():
 
         send({"type": "editorContext", "fileName": "Untitled-1", "isBsl": True,
               "hasSelection": True, "lineCount": 2, "selectedText": "ВЫБРАТЬ Ссылка ИЗ Документ.ЗаказКлиента"})
-        page.locator(".killer-card button").first.focus()
-        page.keyboard.press("Enter")
+        page.evaluate("selectSubTool('tools')")
+        page.locator(".catalog-card", has_text="Подготовить пакет запроса").click()
         expect(page.locator("#refactorInput")).to_have_value("ВЫБРАТЬ Ссылка ИЗ Документ.ЗаказКлиента")
         assert not messages("refactorQuery"), "Navigation must not silently execute a demo query"
         page.locator("#refactorInput").press("Control+Enter")
@@ -83,6 +91,9 @@ def run_regression():
         send({"type": "queryResult", "code": "Запрос = Новый Запрос;", "previewId": "q1", "targetName": "Untitled-1"})
         expect(page.locator("#btnSendCockpitPrompt")).to_be_enabled()
         expect(page.locator("#cockpitOutputStudio")).to_be_visible()
+        studio_box = page.locator("#cockpitOutputStudio").bounding_box()
+        composer_box_with_studio = page.locator(".pilot-prompt-card").bounding_box()
+        assert studio_box["y"] + studio_box["height"] <= composer_box_with_studio["y"] + 1, (studio_box, composer_box_with_studio)
         expect(page.locator("#queryValidation")).to_be_hidden()
         send({"type": "queryResult", "code": "Запрос = Новый Запрос;", "previewId": "query-bound",
               "targetName": "Untitled-1", "comparisonAvailable": True, "reviewAvailable": True, "sourceCurrent": True})
@@ -92,15 +103,15 @@ def run_regression():
         assert messages("openValidationMenu")[-1] == {"type": "openValidationMenu", "previewId": "query-bound"}
 
         send({"type": "editorContext", "fileName": "settings.json", "isBsl": False, "hasSelection": False})
-        expect(page.locator("button[onclick='insertCockpitCode()']")).to_be_enabled()
+        expect(page.locator("button[data-action='insertCockpitCode']")).to_be_enabled()
         assert "Untitled-1" in page.locator("#cockpitTarget").inner_text(), "Target stays bound to the original file"
-        page.locator("button[onclick='copyCockpitCode()']").click()
+        page.locator("button[data-action='copyCockpitCode']").click()
         assert messages("copyToClipboard")[-1]["text"] == "Запрос = Новый Запрос;"
 
         stale_warning = "Исходный контекст изменился. Черновик можно открыть или скопировать; для вставки повторите генерацию."
         send({"type": "queryResult", "code": "Запрос = Новый Запрос; // stale", "previewId": "stale-q",
               "targetName": "Untitled-1", "sourceCurrent": False, "comparisonAvailable": True, "reviewAvailable": True, "message": stale_warning})
-        expect(page.locator("button[onclick='insertCockpitCode()']")).to_be_disabled()
+        expect(page.locator("button[data-action='insertCockpitCode']")).to_be_disabled()
         expect(page.locator("#cockpitPromptStatus")).to_have_text(stale_warning)
         expect(page.locator("#cockpitPromptStatus")).to_have_attribute("data-state", "error")
         expect(page.locator("#cockpitTarget")).to_have_text(stale_warning)
@@ -115,12 +126,12 @@ def run_regression():
         before_insert = len(messages("insertCode"))
         page.evaluate("insertCockpitCode()")
         assert len(messages("insertCode")) == before_insert, "Stale draft must not request native insertion"
-        page.locator("button[onclick='copyCockpitCode()']").click()
+        page.locator("button[data-action='copyCockpitCode']").click()
         assert messages("copyToClipboard")[-1]["text"] == "Запрос = Новый Запрос; // stale"
         page.locator("#cockpitOutputStudio button").filter(has_text="Открыть отдельно").click()
         assert messages("openResult")[-1]["previewId"] == "stale-q"
         send({"type": "editorContext", "fileName": "New.bsl", "isBsl": True, "hasSelection": False})
-        expect(page.locator("button[onclick='insertCockpitCode()']")).to_be_disabled()
+        expect(page.locator("button[data-action='insertCockpitCode']")).to_be_disabled()
         send({"type": "editorContext", "fileName": "settings.json", "isBsl": False, "hasSelection": False})
 
         page.locator("#cockpitPromptInput").press("Control+Enter")
@@ -135,13 +146,13 @@ def run_regression():
         expect(page.locator("#extParams")).to_have_value("Знач Значение")
         expect(page.locator("#extKind")).to_have_value("function")
         page.select_option("#extDirective", "Вместо")
-        page.locator("button[onclick='generateExt()']").click()
+        page.locator("button[data-action='generateExt']").click()
         assert messages("generateExtension")[-1]["isFunction"] is True
         page.evaluate("selectSubTool('bdd')")
         page.fill("#bddEntity", "ЗаказКлиента")
         page.fill("#bddPrompt", "Скидка 17%")
         page.select_option("#bddMode", "ai")
-        page.locator("button[onclick='generateBdd(false)']").click()
+        page.locator("button[data-action='generateBdd'][data-open-editor='false']").click()
         assert messages("generateBdd")[-1]["useAI"] is True
         assert messages("generateBdd")[-1]["prompt"] == "Скидка 17%"
         send({"type":"bddResult", "error":"API недоступен"})
@@ -149,7 +160,8 @@ def run_regression():
         expect(page.locator("#bddActions")).to_be_hidden()
 
         page.evaluate("selectSubTool('settings')")
-        page.locator("button[onclick=\"vscode.postMessage({type:'manageRunnerProfile'})\"]").click()
+        page.locator("#settingsAdvancedDetails > summary").click()
+        page.locator("button[data-action='manageRunnerProfile']").click()
         assert messages("manageRunnerProfile")[-1] == {"type": "manageRunnerProfile"}
         page.select_option("#modelSelector", "deepseek-v4.1-flash-1017")
         assert page.locator("#cockpitModelSelect").input_value() == "deepseek-v4.1-flash-1017"
@@ -163,12 +175,28 @@ def run_regression():
         assert page.locator("#cockpitModelSelect").input_value() == "gpt-6.1-sol"
         assert page.locator("#autocompleteModelSelector").input_value() == "deepseek-v4.1-flash-1017"
         page.fill("#apiKeyInput", "nr_hub_test")
-        page.locator("button[onclick='saveKey()']").click()
+        expect(page.locator("#apiKeyInput")).to_have_attribute("type", "password")
+        expect(page.locator("#settingsKeyEyeBtn .eye-open")).to_be_visible()
+        expect(page.locator("#settingsKeyEyeBtn .eye-closed")).to_be_hidden()
+        page.locator("#settingsKeyEyeBtn").click()
+        expect(page.locator("#apiKeyInput")).to_have_attribute("type", "text")
+        expect(page.locator("#settingsKeyEyeBtn .eye-open")).to_be_hidden()
+        expect(page.locator("#settingsKeyEyeBtn .eye-closed")).to_be_visible()
+        page.locator("#settingsKeyEyeBtn").click()
+        expect(page.locator("#apiKeyInput")).to_have_attribute("type", "password")
+        expect(page.locator("#settingsKeyEyeBtn .eye-open")).to_be_visible()
+        expect(page.locator("#settingsKeyEyeBtn .eye-closed")).to_be_hidden()
+        page.locator("button[data-action='saveKey']").click()
         assert messages("saveKey")[-1]["value"] == "nr_hub_test"
         send({"type": "sidebarStatus", "gatewayStatusLabel": "Подключен", "gatewayStatusBadge": "badge-ok",
               "gatewayActive": True, "balanceDisplay": "Pay-As-You-Go", "maskedKey": "nr_hub_t...test"})
         expect(page.locator("#apiKeyInput")).to_have_value("nr_hub_test")
-        assert page.locator("#toolSelector").input_value() == "settings"
+        assert page.evaluate("currentTool") == "settings"
+        expect(page.locator("#cat-btn-settings")).to_have_attribute("aria-current", "page")
+        page.evaluate("""() => {
+            document.getElementById('settingsAdvancedDetails').open = false;
+            document.getElementById('settingsLegalDetails').open = false;
+        }""")
 
         page.evaluate("selectSubTool('audit')")
         malicious = '<img src=x onerror="window.__injected=true">'
@@ -192,7 +220,9 @@ def run_regression():
         page.evaluate("selectSubTool('tools')")
         expect(page.locator("#tab-tools")).to_be_visible()
         expect(page.locator(".catalog-card")).to_have_count(9)
+        expect(page.locator("#toolSearchClear")).to_be_hidden()
         page.fill("#toolSearch", "Технологический журнал")
+        expect(page.locator("#toolSearchClear")).to_be_visible()
         expect(page.locator(".catalog-card")).to_have_count(1)
         expect(page.locator(".catalog-card").first).to_contain_text("Технологический журнал")
         page.locator(".catalog-card").click()
@@ -200,6 +230,10 @@ def run_regression():
         page.locator("#toolBreadcrumb button").click()
         expect(page.locator("#tab-tools")).to_be_visible()
         expect(page.locator(".catalog-card")).to_have_count(1)
+        page.locator("#toolSearchClear").click()
+        expect(page.locator("#toolSearch")).to_have_value("")
+        expect(page.locator("#toolSearchClear")).to_be_hidden()
+        expect(page.locator(".catalog-card")).to_have_count(9)
         page.fill("#toolSearch", "нет_такого_инструмента")
         expect(page.locator(".catalog-empty")).to_be_visible()
         page.fill("#toolSearch", "")
@@ -216,7 +250,7 @@ def run_regression():
                     page.wait_for_timeout(180)
                     violations = page.evaluate("""() => {
                         const width = document.documentElement.clientWidth;
-                        return [...document.querySelectorAll('button,input,select,textarea,.card,.top-navbar,.killer-card')]
+                        return [...document.querySelectorAll('button,input,select,textarea,.card,.settings-section,.tool-section,.tool-row-link,.top-navbar,.settings-key-shell,.settings-key-field,.settings-details')]
                             .filter(e => e.getClientRects().length && !e.closest('[style*="display:none"],[style*="display: none"]'))
                             .map(e => ({id: e.id || e.className || e.tagName, rect:e.getBoundingClientRect()}))
                             .filter(e => e.rect.right > width + 1 || e.rect.left < -1)
@@ -229,10 +263,266 @@ def run_regression():
                 assert toast["x"] >= 0 and toast["x"] + toast["width"] <= width + 1
 
         page.set_viewport_size({"width": 220, "height": 360})
-        page.evaluate("openWelcomeModal()")
-        footer = page.locator(".modal-btn-primary").bounding_box()
-        assert footer["y"] >= 0 and footer["y"] + footer["height"] <= 360
-        page.keyboard.press("Escape")
+        for expanded in (False, True):
+            page.evaluate("""exp => {
+                selectSubTool('settings');
+                document.getElementById('settingsAdvancedDetails').open = exp;
+                document.getElementById('settingsLegalDetails').open = exp;
+            }""", expanded)
+            page.wait_for_timeout(40)
+            narrow_clip = page.evaluate("""() => [...document.querySelectorAll('#tab-settings button, #tab-settings input, #tab-settings select, .settings-key-shell')]
+                .filter(e => e.getClientRects().length)
+                .map(e => ({ id: e.id || e.className, rect: e.getBoundingClientRect() }))
+                .filter(e => e.rect.right > document.documentElement.clientWidth + 1 || e.rect.left < -1)""")
+            assert not narrow_clip, f"220px settings clipped (expanded={expanded}): {narrow_clip}"
+
+        page.set_viewport_size({"width": 380, "height": 760})
+        page.evaluate("""() => {
+            document.getElementById('settingsAdvancedDetails').open = false;
+            document.getElementById('settingsLegalDetails').open = false;
+            clearCockpitOutput();
+            const st = document.getElementById('cockpitPromptStatus');
+            if (st) st.textContent = '';
+        }""")
+        for tab_name, max_h, max_btns in [("ai-overview", 760, 10), ("settings", 760, 12)]:
+            page.evaluate("t => selectSubTool(t)", tab_name)
+            page.wait_for_timeout(40)
+            density = page.evaluate("""() => ({
+                scrollHeight: document.body.scrollHeight,
+                visibleButtons: [...document.querySelectorAll('button')].filter(b => b.getClientRects().length && getComputedStyle(b).visibility !== 'hidden').length
+            })""")
+            assert density["scrollHeight"] <= max_h, (tab_name, density)
+            assert density["visibleButtons"] <= max_btns, (tab_name, density)
+            if tab_name == "ai-overview":
+                composer_box = page.locator(".pilot-prompt-card").bounding_box()
+                assert composer_box["y"] >= 500, f"Composer should dock toward bottom: {composer_box}"
+                assert composer_box["y"] + composer_box["height"] >= 735, f"Composer bottom edge not pinned: {composer_box}"
+
+        # P0 Release Blocker Regressions (380x760)
+        page.set_viewport_size({"width": 380, "height": 760})
+
+        # P0-7: Strict nonce CSP & zero inline handler attributes
+        csp = page.locator('meta[http-equiv="Content-Security-Policy"]').get_attribute("content") or ""
+        assert "style-src 'nonce-" in csp and "script-src 'nonce-" in csp, f"Missing strict nonce CSP: {csp}"
+        assert "'unsafe-inline'" not in csp, f"unsafe-inline must not be in CSP: {csp}"
+        assert page.locator("[onclick], [onchange], [oninput]").count() == 0, "Inline event handler attributes present in DOM"
+
+        # P0-1: Static .card-title[tabindex='-1'] must not show purple focus outline
+        page.evaluate("selectSubTool('audit')")
+        outline_info = page.evaluate("""() => {
+            const title = document.querySelector('#tab-audit .card-title');
+            title.focus();
+            const cs = getComputedStyle(title);
+            return { outlineStyle: cs.outlineStyle, outlineWidth: cs.outlineWidth };
+        }""")
+        assert outline_info["outlineStyle"] == "none" or outline_info["outlineWidth"] == "0px", f"Visible focus ring on card-title: {outline_info}"
+
+        # P0-2: Toast docks near top above composer and hides on tab switch
+        page.evaluate("selectSubTool('ai-overview')")
+        composer_box_p0 = page.locator(".pilot-prompt-card").bounding_box()
+        page.evaluate("showToast('P0-2 toast position check')")
+        page.wait_for_timeout(50)
+        toast_box_p0 = page.locator("#toast").bounding_box()
+        assert toast_box_p0["y"] <= 140, f"Toast should be near top, got: {toast_box_p0}"
+        assert toast_box_p0["y"] + toast_box_p0["height"] < composer_box_p0["y"], (toast_box_p0, composer_box_p0)
+        page.evaluate("selectSubTool('bsp')")
+        assert "show" not in (page.locator("#toast").get_attribute("class") or ""), "Toast did not hide on tab switch"
+
+        # P0-3 & P0-4: BSP wrapping at 380px, CamelCase tokenized search, custom clear button
+        bsp_overflow = page.evaluate("""() => {
+            const vw = document.documentElement.clientWidth;
+            return [...document.querySelectorAll('#tab-bsp .bsp-example, #tab-bsp .bsp-example code')]
+                .filter(el => el.getClientRects().length && (el.scrollWidth > el.clientWidth + 2 || el.getBoundingClientRect().right > vw + 2))
+                .map(el => ({ tag: el.tagName, sw: el.scrollWidth, cw: el.clientWidth, vw }));
+        }""")
+        assert not bsp_overflow, f"BSP example overflows at 380px: {bsp_overflow}"
+        expect(page.locator("#bspSearchClear")).to_be_hidden()
+        page.fill("#bspSearchInput", "длительные операции")
+        expect(page.locator("#bspSearchClear")).to_be_visible()
+        assert page.locator("#tab-bsp .bsp-item").count() >= 5, "CamelCase BSP search expected >= 5 hits"
+        page.locator("#bspSearchClear").click()
+        expect(page.locator("#bspSearchInput")).to_have_value("")
+        expect(page.locator("#bspSearchClear")).to_be_hidden()
+
+        # P0-5: TechLog prose wraps inside viewport at 380px
+        page.evaluate("selectSubTool('techlog')")
+        send({"type": "techLogResult", "report": "TLOCK: " + ("ОжиданиеНаУправляемойБлокировкеРегистраНакопления_" * 5)})
+        techlog_wrap = page.evaluate("""() => {
+            const el = document.getElementById('techlogOutput');
+            return { whiteSpace: getComputedStyle(el).whiteSpace, sw: el.scrollWidth, cw: el.clientWidth };
+        }""")
+        assert techlog_wrap["whiteSpace"] == "pre-wrap", techlog_wrap
+        assert techlog_wrap["sw"] <= techlog_wrap["cw"] + 2, f"TechLog overflow: {techlog_wrap}"
+
+        # P0-8: BSL pluralization & Sidecar badge + detail
+        page.evaluate("selectSubTool('ai-overview')")
+        for code_sample, expected_ru in [
+            ("А = 1;", "1 строка BSL"),
+            ("А = 1;\nБ = 2;", "2 строки BSL"),
+            ("1;\n2;\n3;\n4;\n5;", "5 строк BSL"),
+        ]:
+            send({"type": "queryResult", "code": code_sample, "previewId": "pl", "targetName": "Module.bsl",
+                  "sourceCurrent": True, "comparisonAvailable": False, "message": "Готово."})
+            expect(page.locator("#cockpitMeta")).to_contain_text(expected_ru)
+        page.evaluate("selectSubTool('sidecar')")
+        send({"type": "sidecarStatus", "online": False, "error": "Sidecar недоступен на 127.0.0.1:18833."})
+        expect(page.locator("#sidecarStatusIndicator .badge.badge-crit")).to_be_visible()
+        expect(page.locator("#sidecarStatusIndicator .badge.badge-crit")).to_contain_text("Sidecar недоступен")
+        expect(page.locator("#sidecarStatusIndicator .sidecar-status-detail")).to_contain_text("127.0.0.1:18833")
+
+        # P1-2: Starter chips, empty hint toggle, inline stop button, and stale amber badge
+        page.evaluate("selectSubTool('ai-overview')")
+        page.evaluate("clearCockpitOutput()")
+        send({"type": "taskState", "busy": False})
+        expect(page.locator("#pilotEmptyHint")).to_be_visible()
+        page.locator(".pilot-starter-chip").first.click()
+        assert len((page.locator("#cockpitPromptInput").input_value() or "").strip()) > 0
+        banner_before_busy = page.locator("#editorContextBanner").bounding_box()
+        send({"type": "taskState", "busy": True})
+        expect(page.locator("#btnSendCockpitPrompt")).to_be_hidden()
+        expect(page.locator("#cancelAiTask")).to_be_visible()
+        banner_during_busy = page.locator("#editorContextBanner").bounding_box()
+        assert abs(banner_before_busy["y"] - banner_during_busy["y"]) <= 2, (banner_before_busy, banner_during_busy)
+        composer_right = page.locator(".pilot-composer-right").bounding_box()
+        stop_box = page.locator("#cancelAiTask").bounding_box()
+        assert stop_box["x"] >= composer_right["x"] - 1 and stop_box["y"] >= composer_right["y"] - 1, (stop_box, composer_right)
+        send({"type": "taskState", "busy": False})
+        expect(page.locator("#cancelAiTask")).to_be_hidden()
+        send({"type": "queryResult", "code": "ВЫБРАТЬ 1;", "previewId": "p1-s1", "targetName": "Mod.bsl",
+              "sourceCurrent": True, "comparisonAvailable": False, "message": "Готово."})
+        expect(page.locator("#pilotEmptyHint")).to_be_hidden()
+        assert "is-stale" not in (page.locator("#cockpitBadge").get_attribute("class") or "")
+        send({"type": "queryResult", "code": "ВЫБРАТЬ 1;", "previewId": "p1-s2", "targetName": "Mod.bsl",
+              "sourceCurrent": False, "comparisonAvailable": False, "message": "Устарело"})
+        assert "is-stale" in (page.locator("#cockpitBadge").get_attribute("class") or "")
+        expect(page.locator("#cockpitBadge")).to_contain_text("Черновик (устарел)")
+        page.evaluate("clearCockpitOutput()")
+        expect(page.locator("#pilotEmptyHint")).to_be_visible()
+
+        # P1-3: Flat batch without unused register type + audit info badge
+        page.evaluate("selectSubTool('queries-batch')")
+        assert page.locator("#batchRegisterType").count() == 0
+        page.evaluate("selectSubTool('audit')")
+        send({"type": "auditResult", "issues": [{"line": 1, "rule": "ITS-INFO", "severity": "info", "message": "Инфо-замечание", "suggestion": "Проверьте"}], "summary": "1 info"})
+        expect(page.locator("#auditOutputContainer .issue-card .badge.badge-info")).to_be_visible()
+
+        # P1-4: Catalog SVG icons, 3 balanced groups (>= 2 cards), no repetitive 'Локально' pills
+        page.evaluate("selectSubTool('tools')")
+        catalog_check = page.evaluate("""() => {
+            const groups = [...document.querySelectorAll('#tab-tools .catalog-group')];
+            const modes = [...document.querySelectorAll('#tab-tools .catalog-mode')].map(e => (e.textContent || '').trim());
+            return {
+                svgs: document.querySelectorAll('#tab-tools .catalog-symbol svg').length,
+                groupCounts: groups.map(g => g.querySelectorAll('.catalog-card').length),
+                modes,
+            };
+        }""")
+        assert catalog_check["svgs"] >= 9, catalog_check
+        assert len(catalog_check["groupCounts"]) == 3 and all(c >= 2 for c in catalog_check["groupCounts"]), catalog_check
+        assert "Локально" not in catalog_check["modes"], catalog_check
+        assert "ИИ" in catalog_check["modes"] and "ИИ + Локально" in catalog_check["modes"], catalog_check
+
+        # P1-5: BYOM Settings status, 2-click delete arm, and Enter-to-save key
+        page.evaluate("selectSubTool('settings')")
+        send({"type": "sidebarStatus", "hasKey": False, "isCustomEndpoint": True,
+              "baseUrl": "http://127.0.0.1:11434/v1", "isLoopbackEndpoint": True,
+              "customModel": "qwen2.5-coder:14b", "gatewayStatusLabel": "Локальный шлюз",
+              "gatewayStatusBadge": "badge-ok", "gatewayActive": True})
+        expect(page.locator("#btnDeleteKey")).to_be_hidden()
+        expect(page.locator("#settingsGatewayTitle")).to_contain_text("BYOM")
+        expect(page.locator("#gatewayEndpointMeta")).to_be_visible()
+        expect(page.locator("#gatewayEndpointMeta")).to_contain_text("127.0.0.1:11434/v1")
+        expect(page.locator("#byomModelHint")).to_be_visible()
+        expect(page.locator("#byomModelHint")).to_contain_text("qwen2.5-coder:14b")
+        send({"type": "sidebarStatus", "hasKey": True, "maskedKey": "nh_...9999", "isCustomEndpoint": False,
+              "baseUrl": "https://api.normahub.cc/v1", "isLoopbackEndpoint": False,
+              "customModel": "", "gatewayStatusLabel": "Шлюз активен",
+              "gatewayStatusBadge": "badge-ok", "gatewayActive": True})
+        expect(page.locator("#btnDeleteKey")).to_be_visible()
+        expect(page.locator("#gatewayEndpointMeta")).to_be_hidden()
+        expect(page.locator("#byomModelHint")).to_be_hidden()
+        del_before = len(messages("deleteKey"))
+        page.locator("#btnDeleteKey").click()
+        assert "is-armed" in (page.locator("#btnDeleteKey").get_attribute("class") or "")
+        assert len(messages("deleteKey")) == del_before
+        page.locator("#btnDeleteKey").click()
+        assert len(messages("deleteKey")) == del_before + 1
+        page.fill("#apiKeyInput", "nh_test_enter_key_1234")
+        page.locator("#apiKeyInput").press("Enter")
+        assert messages("saveKey")[-1]["value"] == "nh_test_enter_key_1234"
+
+        # P2-3 & P2-4: ARIA tablist/tabs, chip buttons, >=28px tap targets, no mouse-click focus trap on language picker
+        tab_aria = page.evaluate("""() => {
+            const list = document.querySelector('.category-segmented');
+            const tabs = [...document.querySelectorAll('.category-segmented .seg-btn')];
+            return {
+                role: list?.getAttribute('role'),
+                tabs: tabs.map(t => ({ role: t.getAttribute('role'), selected: t.getAttribute('aria-selected') })),
+            };
+        }""")
+        assert tab_aria["role"] == "tablist", tab_aria
+        assert len(tab_aria["tabs"]) == 3 and all(t["role"] == "tab" for t in tab_aria["tabs"]), tab_aria
+        assert sum(1 for t in tab_aria["tabs"] if t["selected"] == "true") == 1, tab_aria
+        page.evaluate("selectSubTool('bsp')")
+        chips_ok = page.evaluate("""() => [...document.querySelectorAll('#bspFilters button.chip')].map(c => c.getAttribute('aria-pressed'))""")
+        assert len(chips_ok) >= 1 and all(v in ("true", "false") for v in chips_ok), chips_ok
+        tap_violations = page.evaluate("""() => {
+            const sels = ['#uiLanguageSelector', '.seg-btn', '#bspFilters button.chip', 'button.context-refresh-btn', 'button.settings-eye-btn', 'button.settings-text-action'];
+            const bad = [];
+            for (const s of sels) {
+                for (const el of document.querySelectorAll(s)) {
+                    if (!el.getClientRects().length || getComputedStyle(el).visibility === 'hidden') continue;
+                    const r = el.getBoundingClientRect();
+                    if (r.height < 27.5) bad.push({ sel: s, h: r.height });
+                }
+            }
+            return bad;
+        }""")
+        assert not tap_violations, f"Small tap targets: {tap_violations}"
+        page.locator("#uiLanguageSelector").click()
+        page.locator("#uiLanguageListbox .lang-menu-option").nth(1).click()
+        active_id = page.evaluate("() => document.activeElement ? document.activeElement.id : ''")
+        assert active_id != "uiLanguageSelector", f"Mouse selection stole focus to hidden select: {active_id}"
+        page.locator("#uiLanguageSelector").click()
+        page.locator('#uiLanguageListbox .lang-menu-option[data-lang="ru"]').click()
+
+        # Sprint 2: SSE live streaming + iterative draft refinement (380x760)
+        page.evaluate("selectSubTool('ai-overview')")
+        send({"type": "queryResult", "error": "Исходный контекст изменился. Повторите генерацию для вставки.", "sourceCurrent": False})
+        page.evaluate("clearCockpitOutput()")
+        send({"type": "editorContext", "fileName": "Module.bsl", "isBsl": True, "hasSelection": False})
+        send({"type": "taskState", "busy": True})
+        send({"type": "taskStream", "target": "query", "text": "Запрос = Новый Запрос;\nЗапрос.Текст = \"ВЫБРАТЬ 1\";", "iteration": 1, "streaming": True})
+        assert page.locator("#cockpitPromptStatus").inner_text().strip() == "", "Stale prompt error leaked into streaming state"
+        expect(page.locator("#cockpitOutputStudio")).to_be_visible()
+        assert "is-streaming" in (page.locator("#cockpitOutputStudio").get_attribute("class") or "")
+        assert "is-streaming" in (page.locator("#cockpitBadge").get_attribute("class") or "")
+        expect(page.locator("#cockpitBadge")).to_contain_text("Генерация…")
+        expect(page.locator("#cockpitCodePre")).to_contain_text("ВЫБРАТЬ 1")
+        expect(page.locator("button[data-action='insertCockpitCode']")).to_be_disabled()
+        send({"type": "queryResult", "code": "Запрос = Новый Запрос;\nЗапрос.Текст = \"ВЫБРАТЬ 1\";", "previewId": "ref-1", "targetName": "Module.bsl", "sourceCurrent": True, "comparisonAvailable": True, "reviewAvailable": True, "refinable": True, "iteration": 1, "message": "Готово."})
+        clipped_utils = page.evaluate("() => [...document.querySelectorAll('#cockpitOutputStudio button.studio-btn-util')].filter(el => el.getClientRects().length && el.scrollWidth > el.clientWidth + 1).map(el => el.innerText.trim())")
+        assert not clipped_utils, f"Clipped utility buttons at 380px: {clipped_utils}"
+        assert "is-streaming" not in (page.locator("#cockpitBadge").get_attribute("class") or "")
+        expect(page.locator("#cockpitRefineBar")).to_be_visible()
+        expect(page.locator("#cockpitRefineLabel")).to_contain_text("Доработка черновика v1")
+        expect(page.locator("#btnSendCockpitPrompt")).to_contain_text("Уточнить черновик")
+        page.fill("#cockpitPromptInput", "Добавь отбор по Организация")
+        page.locator("#btnSendCockpitPrompt").click()
+        last_refine_req = messages("generateQuery")[-1]
+        assert last_refine_req.get("refinePreviewId") == "ref-1", last_refine_req
+        send({"type": "queryResult", "error": "Доработка отменена.", "preservePrevious": True})
+        expect(page.locator("#cockpitCodePre")).to_contain_text("ВЫБРАТЬ 1")
+        expect(page.locator("#cockpitRefineBar")).to_be_visible()
+        page.fill("#cockpitPromptInput", "Добавь отбор по Склад")
+        page.locator("#btnSendCockpitPrompt").click()
+        send({"type": "queryResult", "code": "Запрос = Новый Запрос;\nЗапрос.Текст = \"ВЫБРАТЬ 1 ГДЕ Склад = &Склад\";", "previewId": "ref-2", "targetName": "Module.bsl", "sourceCurrent": True, "comparisonAvailable": True, "reviewAvailable": True, "refinable": True, "iteration": 2, "message": "Готово."})
+        expect(page.locator("#cockpitBadge")).to_contain_text("Черновик v2")
+        expect(page.locator("#cockpitRefineLabel")).to_contain_text("Доработка черновика v2")
+        page.locator("#btnResetCockpitRefine").click()
+        expect(page.locator("#cockpitRefineBar")).to_be_hidden()
+        expect(page.locator("#btnSendCockpitPrompt")).to_contain_text("Сформировать запрос")
+
         assert not errors, f"Webview runtime errors: {errors}"
         contrast_by_theme = {}
         for theme in ("espresso", "warm-sand"):

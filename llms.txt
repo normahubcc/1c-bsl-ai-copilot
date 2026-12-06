@@ -1,12 +1,12 @@
 # 1C BSL AI Copilot (NormaHub)
-> Version 1.1.0 release candidate: local BSL tools and optional paid cloud AI drafts for VS Code and Cursor.
+> Version 2.0.0: local 1C/BSL tooling, 13 stdio MCP tools, 14 Tier 1 UI languages, reversible DLP & BYOM/air-gapped AI drafts for VS Code and Cursor.
 
-- Local audit, query/interceptor/BDD templates, BSP lookup, supported tech-log parsing and nine stdio MCP tools work without an API key.
-- Query generation, explanations and AI BDD drafts use gpt-6.1-sol by default. Inline uses deepseek-v4.1-flash-1017; model settings are independent.
-- Fixed cloud endpoint: https://api.normahub.cc/v1. Code, metadata context and neighboring signatures may be sent upstream; see https://normahub.cc/privacy and https://normahub.cc/terms.
-- Long tasks allow at most two HTTP attempts. Uncertain retries can be disabled; both attempts may be billed. Inline allows one attempt.
+- Local ITS/query/SKD auditing, Git Diff review (`.1c-copilot-rules.md`), CFE `&ИзменениеИКонтроль` & 2/3-way upgrade analysis, streaming tech-log parsing & `logcfg.xml`, BSP 3.1 + project CommonModules search, BDD drafts and thirteen stdio MCP tools work without an API key.
+- Query generation, arbitrary BSL code, explanations with native diff fixes, AI PR reviews and AI BDD drafts use `gpt-6.1-sol` by default. Inline uses `deepseek-v4.1-flash-1017`; reasoning and autocomplete models, custom gateway `baseUrl`, loopback (Ollama/LM Studio), corporate HTTP/HTTPS proxy, custom CA and `airGappedOnly` policy are independently configurable.
+- Cloud AI requests support SSE streaming with JSON fallback, reversible client-side DLP scrubbing (secrets, connection strings, tokens, optional PII) and `.normahubignore`/`.copilotignore` exclusions. Default cloud gateway is https://api.normahub.cc/v1; see https://normahub.cc/privacy and https://normahub.cc/terms.
+- Long tasks allow at most two HTTP attempts (configurable uncertain retries). Inline allows one attempt without retries.
 - Outputs remain unverified drafts; metadata grounding does not eliminate hallucinations. Local heuristics do not compile or execute BSL.
-- Qualification scope: local Linux VS Code/Cursor. Other platforms, complete ERP/posting workflows, Vanessa execution, ready EPF/CFE and corporate tenant/approval require separate evidence.
+- Qualification scope: local Linux VS Code/Cursor. Other platforms, complete ERP/posting workflows, Vanessa execution, ready EPF binaries and corporate tenant/approval require separate evidence.
 - Source and docs: https://github.com/normahubcc/1c-bsl-ai-copilot
 - Downloads: https://github.com/normahubcc/1c-bsl-ai-copilot/releases
 - Support: https://github.com/normahubcc/1c-bsl-ai-copilot/issues

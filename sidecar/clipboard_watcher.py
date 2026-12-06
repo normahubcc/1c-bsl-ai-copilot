@@ -89,9 +89,9 @@ class ClipboardWatcher:
             return SidecarCore.generate_bdd_feature(doc_name)
 
         # 4. Intent: 1C Tech Log snippet (either "// тж" or raw log pattern)
-        if trimmed.startswith("// тж") or trimmed.startswith("// techlog") or "\n" in trimmed and any(ev in trimmed for ev in ("TLOCK", "TDEADLOCK", "EXCP", "SDBL")):
+        if trimmed.startswith("// тж") or trimmed.startswith("// techlog") or "\n" in trimmed and any(ev in trimmed for ev in ("TLOCK", "TDEADLOCK", "EXCP", "SDBL", "DBPOSTGRS", "DBMSSQL")):
             raw_text = trimmed.replace("// тж", "").replace("// techlog", "").strip()
-            if any(ev in raw_text for ev in ("TLOCK", "TDEADLOCK", "EXCP", "SDBL", "DBPOSTGR", "DBMSSQL")):
+            if any(ev in raw_text for ev in ("TLOCK", "TDEADLOCK", "EXCP", "SDBL", "DBPOSTGRS", "DBPOSTGR", "DBMSSQL")):
                 res = SidecarCore.analyze_tech_log(raw_text)
                 return res.get("report", "")
 

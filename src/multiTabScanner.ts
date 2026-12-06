@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import * as path from 'path';
 import { exportedSignatures, moduleIdentity } from './shared/bsl/moduleContext';
+import { isPathIgnoredForAi } from './shared/security/ignorePolicy';
 
 export interface OpenModuleSummary {
     fileName: string;
@@ -25,6 +26,12 @@ export class MultiTabScanner {
             const neighborRoot = vscode.workspace.getWorkspaceFolder?.(doc.uri);
             if (activeDocument?.uri.scheme === 'file' && !activeRoot) return false;
             if (activeRoot && neighborRoot?.uri.toString() !== activeRoot.uri.toString()) return false;
+            const cfg = vscode.workspace.getConfiguration?.('normahub1c', doc.uri);
+            const extraIgnored = cfg?.get<string[]>('ignoredPaths', []) || [];
+            const effectiveRoot = neighborRoot?.uri.fsPath || activeRoot?.uri.fsPath || '';
+            if (isPathIgnoredForAi(doc.fileName || doc.uri.toString(), effectiveRoot, extraIgnored)) {
+                return false;
+            }
             return (
                 (doc.fileName.endsWith('.bsl') || doc.fileName.endsWith('.os')) &&
                 !doc.isClosed &&

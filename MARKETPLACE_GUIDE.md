@@ -1,6 +1,6 @@
 # Публикация 1C BSL AI Copilot
 
-**Кандидат 1.1.0 — pre-release.** [Готовые материалы](docs/releases/1.1.0-publication-kit.md) и [notes](docs/releases/v1.1.0.md). Актуальный порядок, gates, каналы и медиа: [релизный runbook](docs/RELEASE_AND_GROWTH_2026-11-10.md). Публикуется **один проверенный VSIX из reviewed tag**. Старые файлы `*.vsix` в каталоге проекта не выбираются автоматически.
+**Релиз 2.0.0.** [Готовые материалы](docs/releases/1.1.0-publication-kit.md) и [notes](docs/releases/v2.0.0.md). Актуальный порядок, gates, каналы и медиа: [релизный runbook](docs/RELEASE_AND_GROWTH_2026-11-10.md). Публикуется **один проверенный VSIX из reviewed tag**. Старые файлы `*.vsix` в каталоге проекта не выбираются автоматически.
 
 ## Кандидат
 
@@ -12,7 +12,7 @@
 
 ## Продвижение draft в каталоги
 
-После прохождения gates запустите workflow `Release & Publish` на **том же теге** с `promote=true`: `gh workflow run release.yml --ref v1.1.0 -f promote=true` (после входа в GitHub CLI под владельцем репозитория). GitHub UI в меню Run workflow выбирает ветку, поэтому для tag ref используйте [GitHub CLI или REST API](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_dispatch). Workflow скачивает VSIX из GitHub draft, повторяет QA, публикует в Open VSX и VS Code Marketplace, затем открывает GitHub prerelease. Запуск на `main` будет отклонён проверкой тега.
+После прохождения gates запустите workflow `Release & Publish` на **том же теге** с `promote=true`: `gh workflow run release.yml --ref v2.0.0 -f promote=true` (после входа в GitHub CLI под владельцем репозитория). GitHub UI в меню Run workflow выбирает ветку, поэтому для tag ref используйте [GitHub CLI или REST API](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_dispatch). Workflow скачивает VSIX из GitHub draft, повторяет QA, публикует в Open VSX и VS Code Marketplace, затем открывает GitHub prerelease. Запуск на `main` будет отклонён проверкой тега.
 
 Для CI нужен ротированный секрет `OVSX_PAT`. Для Marketplace создайте Trusted Publishing policy у издателя: owner `normahubcc`, repository `1c-bsl-ai-copilot`, workflow `release.yml`, environment пустой. Workflow получает короткоживущий токен через GitHub OIDC (`id-token: write`) и публикует тот же VSIX без `VSCE_PAT`. Если policy не настроена, продвижение завершится ошибкой на Marketplace; до её настройки не запускайте `promote=true`. Значение Open VSX токена не вставляйте в команду, README или чат.
 

@@ -1,12 +1,25 @@
 """Lightweight Local HTTP REST Daemon for 1C:Enterprise Integration."""
 
+import hmac
 import json
+import os
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import socketserver
 from urllib.parse import urlparse
 from typing import Any, Dict
 from sidecar.config import SidecarConfig
 from sidecar.core import SidecarCore
+
+
+def _safe_opt_int(raw: Any, default: int) -> int:
+    if raw is None or raw == "":
+        return default
+    if isinstance(raw, bool):
+        raise ValueError("Ожидалось целое число, получено boolean.")
+    try:
+        return int(raw)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("Некорректный числовой параметр.") from exc
 
 
 class ThreadingHTTPServer(socketserver.ThreadingMixIn, HTTPServer):
@@ -21,13 +34,36 @@ class SidecarHandler(BaseHTTPRequestHandler):
     # Authorization: Bearer <token>. Prevents other local processes from
     # using the API key stored in the sidecar config.
     _auth_token: str = ""
+    _require_auth: bool = False
+
+    def _check_host_header(self) -> bool:
+        host_hdr = (self.headers.get("Host") or "").strip().lower()
+        if not host_hdr:
+            return True
+        if host_hdr.startswith("["):
+            host_only = host_hdr.split("]")[0].lstrip("[")
+        else:
+            host_only = host_hdr.split(":")[0]
+        allowed = {"127.0.0.1", "localhost", "::1", (self.config.host or "").lower()}
+        if host_only in allowed:
+            return True
+        self._json(403, {"error": "Host header is not allowed"})
+        return False
 
     def _check_auth(self) -> bool:
-        """Validates bearer token if SIDECAR_AUTH_TOKEN is configured."""
+        """Validates bearer token when SIDECAR_AUTH_TOKEN is configured or SIDECAR_REQUIRE_AUTH=1."""
+        require_auth = bool(self._require_auth) or (
+            os.getenv("SIDECAR_REQUIRE_AUTH", "").strip().lower() in ("1", "true", "yes")
+        )
         if not self._auth_token:
-            return True  # No token configured — open access (localhost only)
+            if not require_auth:
+                return True
+            self._set_headers(401)
+            self.wfile.write(json.dumps({"error": "Unauthorized: SIDECAR_REQUIRE_AUTH requires a bearer token"}).encode("utf-8"))
+            return False
         auth_header = self.headers.get("Authorization", "")
-        if auth_header == f"Bearer {self._auth_token}":
+        expected = f"Bearer {self._auth_token}"
+        if hmac.compare_digest(auth_header.encode("utf-8"), expected.encode("utf-8")):
             return True
         self._set_headers(401)
         self.wfile.write(json.dumps({"error": "Unauthorized: invalid or missing sidecar token"}).encode("utf-8"))
@@ -57,13 +93,13 @@ class SidecarHandler(BaseHTTPRequestHandler):
         self._set_headers(204)
 
     def do_GET(self):
-        if not self._check_auth():
+        if not self._check_host_header() or not self._check_auth():
             return
         if self.path in ("/health", "/status", "/", "/v1/health", "/v1/status"):
             resp = {
                 "status": "ok",
                 "service": "1c-configurator-sidecar",
-                "version": "1.0.0",
+                "version": "2.0.0",
                 "model": self.config.autocomplete_model,
                 "hasKey": bool(self.config.api_key)
             }
@@ -78,8 +114,13 @@ class SidecarHandler(BaseHTTPRequestHandler):
         if origin and not self._allowed_origin(origin):
             self._json(403, {"error": "Origin is not allowed"})
             return
-        if not self._check_auth():
+        if not self._check_host_header() or not self._check_auth():
             return
+        if getattr(self, "connection", None) is not None:
+            try:
+                self.connection.settimeout(15.0)
+            except OSError:
+                pass
         try:
             content_length = int(self.headers.get("Content-Length", 0))
         except ValueError:
@@ -90,7 +131,11 @@ class SidecarHandler(BaseHTTPRequestHandler):
             self._set_headers(413)
             self.wfile.write(json.dumps({"error": "Request body is too large"}).encode("utf-8"))
             return
-        body_bytes = self.rfile.read(content_length)
+        try:
+            body_bytes = self.rfile.read(content_length)
+        except TimeoutError:
+            self._json(408, {"error": "Request body read timed out"})
+            return
 
         try:
             payload: Dict[str, Any] = json.loads(body_bytes.decode("utf-8")) if body_bytes else {}
@@ -108,10 +153,59 @@ class SidecarHandler(BaseHTTPRequestHandler):
                 result = {"issuesCount": len(issues), "issues": issues}
             elif self.path == "/v1/query":
                 result = {"code": SidecarCore.build_batch_query(payload.get("entity", ""), payload.get("tabular", ""), payload.get("register", ""), payload.get("registerType", "Остатки"), payload.get("fields"), payload.get("sourceMode", "document"), payload.get("workspacePath", ""))}
+            elif self.path == "/v1/query/inspect":
+                result = SidecarCore.inspect_query(payload.get("queryText", ""))
             elif self.path == "/v1/query/refactor":
                 result = SidecarCore.refactor_query(payload.get("query", ""))
             elif self.path == "/v1/extension":
-                result = {"code": SidecarCore.generate_extension_method(payload.get("method", ""), payload.get("directive", "Вместо"), payload.get("params"), payload.get("isFunction", False))}
+                result = {"code": SidecarCore.generate_extension_method(
+                    payload.get("method", ""),
+                    payload.get("directive", "Вместо"),
+                    payload.get("params"),
+                    payload.get("isFunction", False),
+                    payload.get("originalMethodCode", ""),
+                    payload.get("removeSnippet", ""),
+                    payload.get("insertAfterSnippet", ""),
+                    payload.get("moduleType", ""),
+                    payload.get("customLogic", ""),
+                )}
+            elif self.path == "/v1/bsp":
+                result = SidecarCore.search_bsp(payload.get("query", ""), payload.get("workspacePath", ""))
+            elif self.path == "/v1/metadata":
+                result = SidecarCore.scan_metadata(
+                    payload.get("workspacePath", ""),
+                    payload.get("kind", ""),
+                    payload.get("query", ""),
+                    bool(payload.get("compact", True)),
+                    _safe_opt_int(payload.get("offset"), 0),
+                    _safe_opt_int(payload.get("limit"), 100),
+                )
+            elif self.path == "/v1/git/review":
+                result = SidecarCore.review_git_diff(
+                    payload.get("workspacePath", ""),
+                    payload.get("diffText", ""),
+                    bool(payload.get("staged", False)),
+                    payload.get("baseRef", ""),
+                )
+            elif self.path == "/v1/cfe/upgrade":
+                result = SidecarCore.analyze_cfe_upgrade(
+                    payload.get("extensionModuleCode", ""),
+                    payload.get("newVendorModuleCode", ""),
+                    payload.get("oldVendorModuleCode", ""),
+                )
+            elif self.path == "/v1/skd":
+                result = SidecarCore.inspect_skd(
+                    payload.get("schemaXml", ""),
+                    payload.get("schemaPath", ""),
+                    payload.get("workspacePath", ""),
+                )
+            elif self.path == "/v1/logcfg":
+                result = SidecarCore.generate_logcfg(
+                    payload.get("preset", "full_incident"),
+                    payload.get("logDir", ""),
+                    _safe_opt_int(payload.get("historyHours"), 24),
+                    _safe_opt_int(payload.get("slowSqlMs"), 1000),
+                )
             elif self.path == "/v1/bdd":
                 result = SidecarCore.run_local_tool("1c_generate_bdd_feature", {
                     "entityName": payload.get("entity", ""), "tabularSection": payload.get("tabular", ""),
@@ -119,7 +213,11 @@ class SidecarHandler(BaseHTTPRequestHandler):
                     "stepsText": payload.get("stepsText", ""),
                 })
             elif self.path == "/v1/techlog":
-                result = SidecarCore.analyze_tech_log(payload.get("rawLog", ""))
+                result = SidecarCore.analyze_tech_log(
+                    payload.get("rawLog", ""),
+                    payload.get("logPath", ""),
+                    payload.get("workspacePath", ""),
+                )
             elif self.path == "/v1/complete":
                 code = payload.get("code", "")
                 prompt = payload.get("prompt", "")

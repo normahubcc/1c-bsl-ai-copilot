@@ -2,14 +2,18 @@ import * as vscode from 'vscode';
 import { BSLInlineCompletionProvider } from './inlineCompletionProvider';
 import { NormaHub1CSidebarProvider } from './sidebarProvider';
 import { NormaHubClient } from './normahubClient';
-import { StandardsChecker } from './standardsChecker';
 import { MetadataScanner } from './metadataScanner';
 import { clearInlineCompletionContextCache } from './inlineCompletionContext';
+import { BSLDiagnosticsController } from './features/audit-diagnostics/model/diagnosticsController';
+import { BSLCodeActionProvider, extractAuditContextWindow } from './features/audit-diagnostics/model/quickFixes';
 import { workspaceRoot } from './shared/config/workspace';
 import { watchMetadataChanges } from './features/project-context/model/watchMetadata';
 import { preferredUiLanguage } from './features/ui-language/model/preferences';
 import { translateText, UiLanguage } from './shared/i18n/translator';
 import { watchEditorTargetLifecycle } from './features/apply-code/model/targetLifecycle';
+import { captureRangeTarget } from './features/apply-code/model/previewStore';
+import { registerNormahubAuthUriHandler } from './features/onboarding/api/authUriHandler';
+import { isPathIgnoredForAi } from './shared/security/ignorePolicy';
 
 let statusBarItem: vscode.StatusBarItem;
 let diagnostics: vscode.DiagnosticCollection;
@@ -33,7 +37,11 @@ const BSL_DOCUMENT_SELECTOR: vscode.DocumentSelector = [
 export function activate(context: vscode.ExtensionContext) {
     extensionUiLanguage = preferredUiLanguage(context);
     diagnostics = vscode.languages.createDiagnosticCollection('normahub1c');
-    context.subscriptions.push(diagnostics);
+    const diagnosticsController = new BSLDiagnosticsController(diagnostics, {
+        getDisabledRules: doc => vscode.workspace.getConfiguration('normahub1c', doc.uri).get<string[]>('auditDisabledRules', []),
+        translate: uiText
+    });
+    context.subscriptions.push(diagnostics, diagnosticsController);
     context.subscriptions.push(...watchMetadataChanges());
     context.subscriptions.push(watchEditorTargetLifecycle());
 
@@ -51,19 +59,27 @@ export function activate(context: vscode.ExtensionContext) {
         inlineProvider,
         vscode.commands.registerCommand('normahub1c.inlineAccepted', (uri: string, version: number) => inlineProvider.markAccepted(uri, version)),
         vscode.languages.registerInlineCompletionItemProvider(BSL_DOCUMENT_SELECTOR, inlineProvider),
-        vscode.languages.registerCodeActionsProvider(BSL_DOCUMENT_SELECTOR, new BSLCodeActionProvider(), {
-            providedCodeActionKinds: [vscode.CodeActionKind.QuickFix]
-        }),
-        vscode.workspace.onDidOpenTextDocument(updateDiagnostics),
-        vscode.workspace.onDidChangeTextDocument(event => updateDiagnostics(event.document)),
-        vscode.workspace.onDidCloseTextDocument(document => diagnostics.delete(document.uri))
+        vscode.languages.registerCodeActionsProvider(
+            BSL_DOCUMENT_SELECTOR,
+            new BSLCodeActionProvider({
+                getIssues: doc => diagnosticsController.getIssues(doc),
+                translate: uiText
+            }),
+            { providedCodeActionKinds: [vscode.CodeActionKind.QuickFix] }
+        ),
+        vscode.workspace.onDidOpenTextDocument(doc => diagnosticsController.updateNow(doc)),
+        vscode.workspace.onDidChangeTextDocument(event => diagnosticsController.schedule(event.document)),
+        ...(typeof vscode.workspace.onDidSaveTextDocument === 'function'
+            ? [vscode.workspace.onDidSaveTextDocument(doc => diagnosticsController.updateNow(doc))]
+            : []),
+        vscode.workspace.onDidCloseTextDocument(doc => diagnosticsController.clearDocument(doc.uri))
     );
 
-    for (const document of vscode.workspace.textDocuments) {
-        updateDiagnostics(document);
-    }
+    diagnosticsController.refreshOpenDocuments(vscode.workspace.textDocuments);
     context.subscriptions.push(vscode.workspace.onDidChangeConfiguration(event => {
-        if (event.affectsConfiguration('normahub1c.auditDisabledRules')) for (const document of vscode.workspace.textDocuments) updateDiagnostics(document);
+        if (event.affectsConfiguration('normahub1c.auditDisabledRules')) {
+            diagnosticsController.refreshOpenDocuments(vscode.workspace.textDocuments);
+        }
     }));
 
     // 3. Webview Sidebar
@@ -71,13 +87,32 @@ export function activate(context: vscode.ExtensionContext) {
         extensionUiLanguage = language;
         setStatusBarText(statusBarSource);
         statusBarItem.tooltip = uiText('1C BSL AI Copilot: Кликните для меню баланса и настроек');
-        for (const document of vscode.workspace.textDocuments) updateDiagnostics(document);
+        diagnosticsController.refreshOpenDocuments(vscode.workspace.textDocuments);
     });
     context.subscriptions.push(
         vscode.window.registerWebviewViewProvider('normahub1c.mainView', sidebarProvider)
     );
+    if (typeof vscode.window.registerUriHandler === 'function') {
+        context.subscriptions.push(
+            registerNormahubAuthUriHandler(
+                context,
+                async () => {
+                    await updateStatusBar(context);
+                    await sidebarProvider.notifyAuthChanged();
+                },
+                () => extensionUiLanguage
+            )
+        );
+    }
 
-    if (context.secrets.onDidChange) context.subscriptions.push(context.secrets.onDidChange(() => { void updateStatusBar(context); }));
+    if (context.secrets.onDidChange) {
+        context.subscriptions.push(
+            context.secrets.onDidChange(() => {
+                void updateStatusBar(context);
+                void sidebarProvider.notifyAuthChanged();
+            })
+        );
+    }
 
     // 4. Commands
     context.subscriptions.push(
@@ -94,6 +129,28 @@ export function activate(context: vscode.ExtensionContext) {
         vscode.commands.registerCommand('normahub1c.generateVanessaFeature', () => sidebarProvider.openTool('bdd')),
         vscode.commands.registerCommand('normahub1c.analyzeTechLog', () => sidebarProvider.openTool('techlog')),
         vscode.commands.registerCommand('normahub1c.explainCode', () => sidebarProvider.openTool('audit', true)),
+        vscode.commands.registerCommand('normahub1c.reviewGitDiff', () => sidebarProvider.openGitDiffReview()),
+        vscode.commands.registerCommand(
+            'normahub1c.explainAuditIssue',
+            async (uri: vscode.Uri, issue: { rule: string; line: number; message: string; suggestion: string }) => {
+                if (!uri || !issue) return;
+                const doc = await vscode.workspace.openTextDocument(uri);
+                const ignoredPatterns = vscode.workspace.getConfiguration('normahub1c').get<string[]>('ignoredPaths', []) || [];
+                if (isPathIgnoredForAi(uri.fsPath || doc.fileName, workspaceRoot(doc), ignoredPatterns)) {
+                    vscode.window.showWarningMessage(uiText('Файл исключён правилами .normahubignore / .copilotignore и не отправляется в AI-шлюз.'));
+                    return;
+                }
+                const { code, startLine, endLine } = extractAuditContextWindow(doc, issue.line);
+                if (!code.trim()) return;
+                const maxLine = Math.max(0, (doc.lineCount || 1) - 1);
+                const sIdx = Math.max(0, Math.min(maxLine, startLine - 1));
+                const eIdx = Math.max(sIdx, Math.min(maxLine, endLine - 1));
+                const range = new vscode.Range(new vscode.Position(sIdx, 0), new vscode.Position(eIdx, doc.lineAt(eIdx).text.length));
+                const fixTarget = captureRangeTarget(doc, range);
+                const intent = `Замечание ${issue.rule} (строка ${issue.line}): ${issue.message}\nРекомендация: ${issue.suggestion}\nОбъясни причину замечания и предложи безопасное исправление BSL-кода.`;
+                await sidebarProvider.explainAuditIssue(code, intent, fixTarget);
+            }
+        ),
         vscode.commands.registerCommand('normahub1c.showAuditRecommendation', (issue: { rule: string; suggestion: string }) => {
             vscode.window.showInformationMessage(`${issue.rule}: ${uiText(issue.suggestion)}`);
         }),
@@ -122,82 +179,52 @@ export function activate(context: vscode.ExtensionContext) {
     );
 }
 
-function isBSLDocument(document: vscode.TextDocument): boolean {
-    return ['bsl', '1c', 'oscript'].includes(document.languageId)
-        || /\.(bsl|os)$/i.test(document.fileName);
+interface CachedGatewayStatus {
+    apiKey: string;
+    baseUrl: string;
+    isDefaultEndpoint: boolean;
+    isLoopbackEndpoint: boolean;
+    balanceInfo?: { status: string; error?: string };
+    checkedAt: number;
 }
 
-function updateDiagnostics(document: vscode.TextDocument): void {
-    if (!diagnostics || !isBSLDocument(document)) {
-        return;
-    }
+const STATUS_CACHE_TTL_MS = 30_000;
+let cachedGatewayStatus: CachedGatewayStatus | undefined;
 
-    const issues = StandardsChecker.auditCode(document.getText(), {disabledRules:vscode.workspace.getConfiguration('normahub1c', document.uri).get<string[]>('auditDisabledRules', [])}).filter(issue => issue.rule !== 'INPUT-EMPTY');
-    const items = issues.map(issue => {
-        const line = Math.max(0, Math.min(document.lineCount - 1, issue.line - 1));
-        const end = document.lineAt(line).range.end;
-        const severity = issue.severity === 'error'
-            ? vscode.DiagnosticSeverity.Error
-            : issue.severity === 'warning'
-                ? vscode.DiagnosticSeverity.Warning
-                : vscode.DiagnosticSeverity.Information;
-        const diagnostic = new vscode.Diagnostic(
-            new vscode.Range(new vscode.Position(line, 0), end),
-            `[${issue.rule}] ${uiText(issue.message)}`,
-            severity
-        );
-        diagnostic.code = issue.rule;
-        diagnostic.source = '1C ITS';
-        diagnostic.relatedInformation = [new vscode.DiagnosticRelatedInformation(
-            new vscode.Location(document.uri, new vscode.Range(line, 0, line, 0)),
-            uiText(issue.suggestion)
-        )];
-        return diagnostic;
-    });
-    diagnostics.set(document.uri, items);
-}
-
-class BSLCodeActionProvider implements vscode.CodeActionProvider {
-    public provideCodeActions(
-        document: vscode.TextDocument,
-        range: vscode.Range,
-        context: vscode.CodeActionContext
-    ): vscode.CodeAction[] {
-        const actions: vscode.CodeAction[] = [];
-        for (const diagnostic of context.diagnostics) {
-            if (diagnostic.source !== '1C ITS' || !diagnostic.code) {
-                continue;
-            }
-            const issue = StandardsChecker.auditCode(document.getText(), {disabledRules:vscode.workspace.getConfiguration('normahub1c', document.uri).get<string[]>('auditDisabledRules', [])}).find(item => item.rule === diagnostic.code && item.line - 1 === diagnostic.range.start.line);
-            if (!issue) {
-                continue;
-            }
-            const action = new vscode.CodeAction(
-                uiText(`1C ITS: показать рекомендацию для ${issue.rule}`),
-                vscode.CodeActionKind.QuickFix
-            );
-            action.diagnostics = [diagnostic];
-            action.command = {
-                command: 'normahub1c.showAuditRecommendation',
-                title: uiText('Показать рекомендацию'),
-                arguments: [issue]
-            };
-            actions.push(action);
-        }
-        return actions;
-    }
+function extractUrlHost(rawUrl: string): string {
+    try { return new URL(rawUrl).host; }
+    catch { return rawUrl; }
 }
 
 async function updateStatusBar(context: vscode.ExtensionContext) {
-    const apiKey = await NormaHubClient.getApiKey(context);
-    if (!apiKey) {
-        setStatusBarText('$(hubot) 1С Copilot: [Ключ не задан]');
+    let apiKey = await NormaHubClient.getApiKey(context);
+    let baseUrl = 'https://api.normahub.cc/v1';
+    let isDefaultEndpoint = true;
+    let isLoopbackEndpoint = false;
+    let allowsKeyless = false;
+    try {
+        baseUrl = NormaHubClient.getBaseUrl();
+        isDefaultEndpoint = NormaHubClient.isDefaultBaseUrl();
+        isLoopbackEndpoint = NormaHubClient.isLoopbackBaseUrl();
+        allowsKeyless = NormaHubClient.allowsKeylessBaseUrl();
+    } catch {
+        isDefaultEndpoint = false;
+    }
+
+    if (!apiKey && !allowsKeyless) {
+        cachedGatewayStatus = { apiKey: '', baseUrl, isDefaultEndpoint, isLoopbackEndpoint, checkedAt: Date.now() };
+        setStatusBarText('$(hubot) 1С Copilot: Нет ключа');
         return;
     }
 
     const info = await NormaHubClient.checkBalance(apiKey);
+    cachedGatewayStatus = { apiKey, baseUrl, isDefaultEndpoint, isLoopbackEndpoint, balanceInfo: info, checkedAt: Date.now() };
     if (info.status === 'active') {
-        setStatusBarText('$(hubot) 1С Copilot: Ключ принят');
+        if (!isDefaultEndpoint) {
+            setStatusBarText(`$(hubot) 1С Copilot: BYOM (${extractUrlHost(baseUrl)})`);
+        } else {
+            setStatusBarText('$(hubot) 1С Copilot: Ключ принят');
+        }
     } else {
         setStatusBarText(`$(alert) 1С Copilot: ${info.error || 'Ошибка ключа'}`);
     }
@@ -205,12 +232,39 @@ async function updateStatusBar(context: vscode.ExtensionContext) {
 
 async function showStatusMenu(context: vscode.ExtensionContext) {
     const apiKey = await NormaHubClient.getApiKey(context);
-    const balanceInfo = await NormaHubClient.checkBalance(apiKey);
+    let baseUrl = 'https://api.normahub.cc/v1';
+    let isDefaultEndpoint = true;
+    let isLoopbackEndpoint = false;
+    let allowsKeyless = false;
+    try {
+        baseUrl = NormaHubClient.getBaseUrl();
+        isDefaultEndpoint = NormaHubClient.isDefaultBaseUrl();
+        isLoopbackEndpoint = NormaHubClient.isLoopbackBaseUrl();
+        allowsKeyless = NormaHubClient.allowsKeylessBaseUrl();
+    } catch {
+        isDefaultEndpoint = false;
+    }
+
+    const cacheMatches = cachedGatewayStatus
+        && cachedGatewayStatus.apiKey === apiKey
+        && cachedGatewayStatus.baseUrl === baseUrl;
+    const cacheFresh = Boolean(cacheMatches && Date.now() - cachedGatewayStatus!.checkedAt < STATUS_CACHE_TTL_MS);
+    if (!cacheFresh) {
+        void updateStatusBar(context);
+    }
+
+    const host = extractUrlHost(baseUrl);
+    const cachedInfo = cacheMatches ? cachedGatewayStatus!.balanceInfo : undefined;
+    const statusText = !apiKey && !allowsKeyless
+        ? 'Ключ не задан'
+        : cachedInfo?.status === 'active'
+            ? (isDefaultEndpoint ? 'Ключ принят; баланс не проверен' : (allowsKeyless ? `Локальный BYOM (${host})` : `Ключ принят (${host})`))
+            : (cachedInfo?.error || 'Проверка подключения...');
 
     const items = [
         {
             label: `$(credit-card) Личный кабинет и баланс (normahub.cc)`,
-            detail: `Шлюз: ${balanceInfo.status === 'active' ? 'Ключ принят; баланс не проверен' : (balanceInfo.error || 'Ключ не задан')}. Управление токенами на normahub.cc.`,
+            detail: `Шлюз: ${statusText}. Управление токенами на normahub.cc.`,
             action: 'billing'
         },
 
@@ -248,8 +302,6 @@ async function showStatusMenu(context: vscode.ExtensionContext) {
     if (!pick) return;
 
     if (pick.action === 'billing') {
-        vscode.env.openExternal(vscode.Uri.parse('https://normahub.cc'));
-    } else if (pick.action === 'b2b') {
         vscode.env.openExternal(vscode.Uri.parse('https://normahub.cc'));
     } else if (pick.action === 'setKey') {
         vscode.commands.executeCommand('normahub1c.setApiKey');

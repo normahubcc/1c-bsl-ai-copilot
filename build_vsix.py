@@ -35,6 +35,24 @@ def build_vsix():
     tags = ",".join(pkg.get("keywords", ["1c", "bsl", "normahub", "cursor"]))
     prerelease_property = '<Property Id="Microsoft.VisualStudio.Code.PreRelease" Value="true"/>' if pkg.get("preview", False) else ""
 
+    nls_files = sorted(
+        (name, f"extension/{name}")
+        for name in os.listdir(BASE_DIR)
+        if name == "package.nls.json" or (name.startswith("package.nls.") and name.endswith(".json"))
+    )
+    locales_dir = os.path.join(BASE_DIR, "locales")
+    locale_json_files = sorted(
+        (os.path.join("locales", name), f"extension/locales/{name}")
+        for name in (os.listdir(locales_dir) if os.path.isdir(locales_dir) else [])
+        if name.endswith(".json")
+    )
+    localized_languages = ",".join(
+        sorted(
+            "en" if name == "package.nls.json" else name.removeprefix("package.nls.").removesuffix(".json")
+            for name, _ in nls_files
+        )
+    )
+
     content_types_xml = """<?xml version="1.0" encoding="utf-8"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
   <Default Extension=".json" ContentType="application/json"/>
@@ -65,7 +83,11 @@ def build_vsix():
       <Property Id="Microsoft.VisualStudio.Code.Engine" Value="^1.85.0"/>
       <Property Id="Microsoft.VisualStudio.Code.ExtensionDependencies" Value=""/>
       <Property Id="Microsoft.VisualStudio.Code.ExtensionPack" Value=""/>
-      <Property Id="Microsoft.VisualStudio.Code.LocalizedLanguages" Value=""/>
+      <Property Id="Microsoft.VisualStudio.Code.LocalizedLanguages" Value="{localized_languages}"/>
+      <Property Id="Microsoft.VisualStudio.Services.Branding.Color" Value="#16151C"/>
+      <Property Id="Microsoft.VisualStudio.Services.Branding.Theme" Value="dark"/>
+      <Property Id="Microsoft.VisualStudio.Services.Links.Home" Value="https://normahub.cc"/>
+      <Property Id="Microsoft.VisualStudio.Services.Links.Support" Value="https://github.com/normahubcc/1c-bsl-ai-copilot/issues"/>
       {prerelease_property}
     </Properties>
   </Metadata>
@@ -84,8 +106,8 @@ def build_vsix():
 
     files_to_pack = [
         ("package.json", "extension/package.json"),
-        ("package.nls.json", "extension/package.nls.json"),
-        ("package.nls.ru.json", "extension/package.nls.ru.json"),
+        *nls_files,
+        *locale_json_files,
         ("dist/extension.js", "extension/dist/extension.js"),
         ("dist/mcp-server.js", "extension/dist/mcp-server.js"),
         ("dist/toolbox-cli.js", "extension/dist/toolbox-cli.js"),
@@ -97,6 +119,10 @@ def build_vsix():
         ("LICENSE", "extension/LICENSE"),
         ("icon.png", "extension/icon.png"),
         ("media/1c-icon.svg", "extension/media/1c-icon.svg"),
+        ("media/normahub-logo.png", "extension/media/normahub-logo.png"),
+        ("media/walkthrough-local.md", "extension/media/walkthrough-local.md"),
+        ("media/walkthrough-metadata.md", "extension/media/walkthrough-metadata.md"),
+        ("media/walkthrough-connect.md", "extension/media/walkthrough-connect.md"),
         ("language-configuration.json", "extension/language-configuration.json"),
         ("syntaxes/bsl.tmLanguage.json", "extension/syntaxes/bsl.tmLanguage.json"),
         ("epf/NormaHubCopilot_Module.bsl", "extension/epf/NormaHubCopilot_Module.bsl"),

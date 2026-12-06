@@ -1,11 +1,26 @@
 import { boundedCompletionControls } from './shared/config/models';
 import * as vscode from 'vscode';
-import * as https from 'https';
+import * as http from 'http';
 import { performance } from 'perf_hooks';
 import { StringDecoder } from 'node:string_decoder';
 import { NormaHubBalanceInfo } from './types';
 import { NormaHubHttpError, NormaHubTransportError, isRetryableGatewayFailure, safeGatewayCode, safeGatewayRequestId } from './shared/api/gatewayErrors';
+import { MAX_SSE_BODY_BYTES, SseMidStreamError, SseStreamParser } from './shared/api/sseParser';
+import {
+    EndpointPolicyOptions,
+    ValidatedEndpoint,
+    dispatchCorporateRequest,
+    isLoopbackHost,
+    loadCustomCaBundle,
+    readProtectedSetting,
+    resolveProxyForTarget,
+    shouldAttachApiKey,
+    validateEndpointUrl,
+} from './shared/api/corporateNetwork';
+import { DlpScrubOptions, DlpScrubSession } from './shared/security/dlpScrubber';
+import { recordSecurityAuditEvent } from './shared/security/auditLogger';
 export { NormaHubHttpError, NormaHubTransportError } from './shared/api/gatewayErrors';
+export type { EndpointPolicyOptions, ValidatedEndpoint } from './shared/api/corporateNetwork';
 
 const SECRET_API_KEY = 'normahub1c.apiKey';
 
@@ -33,8 +48,12 @@ export interface CompletionRequestOptions {
     };
     /** Counts and fixed status only. Never receives model text, prompts or credentials. */
     onDiagnostics?: (diagnostics: CompletionDiagnostics) => void;
+    /** Incremental streamed output deltas and accumulated response text. */
+    onToken?: (delta: string, accumulated: string) => void;
     /** Content-free retry progress. A presentation callback cannot affect transport. */
     onRetry?: (progress: { attempt: 2; delayMs: number; uncertain: boolean }) => void;
+    /** Client-side DLP scrubbing options; defaults to workspace normahub1c.dlp* settings. */
+    dlp?: DlpScrubOptions & { readonly restoreRedacted?: boolean };
 }
 
 export interface CompletionDiagnostics {
@@ -104,12 +123,85 @@ export class NormaHubClient {
 
     private static readonly DEFAULT_BASE_URL = 'https://api.normahub.cc/v1';
 
+    private static readEndpointPolicy(): EndpointPolicyOptions {
+        const cfg = vscode.workspace?.getConfiguration?.('normahub1c');
+        const allowInsecurePrivateHttp = readProtectedSetting<boolean>(cfg, 'allowInsecurePrivateHttp', false) === true;
+        const airGappedOnly = readProtectedSetting<boolean>(cfg, 'airGappedOnly', false) === true;
+        const rawAllowed = readProtectedSetting<unknown>(cfg, 'allowedEndpoints', []);
+        const allowedEndpoints: string[] = [];
+        if (Array.isArray(rawAllowed)) {
+            for (const item of rawAllowed) {
+                if (typeof item === 'string' && item.trim().length > 0) allowedEndpoints.push(item);
+            }
+        }
+        return { allowInsecurePrivateHttp, airGappedOnly, allowedEndpoints };
+    }
+
+    private static readNetworkExtras(): { ca?: string[]; proxyUrl?: string } {
+        const cfg = vscode.workspace?.getConfiguration?.('normahub1c');
+        const httpCfg = vscode.workspace?.getConfiguration?.('http');
+        const caCertPath = readProtectedSetting<string>(cfg, 'caCertPath', '');
+        const configuredProxy = readProtectedSetting<string>(cfg, 'proxyUrl', '');
+        const vscodeProxy = httpCfg?.get<string>('proxy', '');
+        return {
+            ca: loadCustomCaBundle(caCertPath),
+            proxyUrl: (configuredProxy || vscodeProxy || '').trim() || undefined,
+        };
+    }
+
+    public static validateBaseUrl(rawUrl: string, policy?: EndpointPolicyOptions): ValidatedEndpoint {
+        return validateEndpointUrl(rawUrl, policy ?? this.readEndpointPolicy());
+    }
+
     public static getBaseUrl(): string {
-        return this.DEFAULT_BASE_URL;
+        const configured = readProtectedSetting<string>(vscode.workspace?.getConfiguration?.('normahub1c'), 'baseUrl', '');
+        const raw = typeof configured === 'string' && configured.trim()
+            ? configured.trim()
+            : this.DEFAULT_BASE_URL;
+        return this.validateBaseUrl(raw).url;
+    }
+
+    public static isLoopbackBaseUrl(): boolean {
+        try {
+            return this.validateBaseUrl(this.getBaseUrl()).isLoopback;
+        } catch {
+            return false;
+        }
+    }
+
+    public static allowsKeylessBaseUrl(): boolean {
+        try {
+            const validated = this.validateBaseUrl(this.getBaseUrl());
+            return validated.isLoopback || validated.isTrustedPrivateHttp;
+        } catch {
+            return false;
+        }
+    }
+
+    public static isDefaultBaseUrl(): boolean {
+        try {
+            return this.getBaseUrl() === this.DEFAULT_BASE_URL;
+        } catch {
+            return false;
+        }
     }
 
     public static async checkBalance(apiKey: string): Promise<NormaHubBalanceInfo> {
-        if (!apiKey) {
+        let baseUrl: string;
+        let isLoopback: boolean;
+        let isTrustedPrivateHttp: boolean;
+        try {
+            ({ url: baseUrl, isLoopback, isTrustedPrivateHttp } = this.validateBaseUrl(this.getBaseUrl()));
+        } catch (err: unknown) {
+            return {
+                balanceRub: 0,
+                currency: 'USD',
+                status: 'unavailable',
+                error: err instanceof Error ? err.message : 'Некорректный baseUrl'
+            };
+        }
+
+        if (!apiKey && !isLoopback && !isTrustedPrivateHttp) {
             return {
                 balanceRub: 0,
                 currency: 'RUB',
@@ -118,106 +210,105 @@ export class NormaHubClient {
             };
         }
 
+        let ca: string[] | undefined;
+        let proxyUrl: URL | undefined;
+        const targetUrl = new URL(`${baseUrl}/models`);
+        try {
+            const extras = this.readNetworkExtras();
+            ca = extras.ca;
+            proxyUrl = resolveProxyForTarget(targetUrl, extras.proxyUrl, undefined, this.readEndpointPolicy().airGappedOnly);
+        } catch (err: unknown) {
+            return {
+                balanceRub: 0,
+                currency: 'USD',
+                status: 'unavailable',
+                error: err instanceof Error ? err.message : 'Ошибка конфигурации сети'
+            };
+        }
+
         // Probe the authenticated model-list endpoint; this does not establish account balance.
         return new Promise((resolve) => {
-            const baseUrl = this.getBaseUrl();
-            const url = new URL(`${baseUrl}/models`);
+            const url = targetUrl;
+            const headers: Record<string, string> = {
+                'User-Agent': 'NormaHub-1C-Copilot/1.1'
+            };
+            if (shouldAttachApiKey(apiKey, url, isLoopback)) {
+                headers['Authorization'] = `Bearer ${apiKey}`;
+            }
 
             let settled = false;
             let deadlineTimer: NodeJS.Timeout | undefined;
+            let releaseDispatch: (() => void) | undefined;
             const finish = (value: NormaHubBalanceInfo) => {
                 if (settled) return;
                 settled = true;
                 if (deadlineTimer) clearTimeout(deadlineTimer);
+                try { releaseDispatch?.(); } catch {}
                 resolve(value);
             };
-            const req = https.get(
-                url,
-                {
-                    headers: {
-                        'Authorization': `Bearer ${apiKey}`,
-                        'User-Agent': 'NormaHub-1C-Copilot/1.0'
-                    },
-                    timeout: 4000
-                },
-                (res) => {
-                    let body = '';
-                    const decoder = new StringDecoder('utf8');
-                    const interrupted = () => finish({ balanceRub: 0, currency: 'USD', status: 'unavailable', error: 'Ответ шлюза прерван.' });
-                    res.on('error', interrupted);
-                    res.on('aborted', interrupted);
-                    res.on('data', chunk => {
-                        if (settled) return;
-                        body += typeof chunk === 'string' ? chunk : decoder.write(chunk);
-                        if (body.length > 2 * 1024 * 1024) { interrupted(); req.destroy(); }
-                    });
-                    res.on('end', () => {
-                        if (settled) return;
-                        body += decoder.end();
-                        if (res.statusCode === 200) {
-                            try {
-                                const models = JSON.parse(body);
-                                if (!models || !Array.isArray(models.data)) throw new Error('Invalid model list');
-                            } catch {
-                                finish({ balanceRub: 0, currency: 'USD', status: 'unavailable', error: 'Шлюз вернул некорректный список моделей.' });
-                                return;
-                            }
-                            // A valid model list establishes connectivity, not credit or inference permission.
-                            finish({
-                                balanceRub: 0,
-                                currency: 'USD',
-                                status: 'active'
-                            });
-                        } else if (res.statusCode === 401 || res.statusCode === 403) {
-                            finish({
-                                balanceRub: 0,
-                                currency: 'USD',
-                                status: 'unauthorized',
-                                error: 'Неверный API-ключ'
-                            });
-                        } else if (res.statusCode === 402) {
-                            finish({
-                                balanceRub: 0,
-                                currency: 'USD',
-                                status: 'insufficient_funds',
-                                error: 'Баланс исчерпан на normahub.cc'
-                            });
-                        } else if (res.statusCode === 429 && safeErrorCode(body) === 'budget_exceeded') {
-                            finish({ balanceRub: 0, currency: 'USD', status: 'limit_reached', error: 'Лимит расходов API-ключа исчерпан.' });
-                        } else {
-                            finish({
-                                balanceRub: 0,
-                                currency: 'USD',
-                                status: 'unavailable',
-                                error: `Код ответа шлюза: ${res.statusCode}`
-                            });
+            const handleResponse = (res: http.IncomingMessage, reqHandle: http.ClientRequest) => {
+                let body = '';
+                const decoder = new StringDecoder('utf8');
+                const interrupted = () => finish({ balanceRub: 0, currency: 'USD', status: 'unavailable', error: 'Ответ шлюза прерван.' });
+                res.on('error', interrupted);
+                res.on('aborted', interrupted);
+                res.on('data', chunk => {
+                    if (settled) return;
+                    body += typeof chunk === 'string' ? chunk : decoder.write(chunk);
+                    if (body.length > 2 * 1024 * 1024) { interrupted(); reqHandle.destroy(); }
+                });
+                res.on('end', () => {
+                    if (settled) return;
+                    body += decoder.end();
+                    if (res.statusCode === 200) {
+                        try {
+                            const models = JSON.parse(body);
+                            if (!models || !Array.isArray(models.data)) throw new Error('Invalid model list');
+                        } catch {
+                            finish({ balanceRub: 0, currency: 'USD', status: 'unavailable', error: 'Шлюз вернул некорректный список моделей.' });
+                            return;
                         }
-                    });
+                        finish({ balanceRub: 0, currency: 'USD', status: 'active' });
+                    } else if (res.statusCode === 401 || res.statusCode === 403) {
+                        finish({ balanceRub: 0, currency: 'USD', status: 'unauthorized', error: 'Неверный API-ключ' });
+                    } else if (res.statusCode === 402) {
+                        finish({ balanceRub: 0, currency: 'USD', status: 'insufficient_funds', error: 'Баланс исчерпан на normahub.cc' });
+                    } else if (res.statusCode === 429 && safeErrorCode(body) === 'budget_exceeded') {
+                        finish({ balanceRub: 0, currency: 'USD', status: 'limit_reached', error: 'Лимит расходов API-ключа исчерпан.' });
+                    } else {
+                        finish({ balanceRub: 0, currency: 'USD', status: 'unavailable', error: `Код ответа шлюза: ${res.statusCode}` });
+                    }
+                });
+            };
+
+            const attachRequestEvents = (req: http.ClientRequest) => {
+                req.on('error', () => {
+                    finish({ balanceRub: 0, currency: 'RUB', status: 'unavailable', error: 'Не удалось связаться со шлюзом NormaHub.' });
+                });
+                req.on('timeout', () => {
+                    req.destroy();
+                    finish({ balanceRub: 0, currency: 'RUB', status: 'unavailable', error: 'Таймаут соединения со шлюзом' });
+                });
+                if (!settled) {
+                    deadlineTimer = setTimeout(() => {
+                        finish({ balanceRub: 0, currency: 'USD', status: 'unavailable', error: 'Таймаут соединения со шлюзом' });
+                        req.destroy();
+                    }, 4000);
                 }
-            );
+            };
 
-            req.on('error', () => {
-                finish({
-                    balanceRub: 0,
-                    currency: 'RUB',
-                    status: 'unavailable',
-                    error: 'Не удалось связаться со шлюзом NormaHub.'
-                });
+            releaseDispatch = dispatchCorporateRequest({
+                url,
+                method: 'GET',
+                headers,
+                timeoutMs: 4000,
+                ca,
+                proxyUrl,
+                onRequest: attachRequestEvents,
+                onResponse: handleResponse,
+                onProxyError: err => finish({ balanceRub: 0, currency: 'USD', status: 'unavailable', error: err.message || 'Ошибка прокси.' }),
             });
-
-            req.on('timeout', () => {
-                req.destroy();
-                finish({
-                    balanceRub: 0,
-                    currency: 'RUB',
-                    status: 'unavailable',
-                    error: 'Таймаут соединения со шлюзом'
-                });
-            });
-            if (!settled) deadlineTimer = setTimeout(() => {
-                finish({ balanceRub: 0, currency: 'USD', status: 'unavailable', error: 'Таймаут соединения со шлюзом' });
-                req.destroy();
-            }, 4000);
+            if (settled) releaseDispatch();
         });
     }
 
@@ -235,6 +326,7 @@ export class NormaHubClient {
         maxTokens = 1500,
         options?: CompletionRequestOptions
     ): Promise<string> {
+        const startedAt = performance.now();
         const signal = options?.signal;
         const timeoutMs = options?.timeoutMs ?? 25000;
         const operationTimeoutMs = options?.retry?.operationTimeoutMs ?? timeoutMs;
@@ -242,144 +334,355 @@ export class NormaHubClient {
             throw new Error('Некорректный таймаут запроса к NormaHub.');
         }
         const deadline = performance.now() + operationTimeoutMs;
-        const url = new URL(`${this.getBaseUrl()}/chat/completions`);
+        const { url: baseUrl, isLoopback, isTrustedPrivateHttp } = this.validateBaseUrl(this.getBaseUrl());
+        if (!apiKey && !isLoopback && !isTrustedPrivateHttp) {
+            throw new Error('API-ключ не задан.');
+        }
+        const url = new URL(`${baseUrl}/chat/completions`);
+        const cfg = vscode.workspace?.getConfiguration?.('normahub1c');
+        const dlpEnabled = options?.dlp?.enabled ?? (readProtectedSetting<boolean>(cfg, 'dlpEnabled', true) !== false);
+        const dlpRedactPii = options?.dlp?.redactPii ?? (readProtectedSetting<boolean>(cfg, 'dlpRedactPii', false) === true);
+        const restoreRedacted = options?.dlp?.restoreRedacted !== false;
+        const auditLogEnabled = readProtectedSetting<boolean>(cfg, 'auditLogEnabled', false) === true;
+
+        const dlpSession = new DlpScrubSession({ enabled: dlpEnabled, redactPii: dlpRedactPii });
+        const safeSystemPrompt = dlpSession.scrub(systemPrompt);
+        const safeUserPrompt = dlpSession.scrub(userPrompt);
+        const dlpSummary = dlpSession.summary();
+
+        const streaming = typeof options?.onToken === 'function';
+        const restorer = streaming && restoreRedacted
+            ? dlpSession.createStreamRestorer(options!.onToken!)
+            : undefined;
+        let lastDiagnostics: CompletionDiagnostics | undefined;
+        const attemptOptions: CompletionRequestOptions | undefined = options
+            ? {
+                ...options,
+                onDiagnostics: diagnostics => {
+                    lastDiagnostics = diagnostics;
+                    options.onDiagnostics?.(diagnostics);
+                },
+                onToken: restorer ? restorer.onToken : options.onToken,
+            }
+            : undefined;
+
+        const { ca, proxyUrl: configuredProxy } = this.readNetworkExtras();
+        const proxyUrl = resolveProxyForTarget(url, configuredProxy, undefined, this.readEndpointPolicy().airGappedOnly);
         const payload = JSON.stringify({
             model,
             messages: [
-                { role: 'system', content: systemPrompt },
-                { role: 'user', content: userPrompt }
+                { role: 'system', content: safeSystemPrompt },
+                { role: 'user', content: safeUserPrompt }
             ],
             temperature,
             max_tokens: maxTokens,
+            ...(streaming ? { stream: true } : {}),
             ...boundedCompletionControls(model)
         });
 
-        for (let attempt = 1; attempt <= (options?.retry ? 2 : 1); attempt++) {
-            if (signal?.aborted) throw new CompletionCancelledError();
-            const remainingMs = deadline - performance.now();
-            if (remainingMs <= 0) throw new Error('Таймаут запроса к шлюзу NormaHub');
-            try {
-                return await this.completeOnce(apiKey, url, payload, maxTokens, Math.min(timeoutMs, remainingMs), options);
-            } catch (error) {
+        let outcomeStatus: 'ok' | 'error' | 'cancelled' = 'error';
+        try {
+            for (let attempt = 1; attempt <= (options?.retry ? 2 : 1); attempt++) {
                 if (signal?.aborted) throw new CompletionCancelledError();
-                if (error instanceof NormaHubHttpError || error instanceof NormaHubTransportError) error.attempts = attempt;
-                if (attempt !== 1 || !options?.retry || !isRetryableGatewayFailure(error, options.retry.retryUncertain)) throw error;
-                const retryAfter = error instanceof NormaHubHttpError ? error.retryAfterMs : undefined;
-                const backoffMs = 500 + Math.floor(Math.random() * 250);
-                const delayMs = Math.max(backoffMs, retryAfter ?? 0);
-                if (delayMs + Math.min(timeoutMs, 1000) >= deadline - performance.now()) throw error;
-                options.retry.beforeRetry?.();
-                try { options.onRetry?.({ attempt: 2, delayMs, uncertain: error instanceof NormaHubTransportError || error instanceof NormaHubHttpError && error.status === 408 }); } catch { /* UI progress cannot change retry policy. */ }
-                await waitForRetry(delayMs, signal);
-                if (signal?.aborted) throw new CompletionCancelledError();
-                options.retry.beforeRetry?.();
+                const remainingMs = deadline - performance.now();
+                if (remainingMs <= 0) throw new Error('Таймаут запроса к шлюзу NormaHub');
+                try {
+                    const rawResponse = await this.completeOnce(
+                        apiKey,
+                        url,
+                        payload,
+                        maxTokens,
+                        Math.min(timeoutMs, remainingMs),
+                        streaming,
+                        attemptOptions,
+                        ca,
+                        proxyUrl
+                    );
+                    const finalResponse = restorer
+                        ? restorer.flush(rawResponse)
+                        : (restoreRedacted ? dlpSession.restore(rawResponse) : rawResponse);
+                    outcomeStatus = 'ok';
+                    return finalResponse;
+                } catch (error) {
+                    if (signal?.aborted) throw new CompletionCancelledError();
+                    if (error instanceof NormaHubHttpError || error instanceof NormaHubTransportError) error.attempts = attempt;
+                    if (attempt !== 1 || !options?.retry || !isRetryableGatewayFailure(error, options.retry.retryUncertain)) throw error;
+                    const retryAfter = error instanceof NormaHubHttpError ? error.retryAfterMs : undefined;
+                    const backoffMs = 500 + Math.floor(Math.random() * 250);
+                    const delayMs = Math.max(backoffMs, retryAfter ?? 0);
+                    if (delayMs + Math.min(timeoutMs, 1000) >= deadline - performance.now()) throw error;
+                    options.retry.beforeRetry?.();
+                    try { options.onRetry?.({ attempt: 2, delayMs, uncertain: error instanceof NormaHubTransportError || error instanceof NormaHubHttpError && error.status === 408 }); } catch { /* UI progress cannot change retry policy. */ }
+                    await waitForRetry(delayMs, signal);
+                    if (signal?.aborted) throw new CompletionCancelledError();
+                    options.retry.beforeRetry?.();
+                }
             }
+            throw new Error('Запрос к NormaHub не завершён.');
+        } catch (err) {
+            outcomeStatus = this.isCancelledError(err) ? 'cancelled' : 'error';
+            throw err;
+        } finally {
+            recordSecurityAuditEvent({
+                timestamp: new Date().toISOString(),
+                endpointHost: url.host,
+                model,
+                streaming,
+                status: outcomeStatus,
+                dlpRedactions: dlpSummary.totalRedactions,
+                dlpCategories: dlpSummary.categories,
+                ...(lastDiagnostics?.promptTokens !== undefined ? { promptTokens: lastDiagnostics.promptTokens } : {}),
+                ...(lastDiagnostics?.completionTokens !== undefined ? { completionTokens: lastDiagnostics.completionTokens } : {}),
+                durationMs: Math.round(performance.now() - startedAt),
+            }, auditLogEnabled);
         }
-        throw new Error('Запрос к NormaHub не завершён.');
     }
 
     private static completeOnce(
-        apiKey: string, url: URL, payload: string, maxTokens: number, timeoutMs: number, options?: CompletionRequestOptions
+        apiKey: string,
+        url: URL,
+        payload: string,
+        maxTokens: number,
+        timeoutMs: number,
+        streaming: boolean,
+        options?: CompletionRequestOptions,
+        ca?: string[],
+        proxyUrl?: URL
     ): Promise<string> {
         const signal = options?.signal;
         return new Promise((resolve, reject) => {
             let settled = false;
             let deadlineTimer: NodeJS.Timeout | undefined;
             let requestId: string | undefined;
+            let sseParser: SseStreamParser | undefined;
+            let activeReq: http.ClientRequest | undefined;
+            let releaseDispatch: (() => void) | undefined;
+
+            const cleanup = () => {
+                if (deadlineTimer) clearTimeout(deadlineTimer);
+                try { signal?.removeEventListener('abort', onAbort); } catch (_) {}
+                try { releaseDispatch?.(); } catch (_) {}
+            };
             const settleResolve = (v: string) => {
                 if (!settled) { settled = true; cleanup(); resolve(v); }
             };
             const settleReject = (e: Error) => {
                 if (!settled) { settled = true; cleanup(); reject(e); }
             };
-
-            const req = https.request(
-                url,
-                {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'Authorization': `Bearer ${apiKey}`,
-                        'Content-Length': Buffer.byteLength(payload)
-                    },
-                    timeout: timeoutMs
-                },
-                (res) => {
-                    requestId = safeGatewayRequestId(res.headers?.['x-request-id']);
-                    let data = '';
-                    const decoder = new StringDecoder('utf8');
-                    res.on('data', chunk => {
-                        if (settled) return;
-                        data += typeof chunk === 'string' ? chunk : decoder.write(chunk);
-                        if (data.length > 2 * 1024 * 1024) { settleReject(new Error('Ответ шлюза превышает допустимый размер.')); req.destroy(); }
-                    });
-                    res.on('error', () => settleReject(new NormaHubTransportError('interrupted', requestId)));
-                    res.on('aborted', () => settleReject(new NormaHubTransportError('interrupted', requestId)));
-                    res.on('end', () => {
-                        if (settled) return;
-                        data += decoder.end();
-                        if (res.statusCode && res.statusCode >= 200 && res.statusCode < 300) {
-                            try {
-                                const parsed = JSON.parse(data);
-                                const finish = parsed.choices?.[0]?.finish_reason;
-                                const diagnostics: CompletionDiagnostics = Object.freeze({
-                                    finishReason: finish === 'stop' || finish === 'length' ? finish : finish == null ? 'missing' : 'other',
-                                    maxTokens,
-                                    ...(tokenCount(parsed.usage?.prompt_tokens) !== undefined ? { promptTokens: tokenCount(parsed.usage.prompt_tokens) } : {}),
-                                    ...(tokenCount(parsed.usage?.completion_tokens) !== undefined ? { completionTokens: tokenCount(parsed.usage.completion_tokens) } : {}),
-                                    ...(tokenCount(parsed.usage?.completion_tokens_details?.reasoning_tokens) !== undefined
-                                        ? { reasoningTokens: tokenCount(parsed.usage.completion_tokens_details.reasoning_tokens) } : {})
-                                });
-                                try { options?.onDiagnostics?.(diagnostics); } catch { /* Diagnostics cannot break inference. */ }
-                                if (finish === 'length') throw new CompletionTruncatedError(diagnostics);
-                                const content = parsed.choices?.[0]?.message?.content || '';
-                                if (typeof content !== 'string') throw new Error('Ожидался текстовый ответ модели');
-                                settleResolve(content);
-                            } catch (e: unknown) {
-                                settleReject(e instanceof CompletionTruncatedError ? e : new Error(e instanceof Error && e.message === 'Ожидался текстовый ответ модели' ? e.message : 'Ошибка парсинга ответа шлюза.'));
-                            }
-                        } else {
-                            settleReject(new NormaHubHttpError(res.statusCode ?? 0, safeErrorCode(data),
-                                requestId, retryAfterMs(res.headers?.['retry-after'])));
-                        }
-                    });
-                }
-            );
+            const canRetryTransport = () => !(sseParser && sseParser.receivedTokens);
 
             const onAbort = () => {
                 settleReject(new CompletionCancelledError());
-                try { req.destroy(); } catch (_) {}
+                try { activeReq?.destroy(); } catch (_) {}
             };
-
-            const cleanup = () => {
-                if (deadlineTimer) clearTimeout(deadlineTimer);
-                try { signal?.removeEventListener('abort', onAbort); } catch (_) {}
-            };
-
             signal?.addEventListener('abort', onAbort, { once: true });
             if (signal?.aborted) { onAbort(); return; }
 
-            req.on('error', (err: NodeJS.ErrnoException) => {
-                // Node emits the abort-driven socket error after destroy(); map it to cancellation.
-                if (signal?.aborted) {
-                    settleReject(new CompletionCancelledError());
-                } else {
-                    const transient = ['ECONNRESET', 'ETIMEDOUT', 'EAI_AGAIN', 'ENOTFOUND', 'ECONNREFUSED', 'EPIPE', 'ENETUNREACH', 'EHOSTUNREACH'].includes(err.code ?? '');
-                    settleReject(new NormaHubTransportError('network', requestId, transient));
-                }
-            });
-            req.on('timeout', () => {
-                settleReject(new NormaHubTransportError('timeout', requestId));
-                try { req.destroy(); } catch (_) {}
-            });
-
             deadlineTimer = setTimeout(() => {
-                settleReject(new NormaHubTransportError('timeout', requestId));
-                try { req.destroy(); } catch (_) {}
+                settleReject(new NormaHubTransportError('timeout', requestId, canRetryTransport()));
+                try { activeReq?.destroy(); } catch (_) {}
             }, timeoutMs);
 
-            req.write(payload);
-            req.end();
+            const headers: Record<string, string | number> = {
+                'Content-Type': 'application/json',
+                'Content-Length': Buffer.byteLength(payload)
+            };
+            if (streaming) {
+                headers['Accept'] = 'text/event-stream, application/json';
+            }
+            if (shouldAttachApiKey(apiKey, url, isLoopbackHost(url.hostname))) {
+                headers['Authorization'] = `Bearer ${apiKey}`;
+            }
+
+            const onResponse = (res: http.IncomingMessage) => {
+                requestId = safeGatewayRequestId(res.headers?.['x-request-id']);
+                const statusCode = res.statusCode ?? 0;
+                const isSuccess = statusCode >= 200 && statusCode < 300;
+                const contentType = String(res.headers?.['content-type'] || '').toLowerCase();
+                if (streaming && isSuccess) {
+                    sseParser = new SseStreamParser(MAX_SSE_BODY_BYTES);
+                }
+                let sseMode: boolean | undefined = !sseParser
+                    ? false
+                    : contentType.includes('text/event-stream')
+                        ? true
+                        : contentType.includes('application/json')
+                            ? false
+                            : undefined;
+
+                let data = '';
+                const decoder = new StringDecoder('utf8');
+                const probeChunks: Array<Buffer | string> = [];
+                let probeText = '';
+                let totalBytes = 0;
+
+                const appendPlainChunk = (part: Buffer | string): boolean => {
+                    data += typeof part === 'string' ? part : decoder.write(part);
+                    if (data.length > MAX_SSE_BODY_BYTES) {
+                        settleReject(new Error('Ответ шлюза превышает допустимый размер.'));
+                        try { activeReq?.destroy(); } catch {}
+                        return false;
+                    }
+                    return true;
+                };
+
+                const feedSseChunk = (part: Buffer | string): boolean => {
+                    try {
+                        sseParser!.feed(part, options?.onToken);
+                        return true;
+                    } catch (err: unknown) {
+                        const mapped = err instanceof SseMidStreamError
+                            ? new NormaHubHttpError(502, err.code, requestId, undefined, canRetryTransport())
+                            : err instanceof Error ? err : new Error('Ошибка чтения потока шлюза.');
+                        settleReject(mapped);
+                        try { activeReq?.destroy(); } catch {}
+                        return false;
+                    }
+                };
+
+                res.on('data', chunk => {
+                    if (settled) return;
+                    const incomingLen = typeof chunk === 'string' ? Buffer.byteLength(chunk, 'utf8') : chunk.length;
+                    totalBytes += incomingLen;
+                    if (sseMode === true) {
+                        feedSseChunk(chunk);
+                        return;
+                    }
+                    if (sseMode === undefined) {
+                        if (totalBytes > MAX_SSE_BODY_BYTES) {
+                            settleReject(new Error('Ответ шлюза превышает допустимый размер.'));
+                            try { activeReq?.destroy(); } catch {}
+                            return;
+                        }
+                        probeChunks.push(chunk);
+                        probeText += typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString('latin1');
+                        const trimmed = probeText.trimStart();
+                        if (!trimmed && probeText.length <= 64) {
+                            return;
+                        }
+                        if (trimmed.startsWith('data:') || trimmed.startsWith(':') || trimmed.startsWith('event:')) {
+                            sseMode = true;
+                            probeText = '';
+                            for (const buffered of probeChunks.splice(0)) {
+                                if (!feedSseChunk(buffered)) return;
+                            }
+                        } else if (trimmed.startsWith('{') || trimmed.startsWith('[') || probeText.length > 64) {
+                            sseMode = false;
+                            probeText = '';
+                            for (const buffered of probeChunks.splice(0)) {
+                                if (!appendPlainChunk(buffered)) return;
+                            }
+                        }
+                        return;
+                    }
+                    appendPlainChunk(chunk);
+                });
+
+                res.on('error', () => settleReject(new NormaHubTransportError('interrupted', requestId, canRetryTransport())));
+                res.on('aborted', () => settleReject(new NormaHubTransportError('interrupted', requestId, canRetryTransport())));
+                res.on('end', () => {
+                    if (settled) return;
+                    if (sseMode === undefined) {
+                        sseMode = false;
+                        for (const buffered of probeChunks.splice(0)) {
+                            if (!appendPlainChunk(buffered)) return;
+                        }
+                    }
+
+                    if (sseMode && sseParser) {
+                        try {
+                            const state = sseParser.end(options?.onToken);
+                            const finish = state.finishReason;
+                            const diagnostics: CompletionDiagnostics = Object.freeze({
+                                finishReason: finish === 'stop' || finish === 'length' ? finish : finish == null ? 'missing' : 'other',
+                                maxTokens,
+                                ...(state.usage?.promptTokens !== undefined ? { promptTokens: state.usage.promptTokens } : {}),
+                                ...(state.usage?.completionTokens !== undefined ? { completionTokens: state.usage.completionTokens } : {}),
+                                ...(state.usage?.reasoningTokens !== undefined ? { reasoningTokens: state.usage.reasoningTokens } : {})
+                            });
+                            try { options?.onDiagnostics?.(diagnostics); } catch { /* Diagnostics cannot break inference. */ }
+                            if (finish === 'length') throw new CompletionTruncatedError(diagnostics);
+                            settleResolve(state.content);
+                        } catch (e: unknown) {
+                            if (e instanceof CompletionTruncatedError) {
+                                settleReject(e);
+                            } else if (e instanceof SseMidStreamError) {
+                                settleReject(new NormaHubHttpError(502, e.code, requestId, undefined, canRetryTransport()));
+                            } else {
+                                settleReject(e instanceof Error && e.message === 'Ответ шлюза превышает допустимый размер.' ? e : new Error('Ошибка парсинга ответа шлюза.'));
+                            }
+                        }
+                        return;
+                    }
+
+                    data += decoder.end();
+                    if (isSuccess) {
+                        try {
+                            const parsed = JSON.parse(data);
+                            const finish = parsed.choices?.[0]?.finish_reason;
+                            const diagnostics: CompletionDiagnostics = Object.freeze({
+                                finishReason: finish === 'stop' || finish === 'length' ? finish : finish == null ? 'missing' : 'other',
+                                maxTokens,
+                                ...(tokenCount(parsed.usage?.prompt_tokens) !== undefined ? { promptTokens: tokenCount(parsed.usage.prompt_tokens) } : {}),
+                                ...(tokenCount(parsed.usage?.completion_tokens) !== undefined ? { completionTokens: tokenCount(parsed.usage.completion_tokens) } : {}),
+                                ...(tokenCount(parsed.usage?.completion_tokens_details?.reasoning_tokens) !== undefined
+                                    ? { reasoningTokens: tokenCount(parsed.usage.completion_tokens_details.reasoning_tokens) } : {})
+                            });
+                            try { options?.onDiagnostics?.(diagnostics); } catch { /* Diagnostics cannot break inference. */ }
+                            if (finish === 'length') throw new CompletionTruncatedError(diagnostics);
+                            const content = parsed.choices?.[0]?.message?.content || '';
+                            if (typeof content !== 'string') throw new Error('Ожидался текстовый ответ модели');
+                            if (options?.onToken && content.length > 0) {
+                                try { options.onToken(content, content); } catch { /* Listener errors cannot abort completion. */ }
+                            }
+                            settleResolve(content);
+                        } catch (e: unknown) {
+                            settleReject(e instanceof CompletionTruncatedError ? e : new Error(e instanceof Error && e.message === 'Ожидался текстовый ответ модели' ? e.message : 'Ошибка парсинга ответа шлюза.'));
+                        }
+                    } else {
+                        settleReject(new NormaHubHttpError(statusCode, safeErrorCode(data),
+                            requestId, retryAfterMs(res.headers?.['retry-after'])));
+                    }
+                });
+            };
+
+            const attachReqHandlers = (req: http.ClientRequest) => {
+                activeReq = req;
+                req.on('error', (err: NodeJS.ErrnoException) => {
+                    if (signal?.aborted) {
+                        settleReject(new CompletionCancelledError());
+                    } else {
+                        const transient = ['ECONNRESET', 'ETIMEDOUT', 'EAI_AGAIN', 'ENOTFOUND', 'ECONNREFUSED', 'EPIPE', 'ENETUNREACH', 'EHOSTUNREACH'].includes(err.code ?? '');
+                        settleReject(new NormaHubTransportError('network', requestId, transient && canRetryTransport()));
+                    }
+                });
+                req.on('timeout', () => {
+                    settleReject(new NormaHubTransportError('timeout', requestId, canRetryTransport()));
+                    try { req.destroy(); } catch (_) {}
+                });
+                req.write(payload);
+                req.end();
+            };
+
+            releaseDispatch = dispatchCorporateRequest({
+                url,
+                method: 'POST',
+                headers,
+                timeoutMs,
+                ca,
+                proxyUrl,
+                signal,
+                onRequest: attachReqHandlers,
+                onResponse,
+                onProxyError: err => {
+                    if (signal?.aborted || err.message === 'Completion request cancelled') {
+                        settleReject(new CompletionCancelledError());
+                        return;
+                    }
+                    settleReject(new NormaHubTransportError('network', requestId, false));
+                },
+            });
+            if (settled) releaseDispatch();
         });
     }
 }

@@ -1,5 +1,9 @@
 import { bslString, identifier } from './shared/bsl/text';
 import { methodParameter } from './shared/bsl/parameters';
+import {
+    analyzeCfeUpgradeConflicts,
+    generateChangeAndValidateInterceptor,
+} from './features/cfe/model/cfeToolkit';
 
 /**
  * 1C:Enterprise Configuration Extension (cfe) Code Generator.
@@ -8,9 +12,9 @@ import { methodParameter } from './shared/bsl/parameters';
  * 1. &Вместо with ПродолжитьВызов(...)
  * 2. &Перед with precondition checks and Отказ flag handling
  * 3. &После with post-processing and event logging
- * 4. &ИзменениеИКонтроль is refused without the original method
+ * 4. &ИзменениеИКонтроль with #Вставка/#Удаление from verified original vendor method
  * 5. Managed Form extension scaffolds (ПриСозданииНаСервере, dynamic UI injection)
- * 6. Automatic signature inference for well-known 1C event handlers
+ * 6. Automatic signature inference and 3-way CFE upgrade conflict analysis
  */
 
 export type ExtensionDirective = 'Вместо' | 'Перед' | 'После' | 'ИзменениеИКонтроль';
@@ -24,6 +28,9 @@ export interface ExtensionMethodOptions {
     description?: string;
     customLogic?: string;
     compilationDirective?: '&НаКлиенте' | '&НаСервере' | '&НаКлиентеНаСервереБезКонтекста' | '&НаСервереБезКонтекста';
+    originalMethodCode?: string;
+    removeSnippet?: string;
+    insertAfterSnippet?: string;
 }
 
 const CANONICAL_SIGNATURES: Record<string, { params: string[]; isFunction?: boolean; defaultDirective?: string }> = {
@@ -40,17 +47,26 @@ const CANONICAL_SIGNATURES: Record<string, { params: string[]; isFunction?: bool
 };
 
 export class ExtensionGenerator {
+    public static readonly analyzeUpgradeConflicts = analyzeCfeUpgradeConflicts;
+
     /**
      * Generates a scaffold; known-event inference is case insensitive and module scoped.
      */
     public static generateInterceptor(options: ExtensionMethodOptions): string {
         options = { ...options, targetMethod: identifier(options.targetMethod, 'Перехватываемый метод') };
         if (!['МодульОбъекта', 'МодульФормы', 'ОбщийМодуль', 'МодульМенеджера'].includes(options.moduleType)) throw new Error('Укажите поддерживаемый тип модуля.');
-        if (!['Вместо', 'Перед', 'После'].includes(options.directive)) {
-            throw new Error('&ИзменениеИКонтроль требует исходного метода поставщика. Создайте такой перехват в Конфигураторе; генерация без исходника недоступна.');
+        if (options.directive === 'ИзменениеИКонтроль') {
+            return generateChangeAndValidateInterceptor({
+                targetMethod: options.targetMethod,
+                originalMethodCode: options.originalMethodCode,
+                customLogic: options.customLogic,
+                removeSnippet: options.removeSnippet,
+                insertAfterSnippet: options.insertAfterSnippet,
+                compilationDirective: options.compilationDirective,
+            });
         }
-        if (options.isFunction && options.directive !== 'Вместо') {
-            throw new Error('Для функции поддерживается &Вместо с возвратом результата.');
+        if (!['Вместо', 'Перед', 'После'].includes(options.directive)) {
+            throw new Error('Укажите поддерживаемую директиву расширения (&Вместо, &Перед, &После или &ИзменениеИКонтроль).');
         }
         const known = Object.entries(CANONICAL_SIGNATURES).find(([name]) => name.toLowerCase() === options.targetMethod.toLowerCase());
         const signature = known?.[1];
@@ -61,7 +77,10 @@ export class ExtensionGenerator {
         }
 
         if (canonical && !!canonical.isFunction !== options.isFunction) throw new Error('Вид метода не соответствует сигнатуре события платформы.');
-        const isFunc = canonical ? !!canonical.isFunction : options.isFunction;
+        // In 1C CFE, &Перед/&После interceptors MUST be declared as Процедура even when the intercepted vendor method is a Функция.
+        const isFunc = (options.directive === 'Перед' || options.directive === 'После')
+            ? false
+            : (canonical ? !!canonical.isFunction : options.isFunction);
         const keyword = isFunc ? 'Функция' : 'Процедура';
         const endKeyword = isFunc ? 'КонецФункции' : 'КонецПроцедуры';
         const parsed = (params || []).map(methodParameter);

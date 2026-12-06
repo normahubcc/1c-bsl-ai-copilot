@@ -1,10 +1,13 @@
 """Sidecar adapters. All local tools use the same bundled TypeScript core as MCP/IDE."""
 
-import json
 import http.client
+import ipaddress
+import json
 import os
 import random
+import re
 import shutil
+import socket
 import ssl
 import subprocess
 import threading
@@ -15,13 +18,35 @@ import urllib.request
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 _slots = threading.BoundedSemaphore(4)
 _NON_RETRYABLE_GATEWAY_CODES = {
     "streaming_not_enabled", "provider_not_configured", "budget_exceeded", "insufficient_balance",
     "invalid_api_key", "model_not_allowed", "model_unavailable", "scope_not_allowed", "invalid_request",
 }
+_PRIVATE_HOST_SUFFIXES = (".local", ".internal", ".corp", ".lan", ".intranet")
+_PEM_KEY_RE = re.compile(
+    r"-----BE" + r"GIN (?:[A-Z0-9]+ )?PRI" + r"VATE KEY-----[\s\S]*?-----END (?:[A-Z0-9]+ )?PRI" + r"VATE KEY-----"
+)
+_CONN_PWD_RE = re.compile(
+    r'((?:Pwd|Password|Пароль)\s*=\s*)((?:""(?:""""|[^"\r\n])*""|"(?:""|[^"\r\n])*"|\'[^\'\r\n]*\'|[^;"\'\r\n]*[^\s;"\'\r\n]))',
+    re.IGNORECASE,
+)
+_URL_CREDS_RE = re.compile(r"((?:https?|postgres(?:ql)?|redis|amqp|mongodb)://[^/\s:@]*:)([^/\s@]+)(@)", re.IGNORECASE)
+_BEARER_RE = re.compile(r"((?:Bearer|Basic)\s+)([A-Za-z0-9._~+/=-]{12,})", re.IGNORECASE)
+_KNOWN_TOKEN_RE = re.compile(
+    r"(?:nr" + r"_hub_[A-Za-z0-9_-]{10,}"
+    r"|ovsx" + r"at_[A-Za-z0-9]{12,}"
+    r"|sk-(?:proj-|ant-)?[A-Za-z0-9_-]{20,}"
+    r"|gh[pousr]_[A-Za-z0-9_]{20,}"
+    r"|glpat-[A-Za-z0-9_-]{16,}"
+    r"|AKIA[0-9A-Z]{16}"
+    r"|\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b)"
+)
+_SNILS_RE = re.compile(r"\b\d{3}-\d{3}-\d{3}[ -]\d{2}\b")
+_INN_RE = re.compile(r'((?:ИНН|INN)\s*[:=#>]?\s*(?:""|["\'«])?)(\d{10}|\d{12})(?!\d)', re.IGNORECASE)
+_EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
 
 
 class _NoGatewayRedirect(urllib.request.HTTPRedirectHandler):
@@ -30,8 +55,27 @@ class _NoGatewayRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
+def _env_flag(name: str, default: bool = False) -> bool:
+    raw = os.getenv(name)
+    if raw is None:
+        return default
+    return raw.strip().lower() in ("1", "true", "yes", "on")
+
+
 def _open_gateway(req, timeout):
-    return urllib.request.build_opener(_NoGatewayRedirect()).open(req, timeout=timeout)
+    handlers: List[Any] = [_NoGatewayRedirect()]
+    ca_bundle = os.getenv("NORMAHUB_CA_BUNDLE", "").strip()
+    if ca_bundle:
+        ctx = ssl.create_default_context(cafile=ca_bundle)
+        handlers.append(urllib.request.HTTPSHandler(context=ctx))
+    proxy_url = os.getenv("NORMAHUB_PROXY_URL", "").strip()
+    req_host = (urllib.parse.urlparse(getattr(req, "full_url", "") or "").hostname or "").rstrip(".").lower()
+    if proxy_url and req_host not in ("127.0.0.1", "localhost", "::1"):
+        parsed_proxy = urllib.parse.urlparse(proxy_url)
+        proxy_host = (parsed_proxy.hostname or "").rstrip(".").lower()
+        if not _is_blocked_metadata_host(proxy_host):
+            handlers.append(urllib.request.ProxyHandler({"http": proxy_url, "https": proxy_url}))
+    return urllib.request.build_opener(*handlers).open(req, timeout=timeout)
 
 
 def _read_gateway_body(response, deadline, limit=2 * 1024 * 1024):
@@ -79,6 +123,121 @@ def _retry_after_seconds(error: urllib.error.HTTPError) -> float:
         return max(0.0, (date - datetime.now(timezone.utc)).total_seconds())
     except (ValueError, TypeError, OverflowError):
         return 0.0
+
+
+def _is_blocked_metadata_host(host: str) -> bool:
+    host = (host or "").strip().rstrip(".").lower()
+    if host in ("metadata.google.internal", "100.100.100.200", "fd00:ec2::254", "0.0.0.0"):
+        return True
+    ip_obj = None
+    try:
+        ip_obj = ipaddress.ip_address(host)
+    except ValueError:
+        # Handle non-canonical decimal/octal/hex IPv4 forms (e.g. 2852039166 for 169.254.169.254) offline.
+        try:
+            packed = socket.inet_aton(host)
+            ip_obj = ipaddress.IPv4Address(packed)
+        except OSError:
+            ip_obj = None
+    if ip_obj is None:
+        return False
+    if ip_obj.is_link_local or ip_obj.is_unspecified:
+        return True
+    if isinstance(ip_obj, ipaddress.IPv6Address) and ip_obj.ipv4_mapped is not None:
+        return ip_obj.ipv4_mapped.is_link_local
+    return False
+
+
+def _is_private_or_internal_host(host: str) -> bool:
+    host = (host or "").strip().rstrip(".").lower()
+    if not host or _is_blocked_metadata_host(host) or host in ("127.0.0.1", "localhost", "::1"):
+        return False
+    try:
+        ip_obj = ipaddress.ip_address(host)
+        return ip_obj.is_private and not ip_obj.is_link_local and not ip_obj.is_loopback
+    except ValueError:
+        return any(host.endswith(suffix) for suffix in _PRIVATE_HOST_SUFFIXES)
+
+
+def _validate_base_url(base_url: str) -> Tuple[str, bool]:
+    if not isinstance(base_url, str) or not base_url.strip():
+        raise ValueError("Некорректный baseUrl: адрес не задан.")
+    cleaned = base_url.strip().rstrip("/")
+    parsed = urllib.parse.urlparse(cleaned)
+    scheme = (parsed.scheme or "").lower()
+    if scheme not in ("https", "http"):
+        raise ValueError(
+            "Поддерживаются только схемы https:// и локальный loopback http:// (схемы file:// и др. запрещены)."
+        )
+    host = (parsed.hostname or "").rstrip(".").lower()
+    if not host:
+        raise ValueError("Некорректный baseUrl: отсутствует хост.")
+    if _is_blocked_metadata_host(host):
+        raise ValueError("Обращение к link-local / metadata IP (169.254.169.254) запрещено.")
+    is_loopback = host in ("127.0.0.1", "localhost", "::1")
+    is_private_http = scheme == "http" and _env_flag("NORMAHUB_ALLOW_PRIVATE_HTTP", False) and _is_private_or_internal_host(host)
+    if scheme == "http" and not is_loopback and not is_private_http:
+        raise ValueError(
+            "HTTP разрешён только для локального loopback (127.0.0.1, localhost, [::1]). "
+            "Для удалённых серверов используйте HTTPS."
+        )
+    if _env_flag("NORMAHUB_AIR_GAPPED_ONLY", False) and not is_loopback and not _is_private_or_internal_host(host):
+        raise ValueError("Включён режим NORMAHUB_AIR_GAPPED_ONLY: внешние облачные шлюзы запрещены.")
+    return cleaned, (is_loopback or is_private_http)
+
+
+def _unwrap_quoted_secret(raw: str) -> Tuple[str, str, str]:
+    if raw.startswith('""') and raw.endswith('""') and len(raw) >= 4:
+        return '""', raw[2:-2], '""'
+    if (raw.startswith('"') and raw.endswith('"')) or (raw.startswith("'") and raw.endswith("'")):
+        return raw[0], raw[1:-1], raw[-1]
+    return "", raw, ""
+
+
+def _scrub_outbound_prompts(system_prompt: str, user_prompt: str) -> Tuple[str, str, Dict[str, str]]:
+    if not _env_flag("NORMAHUB_DLP_ENABLED", True):
+        return system_prompt, user_prompt, {}
+    redact_pii = _env_flag("NORMAHUB_DLP_REDACT_PII", False)
+    mapping: Dict[str, str] = {}
+    reverse: Dict[str, str] = {}
+
+    def register(secret: str, prefix: str) -> str:
+        if not secret or secret.startswith("<REDACTED_"):
+            return secret
+        if secret in reverse:
+            return reverse[secret]
+        token = f"<REDACTED_{prefix}_{len(mapping) + 1}>"
+        reverse[secret] = token
+        mapping[token] = secret
+        return token
+
+    def scrub_conn(m: re.Match) -> str:
+        open_q, inner, close_q = _unwrap_quoted_secret(m.group(2))
+        if not inner or inner.startswith("<REDACTED_"):
+            return f"{m.group(1)}{m.group(2)}"
+        return f"{m.group(1)}{open_q}{register(inner, 'SECRET')}{close_q}"
+
+    def scrub_text(text: str) -> str:
+        res = _PEM_KEY_RE.sub(lambda m: register(m.group(0), "PEM_KEY"), text)
+        res = _CONN_PWD_RE.sub(scrub_conn, res)
+        res = _URL_CREDS_RE.sub(lambda m: f"{m.group(1)}{register(m.group(2), 'SECRET')}{m.group(3)}", res)
+        res = _BEARER_RE.sub(lambda m: f"{m.group(1)}{register(m.group(2), 'TOKEN')}", res)
+        res = _KNOWN_TOKEN_RE.sub(lambda m: register(m.group(0), "TOKEN"), res)
+        if redact_pii:
+            res = _SNILS_RE.sub(lambda m: register(m.group(0), "PII_SNILS"), res)
+            res = _INN_RE.sub(lambda m: f"{m.group(1)}{register(m.group(2), 'PII_INN')}", res)
+            res = _EMAIL_RE.sub(lambda m: register(m.group(0), "PII_EMAIL"), res)
+        return res
+
+    return scrub_text(system_prompt), scrub_text(user_prompt), mapping
+
+
+def _restore_redacted(text: str, mapping: Dict[str, str]) -> str:
+    if not text or not mapping:
+        return text
+    for token, secret in mapping.items():
+        text = text.replace(token, secret)
+    return text
 
 
 def _retryable_gateway_response(status: int, code: str) -> bool:
@@ -133,10 +292,56 @@ class SidecarCore:
         return SidecarCore.run_local_tool("1c_refactor_query", {"rawQuery": raw_query})
 
     @staticmethod
-    def generate_extension_method(method_name: str, directive: str, params: Optional[List[str]] = None, is_function: bool = False) -> str:
-        return SidecarCore.run_local_tool("1c_generate_extension", {
-            "targetMethod": method_name, "directive": directive, "parameters": params or [], "isFunction": is_function,
-        })["code"]
+    def generate_extension_method(
+        method_name: str,
+        directive: str,
+        params: Optional[List[str]] = None,
+        is_function: bool = False,
+        original_method_code: str = "",
+        remove_snippet: str = "",
+        insert_after_snippet: str = "",
+        module_type: str = "",
+        custom_logic: str = "",
+    ) -> str:
+        args: Dict[str, Any] = {
+            "targetMethod": method_name,
+            "directive": directive,
+            "parameters": params or [],
+            "isFunction": is_function,
+        }
+        if module_type:
+            args["moduleType"] = module_type
+        if custom_logic:
+            args["customLogic"] = custom_logic
+        if original_method_code:
+            args["originalMethodCode"] = original_method_code
+        if remove_snippet:
+            args["removeSnippet"] = remove_snippet
+        if insert_after_snippet:
+            args["insertAfterSnippet"] = insert_after_snippet
+        return SidecarCore.run_local_tool("1c_generate_extension", args)["code"]
+
+    @staticmethod
+    def inspect_query(query_text: str) -> Dict[str, Any]:
+        return SidecarCore.run_local_tool("1c_inspect_query", {"queryText": query_text})
+
+    @staticmethod
+    def search_bsp(query: str = "", workspace_path: str = "") -> Dict[str, Any]:
+        args: Dict[str, Any] = {}
+        if query:
+            args["query"] = query
+        if workspace_path:
+            args["workspacePath"] = workspace_path
+        return SidecarCore.run_local_tool("1c_bsp_search", args)
+
+    @staticmethod
+    def scan_metadata(workspace_path: str, kind: str = "", query: str = "", compact: bool = True, offset: int = 0, limit: int = 100) -> Dict[str, Any]:
+        args: Dict[str, Any] = {"workspacePath": workspace_path, "compact": compact, "offset": offset, "limit": limit}
+        if kind:
+            args["kind"] = kind
+        if query:
+            args["query"] = query
+        return SidecarCore.run_local_tool("1c_scan_metadata", args)
 
     @staticmethod
     def generate_bdd_feature(doc_name: str, tabular_section: str = "", register_name: str = "", prompt: str = "", steps_text: str = "") -> str:
@@ -145,9 +350,62 @@ class SidecarCore:
         })["feature"]
 
     @staticmethod
-    def analyze_tech_log(raw_log: str) -> Dict[str, Any]:
-        result = SidecarCore.run_local_tool("1c_analyze_tech_log", {"rawLog": raw_log})
-        return {"events_count": result["eventsFound"], "diagnoses_count": result["diagnosesCount"], "diagnoses": result["diagnoses"], "report": result["report"]}
+    def analyze_tech_log(raw_log: str = "", log_path: str = "", workspace_path: str = "") -> Dict[str, Any]:
+        args: Dict[str, Any] = {}
+        if log_path:
+            args["logPath"] = log_path
+            if workspace_path:
+                args["workspacePath"] = workspace_path
+        else:
+            args["rawLog"] = raw_log
+        result = SidecarCore.run_local_tool("1c_analyze_tech_log", args)
+        return {
+            "events_count": result["eventsFound"],
+            "diagnoses_count": result["diagnosesCount"],
+            "diagnoses": result["diagnoses"],
+            "lock_graph": result.get("lockGraph"),
+            "top_offenders": result.get("topOffenders"),
+            "report": result["report"],
+        }
+
+    @staticmethod
+    def inspect_skd(schema_xml: str = "", schema_path: str = "", workspace_path: str = "") -> Dict[str, Any]:
+        args: Dict[str, Any] = {}
+        if schema_xml:
+            args["schemaXml"] = schema_xml
+        if schema_path:
+            args["schemaPath"] = schema_path
+        if workspace_path:
+            args["workspacePath"] = workspace_path
+        return SidecarCore.run_local_tool("1c_inspect_skd", args)
+
+    @staticmethod
+    def analyze_cfe_upgrade(extension_module_code: str, new_vendor_module_code: str, old_vendor_module_code: str = "") -> Dict[str, Any]:
+        args: Dict[str, Any] = {
+            "extensionModuleCode": extension_module_code,
+            "newVendorModuleCode": new_vendor_module_code,
+        }
+        if old_vendor_module_code:
+            args["oldVendorModuleCode"] = old_vendor_module_code
+        return SidecarCore.run_local_tool("1c_analyze_cfe_upgrade", args)
+
+    @staticmethod
+    def generate_logcfg(preset: str = "full_incident", log_dir: str = "", history_hours: int = 24, slow_sql_ms: int = 1000) -> Dict[str, Any]:
+        args: Dict[str, Any] = {"preset": preset, "historyHours": history_hours, "slowSqlMs": slow_sql_ms}
+        if log_dir:
+            args["logDir"] = log_dir
+        return SidecarCore.run_local_tool("1c_generate_logcfg", args)
+
+    @staticmethod
+    def review_git_diff(workspace_path: str = "", diff_text: str = "", staged: bool = False, base_ref: str = "") -> Dict[str, Any]:
+        args: Dict[str, Any] = {"staged": staged}
+        if workspace_path:
+            args["workspacePath"] = workspace_path
+        if diff_text:
+            args["diffText"] = diff_text
+        if base_ref:
+            args["baseRef"] = base_ref
+        return SidecarCore.run_local_tool("1c_review_git_diff", args)
 
     @staticmethod
     def call_normahub_llm(
@@ -159,36 +417,33 @@ class SidecarCore:
         max_tokens: int = 1500,
         retry_uncertain: bool = False,
     ) -> str:
-        """Calls NormaHub LLM gateway directly via HTTPS."""
-        if not api_key:
+        """Calls an OpenAI-compatible LLM endpoint (HTTPS or local loopback HTTP)."""
+        normalized_base_url, is_keyless = _validate_base_url(base_url)
+        if not api_key and not is_keyless:
             raise ValueError("NORMAHUB_API_KEY не задан")
 
-        parsed = urllib.parse.urlparse(base_url)
-        if parsed.scheme != "https" or parsed.netloc.lower() != "api.normahub.cc" or parsed.path.rstrip("/") != "/v1":
-            raise ValueError(
-                "baseUrl must be the fixed NormaHub endpoint: 'https://api.normahub.cc/v1'"
-            )
-
-        url = f"{base_url.rstrip('/')}/chat/completions"
+        safe_system, safe_user, dlp_map = _scrub_outbound_prompts(system_prompt, user_prompt)
+        url = f"{normalized_base_url}/chat/completions"
         model = "deepseek-v4.1-flash-1017" if model == "deepseek-v4.1-flash" else model
         payload = json.dumps({
             "model": model,
             "messages": [
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_prompt}
+                {"role": "system", "content": safe_system},
+                {"role": "user", "content": safe_user}
             ],
             "temperature": 0.1,
             "max_tokens": max_tokens,
             **({"reasoning_effort": "low"} if model == "deepseek-v4.1-flash-1017" else {}),
         }).encode("utf-8")
 
+        headers = {"Content-Type": "application/json"}
+        if api_key:
+            headers["Authorization"] = f"Bearer {api_key}"
+
         req = urllib.request.Request(
             url,
             data=payload,
-            headers={
-                "Content-Type": "application/json",
-                "Authorization": f"Bearer {api_key}"
-            },
+            headers=headers,
             method="POST"
         )
 
@@ -206,7 +461,7 @@ class SidecarCore:
                     result = choice["message"]["content"]
                     if not isinstance(result, str) or not result.strip():
                         raise ValueError("Модель вернула пустой ответ.")
-                    return result
+                    return _restore_redacted(result, dlp_map)
             except urllib.error.HTTPError as error:
                 code = _gateway_error_code(error, attempt_deadline)
                 delay = max(0.5 + random.random() * 0.25, _retry_after_seconds(error))

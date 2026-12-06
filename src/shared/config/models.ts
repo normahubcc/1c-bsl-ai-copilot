@@ -21,3 +21,57 @@ export function resolveModel(model: unknown, fallback: string = DEFAULT_AUTOCOMP
 export function boundedCompletionControls(model: string): { reasoning_effort?: 'low' } {
     return model === DEFAULT_AUTOCOMPLETE_MODEL ? { reasoning_effort: 'low' } : {};
 }
+
+const CUSTOM_MODEL_RE = /^[A-Za-z0-9._:/@-]{1,128}$/;
+
+export function validateCustomModelId(model: unknown): string {
+    if (typeof model !== 'string') return '';
+    const trimmed = model.trim();
+    if (!trimmed) return '';
+    if (!CUSTOM_MODEL_RE.test(trimmed)) {
+        throw new Error('Некорректный идентификатор пользовательской модели (ожидаются латинские буквы, цифры и ._:/@-).');
+    }
+    return trimmed;
+}
+
+export interface PurposeModelConfig {
+    get<T>(section: string, defaultValue?: T): T | undefined;
+}
+
+/** Use custom BYOM model when a non-default gateway endpoint and valid customModel are configured. */
+export function resolveEffectiveModel(
+    configuredModel: unknown,
+    fallback: string = DEFAULT_AUTOCOMPLETE_MODEL,
+    customModel?: unknown,
+    isCustomEndpoint = false,
+    purposeCustomModel?: unknown
+): string {
+    if (isCustomEndpoint) {
+        for (const candidate of [purposeCustomModel, customModel]) {
+            try {
+                const custom = validateCustomModelId(candidate);
+                if (custom) return custom;
+            } catch {
+                // Fall through to next custom model or built-in validated model when malformed.
+            }
+        }
+    }
+    return resolveModel(configuredModel, fallback);
+}
+
+/** Resolve split custom BYOM models (`customAutocompleteModel` / `customReasoningModel`) with legacy `customModel` fallback. */
+export function resolvePurposeModel(
+    purpose: ModelPurpose,
+    config: PurposeModelConfig | undefined,
+    isCustomEndpoint = false,
+    fallback: string = purpose === 'autocompleteModel' ? DEFAULT_AUTOCOMPLETE_MODEL : 'gpt-6.1-sol'
+): string {
+    const purposeKey = purpose === 'autocompleteModel' ? 'customAutocompleteModel' : 'customReasoningModel';
+    return resolveEffectiveModel(
+        config?.get<string>(purpose),
+        fallback,
+        config?.get<string>('customModel'),
+        isCustomEndpoint,
+        config?.get<string>(purposeKey)
+    );
+}

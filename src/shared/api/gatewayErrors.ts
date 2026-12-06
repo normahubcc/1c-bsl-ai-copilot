@@ -12,7 +12,7 @@ export class NormaHubHttpError extends Error {
     readonly code?: string;
     readonly requestId?: string;
     attempts = 1;
-    constructor(readonly status: number, code?: string, requestId?: string, readonly retryAfterMs?: number) {
+    constructor(readonly status: number, code?: string, requestId?: string, readonly retryAfterMs?: number, readonly retryable = true) {
         super(`Ошибка шлюза NormaHub (HTTP ${status})`);
         this.name = 'NormaHubHttpError';
         this.code = safeGatewayCode(code);
@@ -36,6 +36,7 @@ export class NormaHubTransportError extends Error {
 export function isRetryableGatewayFailure(error: unknown, retryUncertain = false): boolean {
     if (error instanceof NormaHubTransportError) return retryUncertain && error.retryable;
     if (!(error instanceof NormaHubHttpError)) return false;
+    if (!error.retryable) return false;
     if (error.status === 501 || error.status === 505) return false;
     if (error.status === 429) return error.code === 'rate_limit_exceeded';
     if (error.status === 408) return retryUncertain;

@@ -2,18 +2,18 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.normahubcc/1c-bsl-ai-copilot",
   "title": "1C BSL AI Copilot local tools",
-  "description": "Nine local BSL tools: metadata, queries, templates, BSP, BDD drafts and tech logs.",
+  "description": "Thirteen local BSL tools: metadata, queries, SKD, CFE extensions & upgrades, BSP, BDD drafts, tech logs, logcfg.xml and git diff review.",
   "repository": {
     "url": "https://github.com/normahubcc/1c-bsl-ai-copilot",
     "source": "github"
   },
-  "version": "1.1.0",
+  "version": "2.0.0",
   "packages": [
     {
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "@normahub/1c-bsl-ai-copilot-mcp",
-      "version": "1.1.0",
+      "version": "2.0.0",
       "transport": {
         "type": "stdio"
       }

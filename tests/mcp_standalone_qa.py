@@ -8,7 +8,7 @@ from pathlib import Path
 
 package = Path(sys.argv[1]).resolve()
 manifest = json.loads((package / 'package.json').read_text())
-assert manifest['version'] == '1.1.0'
+assert manifest['version'] == '2.0.0'
 assert not manifest.get('dependencies')
 with tempfile.TemporaryDirectory(prefix='own-mcp-clean-') as tmp:
     workspace = Path(tmp)
@@ -23,6 +23,10 @@ with tempfile.TemporaryDirectory(prefix='own-mcp-clean-') as tmp:
         '1c_bsp_search': {'query': 'ЗначениеРеквизитаОбъекта'},
         '1c_generate_bdd_feature': {'entityName': 'Заказ', 'prompt': 'Сумма дублей 12'},
         '1c_analyze_tech_log': {'rawLog': '00:01.000000-1,DBPOSTGR,1,Sql=SELECT 1'},
+        '1c_review_git_diff': {'diffText': 'diff --git a/Module.bsl b/Module.bsl\n+++ b/Module.bsl\n@@ -1,0 +1,1 @@\n+Предупреждение("x");'},
+        '1c_inspect_skd': {'schemaXml': '<DataCompositionSchema><dataSet xsi:type="DataSetQuery"><name>Данные</name><query>ВЫБРАТЬ Ссылка ИЗ Справочник.Номенклатура</query></dataSet></DataCompositionSchema>'},
+        '1c_analyze_cfe_upgrade': {'extensionModuleCode': '&После("ОбработкаПроведения")\nПроцедура Расш_ОбработкаПроведения(Отказ, РежимПроведения)\nКонецПроцедуры', 'newVendorModuleCode': 'Процедура ОбработкаПроведения(Отказ, РежимПроведения) Экспорт\nКонецПроцедуры'},
+        '1c_generate_logcfg': {'preset': 'locks'},
     }
     for protocol in ['2024-11-05', '2025-11-25']:
         messages = [dict(jsonrpc='2.0', id=1, method='initialize', params=dict(protocolVersion=protocol, capabilities={}, clientInfo=dict(name='own-clean-qa', version='1.0'))),
@@ -41,10 +45,10 @@ with tempfile.TemporaryDirectory(prefix='own-mcp-clean-') as tmp:
         # Current server explicitly negotiates the older supported protocol.
         assert by_id[1]['result']['protocolVersion'] == '2024-11-05'
         assert {t['name'] for t in by_id[2]['result']['tools']} == set(calls)
-        for i in range(3, 12):
+        for i in range(3, 3 + len(calls)):
             assert by_id[i].get('result', {}).get('content') and not by_id[i]['result'].get('isError')
         assert by_id[99].get('error') or by_id[99].get('result', {}).get('isError')
         assert by_id[100]['result']['isError']
         assert by_id[101]['error']['code'] == -32602
-        assert len(replies) == 14
-        print(json.dumps(dict(requestedProtocol=protocol, negotiatedProtocol='2024-11-05', tools=9, invalidCases=3, cleanInstalled=True, modelCalled=False)))
+        assert len(replies) == len(calls) + 5
+        print(json.dumps(dict(requestedProtocol=protocol, negotiatedProtocol='2024-11-05', tools=len(calls), invalidCases=3, cleanInstalled=True, modelCalled=False)))

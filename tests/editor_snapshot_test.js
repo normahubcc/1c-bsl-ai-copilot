@@ -283,6 +283,26 @@ test('New source/trust warnings are translated without changing generated code',
     }
 });
 
+test('Large module task capture extracts the procedure around the cursor instead of truncating at byte 0', () => {
+    const padding = Array.from({ length: 500 }, (_, i) => `// Заполнитель модуля строка ${i} = ${'Х'.repeat(30)}`).join('\n');
+    const targetProc = [
+        '&НаСервере',
+        'Процедура ЦелеваяПроцедураПроведения(Отказ)',
+        '    КлючевойКомментарий = "Курсор здесь";',
+        'КонецПроцедуры',
+    ].join('\n');
+    const fullText = `${padding}\n${targetProc}\n// Хвост модуля\n`;
+    assert.ok(fullText.length > 20000);
+    const editor = makeEditor('file:///a/BigModule.bsl', fullText);
+    const targetLine = fullText.slice(0, fullText.indexOf('КлючевойКомментарий')).split('\n').length - 1;
+    editor.selection = { isEmpty: true, active: new Position(targetLine, 4), start: new Position(targetLine, 4), end: new Position(targetLine, 4) };
+    const captured = captureTaskContext();
+    assert.ok(captured.code.length <= 16000);
+    assert.ok(captured.code.includes('ЦелеваяПроцедураПроведения'), 'Captured context must include enclosing procedure');
+    assert.ok(captured.code.includes('КлючевойКомментарий'), 'Captured context must include cursor line');
+    assert.ok(!captured.code.startsWith('// Заполнитель модуля строка 0'), 'Must not start blindly from line 0 when cursor is deep in module');
+});
+
 (async () => {
     for (const { name, run } of cases) { reset(); await run(); console.log('PASS ' + name); }
     console.log(`Editor snapshot and task binding: ${cases.length} groups passed at controlled host boundaries; live IDE/gateway separate.`);

@@ -1,9 +1,12 @@
 const assert=require('node:assert/strict');
 const {EventEmitter}=require('node:events');
-const Module=require('node:module'),https=require('node:https');
-const load=Module._load;Module._load=function(name,...args){return name==='vscode'?{}:load.call(this,name,...args);};
-const {NormaHubClient,CompletionTruncatedError,NormaHubHttpError}=require('../out/normahubClient');Module._load=load;
-const {NormaHubTransportError,gatewayErrorMessage}=require('../out/shared/api/gatewayErrors');
+const Module=require('node:module'),http=require('node:http'),https=require('node:https');
+let configuredBaseUrl='';
+let configuredProxyUrl='';
+const mockVscode={workspace:{getConfiguration:section=>section==='normahub1c'?{get:(k,d)=>k==='baseUrl'?configuredBaseUrl:(k==='proxyUrl'?configuredProxyUrl:d)}:{get:(_k,d)=>d}}};
+const load=Module._load;Module._load=function(name,...args){return name==='vscode'?mockVscode:load.call(this,name,...args);};
+const {NormaHubClient,CompletionTruncatedError,NormaHubHttpError,NormaHubTransportError}=require('../out/normahubClient');Module._load=load;
+const {gatewayErrorMessage}=require('../out/shared/api/gatewayErrors');
 async function run(){
  const original=https.request; let sent;
  const simulate=async(body,event,model='test-model',options)=>{
@@ -104,6 +107,20 @@ async function run(){
   run=await scripted([{status:503,body:retryable}],{signal:aborted.signal,retry:{operationTimeoutMs:2000}});
   setTimeout(()=>aborted.abort(),20);
   await assert.rejects(run.outcome,error=>NormaHubClient.isCancelledError(error));assert.equal(run.calls(),1);
+
+  // SSE incremental stream response exercises feedSseChunk path
+  https.request=(_url,_options,callback)=>{
+   const request=new EventEmitter();request.write=()=>{};request.destroy=()=>{};
+   request.end=()=>process.nextTick(()=>{
+    const response=new EventEmitter();response.statusCode=200;response.headers={'content-type':'text/event-stream'};callback(response);
+    response.emit('data','data: {"choices":[{"delta":{"content":"Прив"}}]}\n\n');
+    response.emit('data','data: {"choices":[{"delta":{"content":"ет"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n');
+    response.emit('end');
+   });return request;
+  };
+  const sseDeltas=[];
+  assert.equal(await NormaHubClient.complete('test-key','test-model','system','user',0.1,1500,{onToken:d=>sseDeltas.push(d)}),'Привет');
+  assert.deepEqual(sseDeltas,['Прив','ет']);
  } finally {https.request=original;}
  const originalGet=https.get;
  const health=async(body,event)=>{
@@ -124,6 +141,70 @@ async function run(){
   assert.notEqual((await health('', 'error')).status,'active');
   assert.notEqual((await health('', 'aborted')).status,'active');
  } finally {https.get=originalGet;}
- console.log('AI transport: bounded task retry, permanent/budget/timeout/cancel guards, truncated and non-text responses passed.');
+
+ // BYOM baseUrl validation + local loopback HTTP without apiKey
+ configuredBaseUrl='';
+ assert.equal(NormaHubClient.getBaseUrl(),'https://api.normahub.cc/v1');
+ assert.equal(NormaHubClient.isLoopbackBaseUrl(),false);
+
+ configuredBaseUrl='https://custom-gateway.example/v1///';
+ assert.equal(NormaHubClient.getBaseUrl(),'https://custom-gateway.example/v1');
+ assert.equal(NormaHubClient.isLoopbackBaseUrl(),false);
+
+ for(const bad of ['file:///etc/passwd','ftp://example.com/v1','http://remote-unencrypted.example/v1','http://169.254.169.254/latest/meta-data','https://169.254.169.254/v1','https://[::ffff:169.254.169.254]/v1','https://2852039166/v1']){
+  configuredBaseUrl=bad;
+  assert.throws(()=>NormaHubClient.getBaseUrl(),/loopback|схемы|metadata|HTTP/);
+ }
+
+ const originalHttpRequest=http.request,originalHttpGet=http.get;
+ try{
+  configuredBaseUrl='';
+  assert.equal(NormaHubClient.allowsKeylessBaseUrl(),false);
+  for(const loopUrl of ['http://127.0.0.1:11434/v1','http://localhost:1234/v1','http://[::1]:11434/v1']){
+   configuredBaseUrl=loopUrl;
+   assert.equal(NormaHubClient.getBaseUrl(),loopUrl);
+   assert.equal(NormaHubClient.isLoopbackBaseUrl(),true);
+   assert.equal(NormaHubClient.allowsKeylessBaseUrl(),true);
+   let authHeaderPresent=false;
+   http.request=(_url,opts,cb)=>{
+    authHeaderPresent=Object.prototype.hasOwnProperty.call(opts.headers,'Authorization');
+    const req=new EventEmitter();req.write=()=>{};req.destroy=()=>{};
+    req.end=()=>process.nextTick(()=>{
+     const res=new EventEmitter();res.statusCode=200;cb(res);
+     res.emit('data',JSON.stringify({choices:[{finish_reason:'stop',message:{content:'Ollama OK'}}]}));
+     res.emit('end');
+    });
+    return req;
+   };
+   const loopResult=await NormaHubClient.complete('','llama3.1','system','user');
+   assert.equal(loopResult,'Ollama OK');
+   assert.equal(authHeaderPresent,false,'Empty apiKey on loopback must omit Authorization header');
+   http.get=(_url,opts,cb)=>{
+    authHeaderPresent=Object.prototype.hasOwnProperty.call(opts.headers,'Authorization');
+    const req=new EventEmitter();req.destroy=()=>{};
+    process.nextTick(()=>{const res=new EventEmitter();res.statusCode=200;cb(res);res.emit('data','{"data":[]}');res.emit('end');});
+    return req;
+   };
+   assert.equal((await NormaHubClient.checkBalance('')).status,'active');
+   assert.equal(authHeaderPresent,false);
+  }
+  // Proxy CONNECT errors surface gracefully for both checkBalance and complete
+  configuredBaseUrl='';
+  configuredProxyUrl='http://127.0.0.1:8888';
+  http.request=(_opts)=>{
+   const req=new EventEmitter();req.destroy=()=>{};
+   req.end=()=>process.nextTick(()=>req.emit('error',new Error('ECONNREFUSED')));
+   return req;
+  };
+  assert.equal((await NormaHubClient.checkBalance('test-key')).status,'unavailable');
+  await assert.rejects(NormaHubClient.complete('test-key','test-model','system','user'),error=>error instanceof NormaHubTransportError);
+ } finally {
+  configuredBaseUrl='';
+  configuredProxyUrl='';
+  http.request=originalHttpRequest;
+  http.get=originalHttpGet;
+ }
+
+ console.log('AI transport: bounded task retry, permanent/budget/timeout/cancel guards, truncated and non-text responses, and BYOM/loopback URL security passed.');
 }
 run().catch(e=>{console.error(e);process.exitCode=1;});

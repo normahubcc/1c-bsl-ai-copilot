@@ -28,7 +28,7 @@ export function querySources(code: string): QuerySource[] {
             // The BSL lexer emits one literal token per physical line.
             while (tokens[j + 1]?.type === BSLTokenType.STRING_LITERAL && tokens[j + 1].value.startsWith('|')) chunks.push(tokens[++j].value);
             const text = chunks.map(chunk => chunk.slice(1, chunk.endsWith('"') ? -1 : undefined).replace(/""/g, '"')).join('\n');
-            if (/^\s*(?:ВЫБРАТЬ|SELECT|УНИЧТОЖИТЬ)(?:\s|$)/i.test(text)) sources.push({text, line: token.line, dynamic});
+            if (/^\s*(?:ВЫБРАТЬ|SELECT|УНИЧТОЖИТЬ)(?:\s|$)/i.test(withoutComments(text))) sources.push({text, line: token.line, dynamic});
         }
     }
     return sources;
