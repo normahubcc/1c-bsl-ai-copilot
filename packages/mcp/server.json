@@ -2,7 +2,7 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.normahubcc/1c-copilot",
   "title": "1C Copilot local MCP tools",
-  "description": "13 local 1C/BSL MCP tools: metadata, queries, SKD, CFE, BSP, tech logs, and diff review.",
+  "description": "18 local 1C/BSL MCP tools: metadata, queries, SKD, managed forms, CFE, YAxUnit, module passport, BSP, tech logs, and CI/CD diff review.",
   "repository": {
     "url": "https://github.com/normahubcc/1c-bsl-ai-copilot",
     "source": "github"

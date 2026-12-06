@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<MetaDataObject xmlns="http://v8.1c.ru/8.3/MDClasses" xmlns:v8="http://v8.1c.ru/8.1/data/core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" version="2.16">
+	<ExternalDataProcessor uuid="7c6e0c21-9b14-4d40-9e32-a01f98000001">
+		<InternalInfo>
+			<xr:GeneratedType xmlns:xr="http://v8.1c.ru/8.3/xcf/readable" name="ExternalDataProcessorObject.NormaHubCopilot" category="Object">
+				<xr:TypeId>7c6e0c21-9b14-4d40-9e32-a01f98000002</xr:TypeId>
+				<xr:ValueId>7c6e0c21-9b14-4d40-9e32-a01f98000003</xr:ValueId>
+			</xr:GeneratedType>
+		</InternalInfo>
+		<Properties>
+			<Name>NormaHubCopilot</Name>
+			<Synonym>
+				<v8:item>
+					<v8:lang>ru</v8:lang>
+					<v8:content>1C Copilot (Norma AI &amp; Sidecar)</v8:content>
+				</v8:item>
+			</Synonym>
+			<DefaultForm>ExternalDataProcessor.NormaHubCopilot.Form.Форма</DefaultForm>
+			<AuxiliaryForm/>
+		</Properties>
+		<ChildObjects>
+			<Attribute uuid="7c6e0c21-9b14-4d40-9e32-a01f98010001">
+				<Properties><Name>ХостSidecar</Name><Synonym><v8:item><v8:lang>ru</v8:lang><v8:content>Хост Sidecar</v8:content></v8:item></Synonym><Type><v8:Type>xs:string</v8:Type><v8:StringQualifiers><v8:Length>128</v8:Length><v8:AllowedLength>Variable</v8:AllowedLength></v8:StringQualifiers></Type></Properties>
+			</Attribute>
+			<Attribute uuid="7c6e0c21-9b14-4d40-9e32-a01f98010002">
+				<Properties><Name>ПортSidecar</Name><Synonym><v8:item><v8:lang>ru</v8:lang><v8:content>Порт Sidecar</v8:content></v8:item></Synonym><Type><v8:Type>xs:decimal</v8:Type><v8:NumberQualifiers><v8:Digits>5</v8:Digits><v8:FractionDigits>0</v8:FractionDigits><v8:AllowedSign>Nonnegative</v8:AllowedSign></v8:NumberQualifiers></Type></Properties>
+			</Attribute>
+			<Attribute uuid="7c6e0c21-9b14-4d40-9e32-a01f98010003">
+				<Properties><Name>ТокенSidecar</Name><Synonym><v8:item><v8:lang>ru</v8:lang><v8:content>Токен Sidecar</v8:content></v8:item></Synonym><Type><v8:Type>xs:string</v8:Type><v8:StringQualifiers><v8:Length>256</v8:Length><v8:AllowedLength>Variable</v8:AllowedLength></v8:StringQualifiers></Type></Properties>
+			</Attribute>
+			<Attribute uuid="7c6e0c21-9b14-4d40-9e32-a01f98010004">
+				<Properties><Name>ПутьКФайлуМетаданных</Name><Synonym><v8:item><v8:lang>ru</v8:lang><v8:content>Путь к metadata.json (на сервере 1С)</v8:content></v8:item></Synonym><Type><v8:Type>xs:string</v8:Type><v8:StringQualifiers><v8:Length>512</v8:Length><v8:AllowedLength>Variable</v8:AllowedLength></v8:StringQualifiers></Type></Properties>
+			</Attribute>
+			<Attribute uuid="7c6e0c21-9b14-4d40-9e32-a01f98010005">
+				<Properties><Name>ИмяДокумента</Name><Synonym><v8:item><v8:lang>ru</v8:lang><v8:content>Документ</v8:content></v8:item></Synonym><Type><v8:Type>xs:string</v8:Type><v8:StringQualifiers><v8:Length>150</v8:Length><v8:AllowedLength>Variable</v8:AllowedLength></v8:StringQualifiers></Type></Properties>
+			</Attribute>
+			<Attribute uuid="7c6e0c21-9b14-4d40-9e32-a01f98010006">
+				<Properties><Name>ТабличнаяЧасть</Name><Synonym><v8:item><v8:lang>ru</v8:lang><v8:content>Табличная часть</v8:content></v8:item></Synonym><Type><v8:Type>xs:string</v8:Type><v8:StringQualifiers><v8:Length>150</v8:Length><v8:AllowedLength>Variable</v8:AllowedLength></v8:StringQualifiers></Type></Properties>
+			</Attribute>
+			<Attribute uuid="7c6e0c21-9b14-4d40-9e32-a01f98010007">
+				<Properties><Name>ИмяРегистра</Name><Synonym><v8:item><v8:lang>ru</v8:lang><v8:content>Регистр накопления</v8:content></v8:item></Synonym><Type><v8:Type>xs:string</v8:Type><v8:StringQualifiers><v8:Length>150</v8:Length><v8:AllowedLength>Variable</v8:AllowedLength></v8:StringQualifiers></Type></Properties>
+			</Attribute>
+			<Attribute uuid="7c6e0c21-9b14-4d40-9e32-a01f98010008">
+				<Properties><Name>ПоляЗапроса</Name><Synonym><v8:item><v8:lang>ru</v8:lang><v8:content>Поля (измерения, затем ресурс)</v8:content></v8:item></Synonym><Type><v8:Type>xs:string</v8:Type><v8:StringQualifiers><v8:Length>512</v8:Length><v8:AllowedLength>Variable</v8:AllowedLength></v8:StringQualifiers></Type></Properties>
+			</Attribute>
+			<Attribute uuid="7c6e0c21-9b14-4d40-9e32-a01f98010009">
+				<Properties><Name>ИсходныйКодBSL</Name><Synonym><v8:item><v8:lang>ru</v8:lang><v8:content>Исходный код BSL / Ошибка 1С</v8:content></v8:item></Synonym><Type><v8:Type>xs:string</v8:Type><v8:StringQualifiers><v8:Length>0</v8:Length><v8:AllowedLength>Variable</v8:AllowedLength></v8:StringQualifiers></Type></Properties>
+			</Attribute>
+			<Attribute uuid="7c6e0c21-9b14-4d40-9e32-a01f98010010">
+				<Properties><Name>РезультатПроверкиИТС</Name><Synonym><v8:item><v8:lang>ru</v8:lang><v8:content>Результат аудита ИТС</v8:content></v8:item></Synonym><Type><v8:Type>xs:string</v8:Type><v8:StringQualifiers><v8:Length>0</v8:Length><v8:AllowedLength>Variable</v8:AllowedLength></v8:StringQualifiers></Type></Properties>
+			</Attribute>
+			<Attribute uuid="7c6e0c21-9b14-4d40-9e32-a01f98010011">
+				<Properties><Name>СгенерированныйКод</Name><Synonym><v8:item><v8:lang>ru</v8:lang><v8:content>Результат генерации / объяснения</v8:content></v8:item></Synonym><Type><v8:Type>xs:string</v8:Type><v8:StringQualifiers><v8:Length>0</v8:Length><v8:AllowedLength>Variable</v8:AllowedLength></v8:StringQualifiers></Type></Properties>
+			</Attribute>
+			<Attribute uuid="7c6e0c21-9b14-4d40-9e32-a01f98010012">
+				<Properties><Name>ЛогТЖ</Name><Synonym><v8:item><v8:lang>ru</v8:lang><v8:content>Фрагмент Технологического Журнала</v8:content></v8:item></Synonym><Type><v8:Type>xs:string</v8:Type><v8:StringQualifiers><v8:Length>0</v8:Length><v8:AllowedLength>Variable</v8:AllowedLength></v8:StringQualifiers></Type></Properties>
+			</Attribute>
+			<Attribute uuid="7c6e0c21-9b14-4d40-9e32-a01f98010013">
+				<Properties><Name>РезультатАнализаТЖ</Name><Synonym><v8:item><v8:lang>ru</v8:lang><v8:content>Отчёт ТЖ</v8:content></v8:item></Synonym><Type><v8:Type>xs:string</v8:Type><v8:StringQualifiers><v8:Length>0</v8:Length><v8:AllowedLength>Variable</v8:AllowedLength></v8:StringQualifiers></Type></Properties>
+			</Attribute>
+			<Attribute uuid="7c6e0c21-9b14-4d40-9e32-a01f98010014">
+				<Properties><Name>ЗапросИИ</Name><Synonym><v8:item><v8:lang>ru</v8:lang><v8:content>Задача для ИИ</v8:content></v8:item></Synonym><Type><v8:Type>xs:string</v8:Type><v8:StringQualifiers><v8:Length>0</v8:Length><v8:AllowedLength>Variable</v8:AllowedLength></v8:StringQualifiers></Type></Properties>
+			</Attribute>
+			<Attribute uuid="7c6e0c21-9b14-4d40-9e32-a01f98010015">
+				<Properties><Name>РежимИИ</Name><Synonym><v8:item><v8:lang>ru</v8:lang><v8:content>Режим ИИ (query/code/explain/passport)</v8:content></v8:item></Synonym><Type><v8:Type>xs:string</v8:Type><v8:StringQualifiers><v8:Length>32</v8:Length><v8:AllowedLength>Variable</v8:AllowedLength></v8:StringQualifiers></Type></Properties>
+			</Attribute>
+			<Form>Форма</Form>
+		</ChildObjects>
+	</ExternalDataProcessor>
+</MetaDataObject>

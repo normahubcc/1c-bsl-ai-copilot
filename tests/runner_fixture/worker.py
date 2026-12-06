@@ -143,10 +143,11 @@ def main():
             raise ValueError("Worker input exceeds 1 MiB")
         request = json.loads(raw)
         version = request.get("schemaVersion")
-        expected = {"schemaVersion", "nonce", "query"} | ({"parameters", "parametersHash"} if version == 2 else set())
-        if type(version) is not int or version not in (1, 2) or set(request) != expected:
+        has_params = version in (2, 3)
+        expected = {"schemaVersion", "nonce", "query"} | ({"parameters", "parametersHash"} if has_params else set())
+        if type(version) is not int or version not in (1, 2, 3) or set(request) != expected:
             raise RuntimeError("Invalid worker envelope")
-        if version == 2:
+        if has_params:
             validate_parameters(request["parameters"], request["parametersHash"])
             (WORK / "parameters.json").write_text(json.dumps(request["parameters"], ensure_ascii=True), encoding="utf-8")
         query = request["query"]
@@ -168,7 +169,7 @@ def main():
                                     for p in sorted(WORK.glob("*.log")))
             result["reason"] = (str(error) + "\n" + diagnostics)[:4000]
         log_data = b"".join(p.read_bytes()[:131072] for p in sorted(WORK.glob("*.log")))
-        print(json.dumps({"schemaVersion": version, **({"parametersHash": request["parametersHash"]} if version == 2 else {}), "nonce": request["nonce"], "platformVersion": VERSION,
+        print(json.dumps({"schemaVersion": version, **({"parametersHash": request["parametersHash"]} if has_params else {}), "nonce": request["nonce"], "platformVersion": VERSION,
             "binaryHash": hashlib.sha256(Path(BINARY).read_bytes()).hexdigest(), **result,
             "logHash": hashlib.sha256(log_data).hexdigest()}, ensure_ascii=True), flush=True)
     finally:

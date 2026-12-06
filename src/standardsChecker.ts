@@ -6,6 +6,7 @@ import { withoutComments } from './shared/bsl/text';
 import { lexicalChecks } from './entities/audit/model/lexicalChecks';
 import { AuditOptions, applyAuditPolicy } from './entities/audit/model/policy';
 import { querySources } from './entities/query/model/source';
+import { detectInlineFormAuditIssues } from './features/managed-forms/model/formInspector';
 
 /**
  * 1C:Enterprise ITS Development Standards & Performance Auditor (Senior Grade).
@@ -24,6 +25,7 @@ export class StandardsChecker {
         if (!withoutComments(code).trim()) return [{line:1,rule:'INPUT-EMPTY',severity:'info',message:'Нет исполняемого кода для проверки.',suggestion:'Вставьте модуль BSL или выделите фрагмент.'}];
         const tokens = BSLTokenizer.tokenize(code);
         issues.push(...lexicalChecks(tokens));
+        issues.push(...detectInlineFormAuditIssues(tokens));
 
         // Add BSP suggestions
         const bspSuggestions = BSPHelper.analyzeForBSPOptimization(code, tokens);

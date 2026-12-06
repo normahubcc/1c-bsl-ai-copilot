@@ -162,7 +162,7 @@ def run():
         expect(page.locator('.catalog-card')).to_have_count(1)
         expect(page.locator('.catalog-card strong')).to_have_text('Stock shortage query')
         page.fill('#toolSearch', '')
-        expect(page.locator('.catalog-card')).to_have_count(9)
+        expect(page.locator('.catalog-card')).to_have_count(10)
         page.screenshot(path=str(OUT / 'en-catalogue.png'), full_page=True)
         page.evaluate("selectSubTool('bsp')")
         page.fill('#bspSearchInput', 'attribute')
@@ -178,20 +178,36 @@ def run():
         for language in NON_CYRILLIC_LOCALES:
             page.select_option('#uiLanguageSelector', language)
             leftovers = {}
-            for tool in ['ai-overview', 'tools', 'queries-refactor', 'queries-batch', 'bsp', 'extensions', 'audit', 'bdd', 'techlog', 'metadata', 'sidecar', 'settings']:
+            for tool in ['ai-overview', 'guide', 'tools', 'queries-refactor', 'queries-batch', 'bsp', 'extensions', 'audit', 'bdd', 'techlog', 'metadata', 'sidecar', 'settings']:
                 page.evaluate('tool=>selectSubTool(tool)', tool)
                 if tool == 'settings':
-                    page.evaluate('() => { document.getElementById("settingsAdvancedDetails").open = true; document.getElementById("settingsLegalDetails").open = true; }')
-                leftovers[tool] = page.evaluate("""() => {
-                    const root=document.querySelector('.tab-panel.active');const nodes=[];
-                    const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let n;
-                    while(n=walker.nextNode()) {
-                      if(n.parentElement.closest('code,pre,textarea,.code-box,.bsp-method-name,.bsp-module-tag b,[data-i18n-preserve]'))continue;
-                      const presentation=n.nodeValue.replace(/&(?:Вместо|Перед|После)|ПриСозданииНаСервере/g,'');
-                      if(n.parentElement.getClientRects().length && /[А-Яа-яЁё]/.test(presentation))nodes.push(n.nodeValue.trim());
-                    }
-                    return [...new Set(nodes.filter(Boolean))];
-                }""")
+                    page.evaluate('() => { document.getElementById("settingsAdvancedDetails").open = true; document.getElementById("settingsLegalDetails").open = true; document.getElementById("settingsRoiDlpDetails").open = true; }')
+                if tool == 'guide':
+                    step_leaks = []
+                    for step_idx in (1, 2, 3, 4, 5):
+                        page.evaluate('s => openMasterGuideStep(s)', step_idx)
+                        step_leaks.extend(page.evaluate("""() => {
+                            const root=document.querySelector('.tab-panel.active');const nodes=[];
+                            const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let n;
+                            while(n=walker.nextNode()) {
+                              if(n.parentElement.closest('code,pre,textarea,.code-box,.bsp-method-name,.bsp-module-tag b,[data-i18n-preserve]'))continue;
+                              const presentation=n.nodeValue.replace(/&(?:Вместо|Перед|После)|ПриСозданииНаСервере/g,'');
+                              if(n.parentElement.getClientRects().length && /[А-Яа-яЁё]/.test(presentation))nodes.push(n.nodeValue.trim());
+                            }
+                            return nodes.filter(Boolean);
+                        }"""))
+                    leftovers[tool] = sorted(set(step_leaks))
+                else:
+                    leftovers[tool] = page.evaluate("""() => {
+                        const root=document.querySelector('.tab-panel.active');const nodes=[];
+                        const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let n;
+                        while(n=walker.nextNode()) {
+                          if(n.parentElement.closest('code,pre,textarea,.code-box,.bsp-method-name,.bsp-module-tag b,[data-i18n-preserve]'))continue;
+                          const presentation=n.nodeValue.replace(/&(?:Вместо|Перед|После)|ПриСозданииНаСервере/g,'');
+                          if(n.parentElement.getClientRects().length && /[А-Яа-яЁё]/.test(presentation))nodes.push(n.nodeValue.trim());
+                        }
+                        return [...new Set(nodes.filter(Boolean))];
+                    }""")
                 assert page.locator('#uiLanguageSelector').is_visible()
                 assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1'), (language, tool)
             if any(leftovers.values()):
@@ -230,7 +246,7 @@ def run():
                 page.evaluate('theme=>applyTheme(theme)', theme)
                 for width in [220, 250, 280, 320, 360, 480, 800]:
                     page.set_viewport_size({'width': width, 'height': 650})
-                    for tool in ['ai-overview', 'tools', 'queries-gen', 'queries-refactor', 'queries-batch', 'bsp', 'extensions', 'audit', 'bdd', 'techlog', 'metadata', 'sidecar', 'settings']:
+                    for tool in ['ai-overview', 'guide', 'tools', 'queries-gen', 'queries-refactor', 'queries-batch', 'bsp', 'extensions', 'audit', 'bdd', 'techlog', 'metadata', 'sidecar', 'settings']:
                         page.evaluate('tool=>selectSubTool(tool)', tool)
                         page.wait_for_timeout(30)
                         clipped = page.evaluate("""() => [...document.querySelectorAll('button,input,select,textarea,.card,.top-navbar,.lang-picker')]
@@ -248,7 +264,7 @@ def run():
                 page.evaluate('theme=>applyTheme(theme)', theme)
                 for width in [220, 280, 380, 800]:
                     page.set_viewport_size({'width': width, 'height': 700})
-                    for tool in ['ai-overview', 'tools', 'settings', 'audit', 'extensions']:
+                    for tool in ['ai-overview', 'guide', 'tools', 'settings', 'audit', 'extensions']:
                         page.evaluate('tool=>selectSubTool(tool)', tool)
                         page.wait_for_timeout(20)
                         clipped = page.evaluate("""() => [...document.querySelectorAll('button,input,select,textarea,.card,.top-navbar,.lang-picker')]

@@ -66,6 +66,7 @@ def main() -> None:
             "extension/package.nls.ru.json",
             "extension/dist/extension.js",
             "extension/dist/webview.css",
+            "extension/dist/webview-static.min.js",
             "extension/dist/mcp-server.js",
             "extension/dist/toolbox-cli.js",
             "extension/dist/runner-cli.js",
@@ -185,9 +186,14 @@ def main() -> None:
         "1c_scan_metadata": {"workspacePath":str(ROOT)},
         "1c_generate_bdd_feature": {"entityName":"ЗаказКлиента", "prompt":"Скидка 17%"},
         "1c_analyze_tech_log": {"rawLog":"00:01.000000-1,DBPOSTGR,1,Sql=SELECT 1"},
-        "1c_review_git_diff": {"diffText":"diff --git a/Module.bsl b/Module.bsl\n+++ b/Module.bsl\n@@ -1,0 +1,1 @@\n+Предупреждение(\"x\");"},
+        "1c_review_git_diff": {"diffText":"diff --git a/Module.bsl b/Module.bsl\n+++ b/Module.bsl\n@@ -1,0 +1,1 @@\n+Предупреждение(\"x\");", "outputFormat": "sarif"},
         "1c_inspect_skd": {"schemaXml":'<DataCompositionSchema><dataSet xsi:type="DataSetQuery"><name>Набор</name><query>ВЫБРАТЬ Ссылка ИЗ Справочник.Номенклатура</query></dataSet></DataCompositionSchema>'},
+        "1c_generate_skd": {"queryText":"ВЫБРАТЬ Ссылка, Сумма ИЗ Документ.ЗаказКлиента", "title":"ТестСКД"},
+        "1c_inspect_managed_form": {"formXml":'<Form><Attributes><Attribute name="Объект" id="1"><Type><v8:Type>cfg:DocumentObject.Заказ</v8:Type></Type></Attribute></Attributes></Form>', "moduleCode":"&НаКлиенте\nПроцедура ПриОткрытии(Отказ)\nКонецПроцедуры"},
         "1c_analyze_cfe_upgrade": {"extensionModuleCode":'&После("ОбработкаПроведения")\nПроцедура Расш_ОбработкаПроведения(Отказ, РежимПроведения)\nКонецПроцедуры', "newVendorModuleCode":'Процедура ОбработкаПроведения(Отказ, РежимПроведения) Экспорт\nКонецПроцедуры'},
+        "1c_audit_cfe_project_upgrade": {"extensionRootPath":str(ROOT / "src"), "newVendorRootPath":str(ROOT / "src")},
+        "1c_generate_module_passport": {"code":"Процедура ОбработкаПроведения(Отказ, РежимПроведения) Экспорт\nКонецПроцедуры", "moduleName":"ЗаказКлиента"},
+        "1c_generate_yaxunit": {"code":"Функция РассчитатьСумму(Цена, Количество) Экспорт\nВозврат Цена * Количество;\nКонецФункции", "moduleName":"Расчеты"},
         "1c_generate_logcfg": {"preset":"full_incident"},
     }
     request_lines = [

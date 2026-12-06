@@ -396,13 +396,19 @@ export class McpServer1C {
                             type: 'array',
                             items: { type: 'string' },
                             description: 'Отключённые правила аудита.'
+                        },
+                        outputFormat: {
+                            type: 'string',
+                            enum: ['markdown', 'sarif', 'gitlab'],
+                            default: 'markdown',
+                            description: 'Формат отчёта CI/CD: markdown (по умолчанию), sarif (SARIF 2.1.0) или gitlab (GitLab Code Quality).'
                         }
                     }
                 }
             },
             {
                 name: '1c_inspect_skd',
-                description: 'Анализ XML-схемы компоновки данных 1С СКД (DataCompositionSchema): аудит запросов всех наборов, параметров виртуальных таблиц, объектных связей в памяти и autoFillFields.',
+                description: 'Глубокий анализ XML-схемы компоновки данных 1С СКД (DataCompositionSchema): аудит запросов, параметров виртуальных таблиц, объектных связей в памяти, autoFillFields и кросс-проверка вычисляемых полей, итогов и dataPath связей (SKD-CALC-001/TOT-001/LINK-001).',
                 annotations: { ...readOnlyLocalAnnotations },
                 inputSchema: {
                     type: 'object',
@@ -420,6 +426,133 @@ export class McpServer1C {
                             description: 'Путь к рабочей области для проверки Path-Jail'
                         }
                     }
+                }
+            },
+            {
+                name: '1c_generate_skd',
+                description: 'Детерминированная генерация XML-схемы компоновки данных (DataCompositionSchema) из 1С-запроса с полями набора, ресурсами, параметрами и вариантом настроек.',
+                annotations: { ...readOnlyLocalAnnotations },
+                inputSchema: {
+                    type: 'object',
+                    properties: {
+                        queryText: {
+                            type: 'string',
+                            description: 'Текст запроса 1С или пакетного запроса (последний ВЫБРАТЬ без ПОМЕСТИТЬ)'
+                        },
+                        title: {
+                            type: 'string',
+                            description: 'Заголовок основного варианта отчёта СКД'
+                        },
+                        resources: {
+                            type: 'array',
+                            items: { type: 'string' },
+                            description: 'Явный список числовых полей-ресурсов для автоитогов (Сумма(...))'
+                        }
+                    },
+                    required: ['queryText']
+                }
+            },
+            {
+                name: '1c_inspect_managed_form',
+                description: 'Анализ XML управляемой формы 1С (Form.xml / EDT .form) и BSL-модуля формы: динамические списки без MainTable, серверные вызовы из ПриАктивизацииСтроки (ITS-FORM-002) и &НаСервере без контекста (ITS-FORM-003).',
+                annotations: { ...readOnlyLocalAnnotations },
+                inputSchema: {
+                    type: 'object',
+                    properties: {
+                        formXml: {
+                            type: 'string',
+                            description: 'XML-текст управляемой формы (Form.xml или .form)'
+                        },
+                        formPath: {
+                            type: 'string',
+                            description: 'Путь к файлу Form.xml или .form'
+                        },
+                        moduleCode: {
+                            type: 'string',
+                            description: 'BSL-код модуля управляемой формы'
+                        },
+                        workspacePath: {
+                            type: 'string',
+                            description: 'Корневой каталог для ограничения Path-Jail'
+                        }
+                    }
+                }
+            },
+            {
+                name: '1c_audit_cfe_project_upgrade',
+                description: 'Пакетный аудит совместимости всего каталога расширения (.CFE) с новым релизом типовой конфигурации поставщика (пропавшие модули CFE-PRJ-001, конфликты сигнатур и патчей #Вставка/#Удаление).',
+                annotations: { ...readOnlyLocalAnnotations },
+                inputSchema: {
+                    type: 'object',
+                    properties: {
+                        extensionRootPath: {
+                            type: 'string',
+                            description: 'Путь к каталогу выгрузки расширения (.CFE)'
+                        },
+                        newVendorRootPath: {
+                            type: 'string',
+                            description: 'Путь к каталогу выгрузки нового релиза типовой конфигурации'
+                        },
+                        oldVendorRootPath: {
+                            type: 'string',
+                            description: 'Опциональный путь к старому релизу типовой конфигурации для 3-way анализа &Вместо'
+                        },
+                        workspacePath: {
+                            type: 'string',
+                            description: 'Корневой каталог для ограничения Path-Jail'
+                        }
+                    },
+                    required: ['extensionRootPath', 'newVendorRootPath']
+                }
+            },
+            {
+                name: '1c_generate_module_passport',
+                description: 'Генерация структурированного Бизнес-паспорта BSL-модуля (роль, экспортный API, движения по регистрам, запрашиваемые таблицы, ФО, риски и Mermaid-диаграмма движений).',
+                annotations: { ...readOnlyLocalAnnotations },
+                inputSchema: {
+                    type: 'object',
+                    properties: {
+                        code: {
+                            type: 'string',
+                            description: 'Исходный BSL-код модуля 1С'
+                        },
+                        moduleName: {
+                            type: 'string',
+                            description: 'Имя объекта/модуля (например, РеализацияТоваровУслуг)'
+                        },
+                        workspacePath: {
+                            type: 'string',
+                            description: 'Опциональный путь к проекту 1С для обогащения метаданными'
+                        }
+                    },
+                    required: ['code']
+                }
+            },
+            {
+                name: '1c_generate_yaxunit',
+                description: 'Детерминированная генерация готового тестового модуля YAxUnit (#Область ПрограммныйИнтерфейс, ИсполняемыеСценарии, откат транзакций, Мокито-подсказки) для BSL-функций и ОбработкаПроведения.',
+                annotations: { ...readOnlyLocalAnnotations },
+                inputSchema: {
+                    type: 'object',
+                    properties: {
+                        code: {
+                            type: 'string',
+                            description: 'BSL-код тестируемого модуля'
+                        },
+                        targetMethod: {
+                            type: 'string',
+                            description: 'Имя конкретного метода для генерации сценария (опционально)'
+                        },
+                        moduleName: {
+                            type: 'string',
+                            description: 'Имя тестируемого модуля или объекта'
+                        },
+                        isObjectModule: {
+                            type: 'boolean',
+                            description: 'Является ли модуль модулем объекта документа/справочника (для изоляции в транзакции)'
+                        }
+                    },
+                    required: ['code']
                 }
             },
             {

@@ -8,6 +8,7 @@ import { exportedSignatures, moduleIdentity } from './shared/bsl/moduleContext';
 import { BSLTokenizer, BSLScopeAnalyzer, BSLScopeContext } from './bslTokenizer';
 import { isPathIgnoredForAi } from './shared/security/ignorePolicy';
 import { MetadataRagQuery } from './features/project-context/metadataRag';
+import { formatFormContextForPrompt, loadParsedFormForBslFile } from './features/managed-forms/model/formInspector';
 
 /**
  * Fast, deterministic context layer for inline completion (Prompt 3).
@@ -358,13 +359,15 @@ export async function buildInlineCompletionContext(
         codeWindow: rawPrefix,
         maxFullObjects: 25,
     });
+    const parsedForm = document.fileName ? loadParsedFormForBslFile(document.fileName) : null;
+    const formContextSection = parsedForm ? `\n\n${formatFormContextForPrompt(parsedForm, 2500)}` : '';
     const neighbors = getNeighboringModules(document, budgets);
 
     // Deterministic total-budget enforcement. Priority (trimmed last):
     // current-method context (prefix) > suffix > real metadata > neighbor signatures > BSP.
     let prefix = truncateCodePoints(rawPrefix, budgets.prefixChars, 'tail');
     let suffix = truncateCodePoints(rawSuffix, budgets.suffixChars, 'head');
-    let metaSummary = metadata.summary;
+    let metaSummary = truncateCodePoints(`${metadata.summary}${formContextSection}`, budgets.metadataChars, 'head');
     let multiTab = renderNeighborModulesSection(neighbors, budgets.multiTabChars);
     let bsp = truncateCodePoints(getCachedBsp(), budgets.bspChars, 'head');
 

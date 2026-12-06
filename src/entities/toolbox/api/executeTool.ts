@@ -8,7 +8,13 @@ import { MetadataScanner } from '../../../metadataScanner';
 import { LogCfgPreset, TechLogAnalyzer } from '../../../techLogAnalyzer';
 import { MetadataObject } from '../../../types';
 import { reviewGitDiff } from '../../../features/git-review/model/gitDiffReviewer';
+import { formatGitDiffAsGitLabCodeQuality, formatGitDiffAsSarif } from '../../../features/git-review/model/ciReportFormatters';
 import { inspectSkdSchema } from '../../../features/skd/model/skdInspector';
+import { generateSkdSchemaXml } from '../../../features/skd/model/skdGenerator';
+import { inspectManagedForm } from '../../../features/managed-forms/model/formInspector';
+import { auditCfeProjectUpgrade } from '../../../features/cfe/model/cfeProjectUpgrade';
+import { generateModulePassport } from '../../../features/module-passport/model/modulePassport';
+import { generateYAxUnitTest } from '../../../features/yaxunit/model/yaxunitGenerator';
 
 const MAX_METADATA_JSON_CHARS = 55_000;
 const DEFAULT_METADATA_LIMIT = 100;
@@ -218,13 +224,62 @@ export async function executeTool(name: string, args: Record<string, unknown>): 
             const staged = boolean('staged', false);
             const baseRef = text('baseRef', false) || undefined;
             const disabledRules = strings('disabledRules');
-            return reviewGitDiff({ workspacePath: workspacePath || undefined, diffText: diffText || undefined, staged, baseRef, disabledRules });
+            const outputFormat = (text('outputFormat', false) || 'markdown').toLowerCase();
+            if (!['markdown', 'sarif', 'gitlab'].includes(outputFormat)) {
+                throw new Error('outputFormat должен быть markdown, sarif или gitlab.');
+            }
+            const review = reviewGitDiff({ workspacePath: workspacePath || undefined, diffText: diffText || undefined, staged, baseRef, disabledRules });
+            if (outputFormat === 'sarif') {
+                const sarif = formatGitDiffAsSarif(review);
+                return { ...review, outputFormat: 'sarif', sarif, report: JSON.stringify(sarif, null, 2) };
+            }
+            if (outputFormat === 'gitlab') {
+                const gitlabCodeQuality = formatGitDiffAsGitLabCodeQuality(review);
+                return { ...review, outputFormat: 'gitlab', gitlabCodeQuality, report: JSON.stringify(gitlabCodeQuality, null, 2) };
+            }
+            return review;
         }
         case '1c_inspect_skd':
             return inspectSkdSchema({
                 schemaXml: text('schemaXml', false) || undefined,
                 schemaPath: text('schemaPath', false) || undefined,
                 workspacePath: text('workspacePath', false) || undefined,
+            });
+        case '1c_generate_skd':
+            return generateSkdSchemaXml({
+                queryText: text('queryText'),
+                title: text('title', false) || undefined,
+                resources: strings('resources'),
+            });
+        case '1c_inspect_managed_form':
+            return inspectManagedForm({
+                formXml: text('formXml', false) || undefined,
+                formPath: text('formPath', false) || undefined,
+                moduleCode: text('moduleCode', false) || undefined,
+                workspacePath: text('workspacePath', false) || undefined,
+            });
+        case '1c_audit_cfe_project_upgrade':
+            return auditCfeProjectUpgrade({
+                extensionRootPath: text('extensionRootPath'),
+                newVendorRootPath: text('newVendorRootPath'),
+                oldVendorRootPath: text('oldVendorRootPath', false) || undefined,
+                workspacePath: text('workspacePath', false) || undefined,
+            });
+        case '1c_generate_module_passport': {
+            const root = text('workspacePath', false);
+            const metadata = root ? await MetadataScanner.scanWorkspace(root) : undefined;
+            return generateModulePassport({
+                code: text('code'),
+                moduleName: text('moduleName', false) || undefined,
+                metadata,
+            });
+        }
+        case '1c_generate_yaxunit':
+            return generateYAxUnitTest({
+                code: text('code'),
+                targetMethod: text('targetMethod', false) || undefined,
+                moduleName: text('moduleName', false) || undefined,
+                isObjectModule: boolean('isObjectModule', false),
             });
         case '1c_analyze_cfe_upgrade':
             return ExtensionGenerator.analyzeUpgradeConflicts({

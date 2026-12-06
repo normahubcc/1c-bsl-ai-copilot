@@ -1,3 +1,5 @@
+import { masterGuideStyles } from './features/master-guide/ui/masterGuide';
+
 /** Shared visual language for the Webview; bundled locally with the extension. */
 export const workspaceStyles = `
 :root {
@@ -2238,6 +2240,20 @@ button.model-info-btn.is-hidden {
 }
 .cockpit-audit-item { margin-top: 3px; line-height: 1.35; }
 .cockpit-audit-item code { font-size: 11px; color: var(--accent-text); }
+${masterGuideStyles()}
+.pilot-top-actions { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; }
+.pilot-guide-pill {
+    display: inline-flex; align-items: center; gap: 4px; width: auto; height: 22px; padding: 0 7px;
+    border: 1px solid var(--border-color); border-radius: 999px; background: var(--bg-sub);
+    color: var(--text-secondary); font-size: 11px; font-weight: 500; cursor: pointer; user-select: none;
+}
+.pilot-guide-pill:hover { color: var(--text-main); border-color: var(--border-focus); background: var(--bg-card-subtle); }
+.roi-stats-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-bottom: 10px; }
+.roi-stat-tile { padding: 8px 9px; border-radius: var(--radius-sm); background: var(--bg-sub); border: 1px solid var(--border-light); }
+.roi-stat-num { font-size: var(--fs-md); font-weight: 700; color: var(--text-main); font-variant-numeric: tabular-nums; }
+.roi-stat-lbl { font-size: var(--fs-xs); color: var(--text-muted); margin-top: 2px; line-height: 1.25; }
+.dlp-sandbox-box { padding-top: 8px; border-top: 1px solid var(--border-light); }
+.roi-foot-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
 
 /* Responsive Breakpoints */
 @media (max-width: 579px) {

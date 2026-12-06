@@ -13,12 +13,13 @@ export function runnerKeyId(key: KeyObject): string {
 export function parseEngineObservation(value: unknown) {
     canonicalJson(value);
     const version = protocolVersion((value as { schemaVersion?: unknown })?.schemaVersion);
-    const v = record(value, ['schemaVersion', 'nonce', 'platformVersion', 'binaryHash', 'status', 'actual', 'reason', 'logHash', ...(version === 2 ? ['parametersHash'] : [])], 'engine');
+    const hasParams = version === 2 || version === 3;
+    const v = record(value, ['schemaVersion', 'nonce', 'platformVersion', 'binaryHash', 'status', 'actual', 'reason', 'logHash', ...(hasParams ? ['parametersHash'] : [])], 'engine');
     const status = oneOf(v.status, ['completed', 'failed', 'unsupported'], 'engine.status');
     const reason = v.reason === null ? null : text(v.reason, 'engine.reason', 4000);
     if (status !== 'completed' && !reason) throw new Error('Uncompleted engine checks require a reason.');
     if (status !== 'completed' && v.actual !== null) throw new Error('An uncompleted engine check cannot return actual rows.');
-    return immutable({ schemaVersion: version, ...(version === 2 ? { parametersHash: hash(v.parametersHash, 'parametersHash') } : {}), nonce: hash(v.nonce, 'nonce'), platformVersion: text(v.platformVersion, 'platformVersion', 64),
+    return immutable({ schemaVersion: version, ...(hasParams ? { parametersHash: hash(v.parametersHash, 'parametersHash') } : {}), nonce: hash(v.nonce, 'nonce'), platformVersion: text(v.platformVersion, 'platformVersion', 64),
         binaryHash: hash(v.binaryHash, 'binaryHash'), status, actual: status === 'completed' ? parseResultSet(v.actual) : null,
         reason, logHash: hash(v.logHash, 'logHash') });
 }
@@ -49,7 +50,8 @@ export function assertRunnerChallengeBinding(request: RunnerRequest, profile: Ru
 }
 function assertBinding(request: RunnerRequest, profile: RunnerProfile, challenge: RunnerChallenge, observation: EngineObservation) {
     assertRunnerChallengeBinding(request, profile, challenge);
-    if (observation.schemaVersion !== request.schemaVersion || (request.schemaVersion === 2 && observation.parametersHash !== jsonHash(request.parameters))) throw new Error('Engine parameter binding mismatch.');
+    const hasParams = request.schemaVersion === 2 || request.schemaVersion === 3;
+    if (observation.schemaVersion !== request.schemaVersion || (hasParams && observation.parametersHash !== jsonHash(request.parameters))) throw new Error('Engine parameter binding mismatch.');
     if (observation.nonce !== challenge.nonce || observation.binaryHash !== profile.binaryHash || observation.platformVersion !== profile.platformVersion) {
         throw new Error('Runner job/profile/engine binding mismatch.');
     }
@@ -59,7 +61,8 @@ function payload(request: RunnerRequest, profile: RunnerProfile, challenge: Runn
     assertBinding(request, profile, challenge, observation);
     if (Date.parse(startedAt) < Date.parse(challenge.createdAt) || Date.parse(finishedAt) < Date.parse(startedAt) ||
         Date.parse(finishedAt) > Date.parse(challenge.deadlineAt)) throw new Error('Execution is outside its job lease.');
-    return immutable({ schemaVersion: request.schemaVersion, ...(request.schemaVersion === 2 ? { parameters: request.parameters, parametersHash: jsonHash(request.parameters) } : {}), kind: 'selected_query_execution' as const, runnerId: profile.runnerId, keyId: profile.keyId,
+    const hasParams = request.schemaVersion === 2 || request.schemaVersion === 3;
+    return immutable({ schemaVersion: request.schemaVersion, ...(hasParams ? { parameters: request.parameters, parametersHash: jsonHash(request.parameters) } : {}), kind: 'selected_query_execution' as const, runnerId: profile.runnerId, keyId: profile.keyId,
         job: challenge, candidate: request.candidate, queryHash: request.queryHash, selection: request.selection,
         contractHash: jsonHash(request.contract), expectedHash: jsonHash(request.contract.assertion.expected),
         observation, isolation: parseIsolationEvidence(isolation), startedAt, finishedAt, expiresAt: new Date(Date.parse(finishedAt) + RUNNER_POLICY.receiptTtlMs).toISOString(),
@@ -86,8 +89,9 @@ export function verifyRunnerEvidence(value: unknown, request: RunnerRequest, pro
     const encoded = text(envelope.signature, 'signature', 88), signature = Buffer.from(encoded, 'base64');
     if (signature.length !== 64 || signature.toString('base64') !== encoded ||
         !verify(null, Buffer.from(canonicalJson(envelope.payload)), key, signature)) throw new Error('Invalid runner signature.');
+    const hasParams = request.schemaVersion === 2 || request.schemaVersion === 3;
     const v = record(envelope.payload, ['schemaVersion', 'kind', 'runnerId', 'keyId', 'job', 'candidate', 'queryHash', 'selection', 'contractHash',
-        'expectedHash', 'observation', 'isolation', 'startedAt', 'finishedAt', 'expiresAt', 'scope', 'fullBslExecution', 'approvalVerified', 'canApply', ...(request.schemaVersion === 2 ? ['parameters', 'parametersHash'] : [])], 'payload');
+        'expectedHash', 'observation', 'isolation', 'startedAt', 'finishedAt', 'expiresAt', 'scope', 'fullBslExecution', 'approvalVerified', 'canApply', ...(hasParams ? ['parameters', 'parametersHash'] : [])], 'payload');
     const challenge = parseRunnerChallenge(challengeValue), observation = parseEngineObservation(v.observation);
     const expected = payload(request, profile, challenge, observation, parseIsolationEvidence(v.isolation), timestamp(v.startedAt), timestamp(v.finishedAt));
     if (canonicalJson(expected) !== canonicalJson(envelope.payload)) throw new Error('Receipt does not match the expected job/candidate/contract.');

@@ -5,6 +5,7 @@ import { projectContextEpoch } from './entities/project-context/model/contextEpo
 import { exportedSignatures } from './shared/bsl/moduleContext';
 import { isPathIgnoredForAi } from './shared/security/ignorePolicy';
 import { formatRelevantMetadataForPrompt, MetadataRagQuery, selectRelevantMetadata } from './features/project-context/metadataRag';
+import { sha256Text } from './shared/lib/sha256';
 
 const MAX_XML_BYTES = 16 * 1024 * 1024;
 const MAX_JSON_BYTES = 32 * 1024 * 1024;
@@ -96,6 +97,77 @@ export class MetadataScanner {
     private static clearGeneration = 0;
     private static cachedRefs = new WeakSet<ConfigurationMetadata>();
     private static formattedPromptCache = new WeakMap<ConfigurationMetadata, string>();
+    private static diskCacheDir: string | undefined;
+
+    /** Configure persistent disk metadata cache directory (e.g. VS Code `globalStorageUri.fsPath`). */
+    public static setDiskCacheDirectory(dirPath?: string): void {
+        if (!dirPath || !dirPath.trim()) {
+            this.diskCacheDir = undefined;
+            return;
+        }
+        this.assertSafePathInput(dirPath);
+        this.diskCacheDir = path.resolve(dirPath.trim());
+    }
+
+    private static diskCacheFileForRoot(realRoot: string): string | undefined {
+        if (!this.diskCacheDir || !realRoot) return undefined;
+        return path.join(this.diskCacheDir, `${sha256Text(realRoot)}.json`);
+    }
+
+    private static readDiskCache(realRoot: string, revision: string, epoch: string): ConfigurationMetadata | undefined {
+        const cacheFile = this.diskCacheFileForRoot(realRoot);
+        if (!cacheFile) return undefined;
+        try {
+            const lstat = fs.lstatSync(cacheFile);
+            if (lstat.isSymbolicLink() || !lstat.isFile() || lstat.size > MAX_JSON_BYTES) return undefined;
+            const parsed = JSON.parse(fs.readFileSync(cacheFile, 'utf8'));
+            if (
+                !parsed || typeof parsed !== 'object'
+                || parsed.schemaVersion !== 1
+                || parsed.realRoot !== realRoot
+                || parsed.revision !== revision
+                || parsed.epoch !== epoch
+                || !parsed.metadata || typeof parsed.metadata !== 'object'
+                || !Array.isArray(parsed.metadata.objects)
+            ) {
+                return undefined;
+            }
+            return this.freezeAndTrack({
+                name: String(parsed.metadata.name || 'Конфигурация 1С'),
+                version: String(parsed.metadata.version || ''),
+                objects: parsed.metadata.objects as MetadataObject[],
+                isDemoFallback: false,
+                sourcePath: realRoot,
+            });
+        } catch {
+            return undefined;
+        }
+    }
+
+    private static writeDiskCache(realRoot: string, revision: string, epoch: string, metadata: ConfigurationMetadata): void {
+        const cacheFile = this.diskCacheFileForRoot(realRoot);
+        if (!cacheFile || metadata.isDemoFallback) return;
+        try {
+            fs.mkdirSync(this.diskCacheDir!, { recursive: true, mode: 0o700 });
+            const tmpFile = `${cacheFile}.${process.pid}.${Date.now()}.tmp`;
+            const payload = JSON.stringify({
+                schemaVersion: 1,
+                realRoot,
+                revision,
+                epoch,
+                savedAt: Date.now(),
+                metadata: {
+                    name: metadata.name,
+                    version: metadata.version,
+                    objects: metadata.objects,
+                },
+            });
+            fs.writeFileSync(tmpFile, payload, { encoding: 'utf8', mode: 0o600 });
+            fs.renameSync(tmpFile, cacheFile);
+        } catch {
+            // Non-fatal: in-memory cache remains active even if storage is read-only.
+        }
+    }
 
     private static assertSafePathInput(rawPath: string): void {
         if (rawPath.includes('\0')) {
@@ -315,6 +387,14 @@ export class MetadataScanner {
         }
         this.cache.delete(realRoot);
 
+        if (realRoot && exists && revision) {
+            const diskCached = this.readDiskCache(realRoot, revision, epoch);
+            if (diskCached) {
+                this.cache.set(realRoot, { revision, epoch, metadata: diskCached });
+                return diskCached;
+            }
+        }
+
         const inFlightKey = `${realRoot}|${revision}|${epoch}`;
         const existingScan = this.inFlight.get(inFlightKey);
         if (existingScan) {
@@ -394,6 +474,9 @@ export class MetadataScanner {
 
             if (this.clearGeneration === generation) {
                 this.cache.set(realRoot, { revision, epoch, metadata: result });
+                if (realRoot && exists && result.objects.length > 0) {
+                    this.writeDiskCache(realRoot, revision, epoch, result);
+                }
             }
             return result;
         })();
@@ -821,12 +904,27 @@ export class MetadataScanner {
                         this.inFlight.delete(key);
                     }
                 }
+                for (const candidateRoot of new Set([normalized, real])) {
+                    const cacheFile = this.diskCacheFileForRoot(candidateRoot);
+                    if (cacheFile && fs.existsSync(cacheFile)) {
+                        try { fs.unlinkSync(cacheFile); } catch {}
+                    }
+                }
             } catch {
                 // Ignore invalid/missing paths during cache invalidation.
             }
         } else {
             this.cache.clear();
             this.inFlight.clear();
+            if (this.diskCacheDir && fs.existsSync(this.diskCacheDir)) {
+                try {
+                    for (const name of fs.readdirSync(this.diskCacheDir)) {
+                        if (name.endsWith('.json')) {
+                            try { fs.unlinkSync(path.join(this.diskCacheDir, name)); } catch {}
+                        }
+                    }
+                } catch {}
+            }
         }
     }
 }

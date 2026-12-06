@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { canonicalJson, hash, identifier, immutable, jsonHash, oneOf, record, schemaV1, text } from '../../../shared/lib/jsonContract';
 import { TEXT_HASH_ENCODING } from '../../../shared/lib/sha256';
 
-export type AiTaskKind = 'query' | 'code' | 'bdd' | 'explain' | 'review';
+export type AiTaskKind = 'query' | 'code' | 'bdd' | 'explain' | 'review' | 'passport';
 export interface LocalTaskSpec {
     readonly schemaVersion: 1;
     readonly taskId: string;
@@ -26,7 +26,7 @@ export function createLocalTaskSpec(value: unknown): LocalTaskSpec {
     const origin = oneOf(source.origin, ['editor', 'snippet', 'workspace'], 'origin');
     const sourceSnapshotHash = source.sourceSnapshotHash === null ? null : hash(source.sourceSnapshotHash, 'sourceSnapshotHash');
     if ((origin === 'editor') !== (sourceSnapshotHash !== null)) throw new Error('Editor tasks require a source snapshot; detached tasks cannot claim one.');
-    return immutable({ schemaVersion: 1, taskId: randomUUID(), kind: oneOf(source.kind, ['query', 'code', 'bdd', 'explain', 'review'], 'kind'), origin,
+    return immutable({ schemaVersion: 1, taskId: randomUUID(), kind: oneOf(source.kind, ['query', 'code', 'bdd', 'explain', 'review', 'passport'], 'kind'), origin,
         scopeHash: hash(source.scopeHash, 'scopeHash'), sourceSnapshotHash, intentHash: hash(source.intentHash, 'intentHash'),
         codeContextHash: hash(source.codeContextHash, 'codeContextHash'), neighborContextHash: hash(source.neighborContextHash, 'neighborContextHash'),
         metadataPromptHash: hash(source.metadataPromptHash, 'metadataPromptHash'), requestedModel: text(source.requestedModel, 'requestedModel', 128),

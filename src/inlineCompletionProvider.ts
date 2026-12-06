@@ -19,6 +19,7 @@ import {
     classifyCompletionError,
     CompletionMetrics,
 } from './inlineCompletionMetrics';
+import { recordRoiEvent } from './shared/security/roiTelemetry';
 
 /**
  * Identity of a single inline-completion request.
@@ -79,6 +80,7 @@ export class BSLInlineCompletionProvider implements vscode.InlineCompletionItemP
         const document = vscode.workspace.textDocuments.find(item => item.uri.toString() === uri);
         if (document && !document.isClosed && document.version === offeredVersion + 1) {
             this.suppressAutomatic = { uri, version: document.version };
+            recordRoiEvent('inlineAcceptedTotal', 1);
         }
     }
 

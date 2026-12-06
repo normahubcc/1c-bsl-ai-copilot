@@ -57,5 +57,9 @@
   "command.startSidecar": "1С Copilot: Запусціць Sidecar",
   "command.stopSidecar": "1С Copilot: Спыніць Sidecar",
   "command.copySidecarToken": "1С Copilot: Скапіяваць токен Sidecar",
-  "setting.taskTimeoutMs": "Максімальны час чакання адной спробы AI-задачы ў мілісекундах (0 — аўтаматычна па мадэлі: 60 с для хуткіх і 90–120 с для reasoning; 15000..300000 мс)."
+  "setting.taskTimeoutMs": "Максімальны час чакання адной спробы AI-задачы ў мілісекундах (0 — аўтаматычна па мадэлі: 60 с для хуткіх і 90–120 с для reasoning; 15000..300000 мс).",
+  "setting.autoSelfHealQueries": "Аўтаматычна выконваць 1 крок самавыпраўлення згенераванага 1С-запыту пры памылках структуры або метаданых.",
+  "command.openMasterGuide": "1С Copilot: Адкрыць пакрокавы майстар-гайд",
+  "command.generateModulePassport": "1С Copilot: Бізнес-пашпарт модуля",
+  "command.generateYAxUnitTest": "1С Copilot: Сгенераваць тэст YAxUnit (.bsl)"
 }
