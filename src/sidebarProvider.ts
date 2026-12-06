@@ -1504,10 +1504,16 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
         </div>
 
         <div class="pilot-prompt-card">
-            <div class="pilot-prompt-title">
-                <div class="pilot-prompt-title-left"><span aria-hidden="true">AI</span> <span><span data-i18n="Сформировать пакет запроса 1С">Сформировать пакет запроса 1С</span></span></div>
+            <div class="pilot-prompt-top">
+                <div class="pilot-prompt-chips">
+                    <span role="button" tabindex="0" class="pilot-mention-chip" data-action="insertMentionAt" title="Метаданные 1С" data-i18n-title="Метаданные 1С">
+                        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="2.5"/><path d="M10.5 8v1.2a1.6 1.6 0 0 0 3.2 0V8a5.7 5.7 0 1 0-2.5 4.7"/></svg>
+                        <span data-i18n="Объект">Объект</span>
+                    </span>
+                </div>
                 <button id="btnDraftHistory" class="pilot-history-btn" type="button" data-action="openDraftHistory" title="История черновиков" aria-label="История черновиков" data-i18n-title="История черновиков" data-i18n-aria-label="История черновиков">
                     <svg aria-hidden="true"><use href="#i-hist"/></svg>
+                    <span class="pilot-history-label" data-i18n="История">История</span>
                 </button>
             </div>
             <div id="cockpitRefineBar" class="pilot-refine-bar is-hidden">
@@ -1515,7 +1521,7 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                 <button id="btnResetCockpitRefine" class="pilot-refine-reset" type="button" data-action="resetCockpitRefine"><span data-i18n="Новый запрос">Новый запрос</span></button>
             </div>
             <div class="pilot-prompt-row">
-                <textarea id="cockpitPromptInput" rows="3" aria-label="Описание задачи для генерации запроса 1С" placeholder="Например: остатки товаров на дату документа по складам и организации" aria-autocomplete="list" aria-controls="mentionMenu" aria-expanded="false" data-i18n-aria-label="Описание задачи для генерации запроса 1С" data-i18n-placeholder="Например: остатки товаров на дату документа по складам и организации"></textarea>
+                <textarea id="cockpitPromptInput" rows="2" aria-label="Описание задачи для генерации запроса 1С" placeholder="Например: остатки товаров на дату документа по складам и организации" aria-autocomplete="list" aria-controls="mentionMenu" aria-expanded="false" data-i18n-aria-label="Описание задачи для генерации запроса 1С" data-i18n-placeholder="Например: остатки товаров на дату документа по складам и организации"></textarea>
                 <div id="mentionMenu" class="mention-menu is-hidden" role="listbox" aria-label="Метаданные 1С" data-i18n-aria-label="Метаданные 1С"></div>
             </div>
             <div class="pilot-composer-bar">
@@ -1531,11 +1537,10 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                     </select>
                 </div>
                 <div class="pilot-composer-right">
-                    <kbd class="composer-kbd">Ctrl+Enter</kbd>
                     <button id="btnSendCockpitPrompt" class="pilot-send-btn" type="button" data-action="runCockpitPrompt" title="Сгенерировать (Ctrl+Enter)" data-i18n-title="Сгенерировать (Ctrl+Enter)">
-                        <span data-i18n="Сформировать запрос">Сформировать запрос</span>
-                        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                            <path d="M8 12.5V3.5M4.5 7 8 3.5 11.5 7"/>
+                        <span class="sr-only" data-i18n="Сформировать запрос">Сформировать запрос</span>
+                        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M8 12.75V3.5M4.25 7.25 8 3.5l3.75 3.75"/>
                         </svg>
                     </button>
                     <button id="cancelAiTask" class="pilot-stop-btn is-hidden" type="button" data-action="cancelTask">
@@ -1571,10 +1576,7 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                     <span id="queryValidationSlot" hidden><button id="queryValidation" class="studio-btn-util" type="button" data-action="openQueryValidation"><span data-i18n="Проверить результат">Проверить результат</span></button></span>
                 </div>
             </div>
-            <details open class="studio-code-details">
-                <summary><span data-i18n="Предпросмотр BSL-кода">Предпросмотр BSL-кода</span></summary>
-                <pre class="studio-code-pre"><code id="cockpitCodePre"></code></pre>
-            </details>
+            <pre class="studio-code-pre"><code id="cockpitCodePre"></code></pre>
         </div>
         <div id="cockpitAuditRow" class="cockpit-audit-row is-hidden" role="status" aria-live="polite">
             <div class="cockpit-audit-head">
@@ -3084,7 +3086,7 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
             const input = $('cockpitPromptInput');
             if (!input) return;
             input.style.height = 'auto';
-            const nextHeight = Math.min(220, Math.max(80, input.scrollHeight));
+            const nextHeight = Math.min(220, Math.max(52, input.scrollHeight));
             input.style.height = nextHeight + 'px';
         }
 
@@ -3156,6 +3158,7 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                 case 'reviewCockpitCode': reviewCockpitCode(); break;
                 case 'openQueryValidation': openQueryValidation(); break;
                 case 'fixCockpitAudit': fixCockpitAudit(); break;
+                case 'insertMentionAt': insertMentionAt(); break;
                 case 'openDraftHistory': pm({ type: 'openDraftHistory' }); break;
                 case 'clearToolSearch': clearToolSearch(); break;
                 case 'clearBspSearch': clearBspSearch(); break;

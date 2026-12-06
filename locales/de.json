@@ -514,5 +514,10 @@
   "Sidecar запущен на 127.0.0.1:18833.": "Sidecar auf 127.0.0.1:18833 gestartet.",
   "Не удалось запустить Sidecar.": "Sidecar konnte nicht gestartet werden.",
   "Sidecar остановлен.": "Sidecar gestoppt.",
-  "Токен авторизации Sidecar скопирован в буфер обмена.": "Sidecar-Autorisierungstoken in die Zwischenablage kopiert."
+  "Токен авторизации Sidecar скопирован в буфер обмена.": "Sidecar-Autorisierungstoken in die Zwischenablage kopiert.",
+  "API-ключ или свой провайдер": "API-Schlüssel oder eigener Anbieter",
+  "Продолжить автономно (БСП 3.1, ИТС, шаблоны)": "Offline fortfahren (BSP 3.1, ITS, Vorlagen)",
+  "Ключ не требуется (loopback)": "Kein Schlüssel erforderlich (loopback)",
+  "Объект": "Objekt",
+  "История": "Verlauf"
 }

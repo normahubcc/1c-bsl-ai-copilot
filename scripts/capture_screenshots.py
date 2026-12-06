@@ -90,7 +90,7 @@ def capture_all() -> None:
             splash_page.screenshot(path=str(OUT_DIR / "01-auth-splash.png"))
             splash_page.close()
 
-            page = browser.new_page(viewport={"width": 440, "height": 780}, device_scale_factor=1.5)
+            page = browser.new_page(viewport={"width": 440, "height": 840}, device_scale_factor=1.5)
             page.add_init_script(init_js)
             page.goto(html_path.as_uri())
             page.evaluate("applyTheme('espresso')")

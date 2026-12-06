@@ -72,7 +72,7 @@ export function compactCss(css: string): string {
             const nextChar = i < n ? css[i] : '';
             // Drop space directly around { } ; , and after : in declarations
             if (!prevChar || !nextChar) continue;
-            if ('{};,'.includes(prevChar) || '{};,'.includes(nextChar)) continue;
+            if ('{};,>'.includes(prevChar) || '{};,>'.includes(nextChar)) continue;
             if (prevChar === ':') continue;
             if (prevChar === ')' && nextChar === '{') continue;
             out.push(' ');
@@ -342,7 +342,7 @@ export function compactInlineScript(js: string): string {
         const canJoin = !prev.inTemplate
             && !curr.inTemplate
             && (
-                /[;{,]$/.test(prev.text)
+                /[;{([,]$/.test(prev.text)
                 || (prev.text.endsWith('}') && /^(?:else\b|catch\b|finally\b|[)\],;])/.test(curr.text))
             );
         joined.push(canJoin ? curr.text : `\n${curr.text}`);
