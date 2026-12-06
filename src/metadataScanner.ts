@@ -190,13 +190,19 @@ export class MetadataScanner {
         );
     }
 
+    private static realpathNativeSync(targetPath: string): string {
+        return typeof fs.realpathSync.native === 'function'
+            ? fs.realpathSync.native(targetPath)
+            : fs.realpathSync(targetPath);
+    }
+
     private static resolveClosestRealPath(targetPath: string): string {
         let current = path.resolve(targetPath);
         const missingSegments: string[] = [];
         while (true) {
             try {
                 fs.lstatSync(current);
-                const realExisting = fs.realpathSync(current);
+                const realExisting = this.realpathNativeSync(current);
                 return missingSegments.length > 0
                     ? path.join(realExisting, ...missingSegments.reverse())
                     : realExisting;
@@ -225,14 +231,14 @@ export class MetadataScanner {
             let allowedReal: string;
             try {
                 fs.lstatSync(allowedResolved);
-                allowedReal = fs.realpathSync(allowedResolved);
+                allowedReal = this.realpathNativeSync(allowedResolved);
             } catch {
                 throw new Error('Доступ запрещён Path-Jail: MCP_ALLOWED_WORKSPACE_ROOT недоступен.');
             }
             let candidateReal: string;
             try {
                 fs.lstatSync(resolved);
-                candidateReal = fs.realpathSync(resolved);
+                candidateReal = this.realpathNativeSync(resolved);
             } catch {
                 candidateReal = this.resolveClosestRealPath(resolved);
             }
@@ -248,7 +254,7 @@ export class MetadataScanner {
             return { realRoot: resolved, exists: false };
         }
 
-        const realRoot = fs.realpathSync(resolved);
+        const realRoot = this.realpathNativeSync(resolved);
         const targetStats = rootLstat.isSymbolicLink() ? fs.lstatSync(realRoot) : rootLstat;
         if (!targetStats.isDirectory()) {
             return { realRoot, exists: false };
@@ -259,7 +265,7 @@ export class MetadataScanner {
     private static safeStatInJail(candidatePath: string, realRoot: string): { realPath: string; stats: fs.Stats } | null {
         try {
             const lstat = fs.lstatSync(candidatePath);
-            const realPath = fs.realpathSync(candidatePath);
+            const realPath = this.realpathNativeSync(candidatePath);
             if (!this.isPathInside(realRoot, realPath)) {
                 return null;
             }
@@ -897,7 +903,7 @@ export class MetadataScanner {
                         this.inFlight.delete(key);
                     }
                 }
-                const real = fs.realpathSync(normalized);
+                const real = this.realpathNativeSync(normalized);
                 this.cache.delete(real);
                 for (const key of this.inFlight.keys()) {
                     if (key.startsWith(`${real}|`)) {

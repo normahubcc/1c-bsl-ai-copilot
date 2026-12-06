@@ -505,7 +505,8 @@ async function runTests() {
 
     // 9. MetadataScanner epoch binding, in-flight coalescing, freeze, and formatForPrompt WeakMap cache
     {
-        const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'bsl-meta-cache-')));
+        const realpathNative = fs.realpathSync.native || fs.realpathSync;
+        const root = realpathNative(fs.mkdtempSync(path.join(os.tmpdir(), 'bsl-meta-cache-')));
         const origReaddirSync = fs.readdirSync;
         const origReaddirAsync = fs.promises.readdir;
         const normPath = p => (process.platform === 'win32' ? String(p).toLowerCase() : String(p));
