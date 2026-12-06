@@ -25,6 +25,29 @@ def main() -> None:
     if not vsix_path.is_file():
         fail(f"release VSIX missing: {vsix_path.name}")
 
+    # Multi-file version and release note parity
+    ver_ts = (ROOT / "src" / "shared" / "config" / "version.ts").read_text(encoding="utf-8")
+    ver_ts_match = re.search(r"EXTENSION_VERSION\s*=\s*['\"]([^'\"]+)['\"]", ver_ts)
+    if not ver_ts_match or ver_ts_match.group(1) != version:
+        fail(f"src/shared/config/version.ts EXTENSION_VERSION differs from package.json {version}")
+    mcp_pkg = json.loads((ROOT / "packages" / "mcp" / "package.json").read_text(encoding="utf-8"))
+    if mcp_pkg.get("version") != version:
+        fail(f"packages/mcp/package.json version {mcp_pkg.get('version')} differs from {version}")
+    cff_text = (ROOT / "CITATION.cff").read_text(encoding="utf-8")
+    cff_match = re.search(r"^version:\s*([^\s#]+)", cff_text, re.MULTILINE)
+    if not cff_match or cff_match.group(1) != version:
+        fail(f"CITATION.cff version differs from {version}")
+    sidecar_py = (ROOT / "sidecar" / "server.py").read_text(encoding="utf-8")
+    sidecar_match = re.search(r'"version"\s*:\s*"([^"]+)"', sidecar_py)
+    if not sidecar_match or sidecar_match.group(1) != version:
+        fail(f"sidecar/server.py /health version differs from {version}")
+    release_note = ROOT / "docs" / "releases" / f"v{version}.md"
+    if not release_note.is_file():
+        fail(f"Missing release notes file: {release_note.relative_to(ROOT)}")
+    css_size = (ROOT / "dist" / "webview.css").stat().st_size if (ROOT / "dist" / "webview.css").is_file() else 0
+    if css_size <= 1024 or css_size > 100 * 1024:
+        fail(f"dist/webview.css invalid size {css_size} bytes (expected 1025..102400)")
+
     with zipfile.ZipFile(vsix_path) as archive:
         names = set(archive.namelist())
         credential_patterns = {
