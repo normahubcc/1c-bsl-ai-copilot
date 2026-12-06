@@ -20,21 +20,33 @@ export class NormaHubHttpError extends Error {
     }
 }
 
-export type TransportFailure = 'timeout' | 'network' | 'interrupted';
+export type TransportFailure = 'timeout' | 'connect_timeout' | 'network' | 'interrupted';
+
+function transportFailureMessage(kind: TransportFailure): string {
+    if (kind === 'connect_timeout') return 'Таймаут подключения к шлюзу Norma (TCP/TLS). Проверьте сеть, VPN или прокси.';
+    if (kind === 'timeout') return 'Таймаут запроса к шлюзу Norma';
+    if (kind === 'interrupted') return 'Ответ шлюза прерван.';
+    return 'Не удалось связаться со шлюзом Norma.';
+}
 
 export class NormaHubTransportError extends Error {
     readonly requestId?: string;
     attempts = 1;
-    constructor(readonly kind: TransportFailure, requestId?: string, readonly retryable = true) {
-        super(kind === 'timeout' ? 'Таймаут запроса к шлюзу Norma' : kind === 'interrupted' ? 'Ответ шлюза прерван.' : 'Не удалось связаться со шлюзом Norma.');
+    constructor(
+        readonly kind: TransportFailure,
+        requestId?: string,
+        readonly retryable = true,
+        readonly safePreSend = false
+    ) {
+        super(transportFailureMessage(kind));
         this.name = 'NormaHubTransportError';
         this.requestId = safeGatewayRequestId(requestId);
     }
 }
 
-/** A client cannot establish whether an upstream accepted/billed a timed-out request. */
+/** A client cannot establish whether an upstream accepted/billed a timed-out request unless failure was pre-send. */
 export function isRetryableGatewayFailure(error: unknown, retryUncertain = false): boolean {
-    if (error instanceof NormaHubTransportError) return retryUncertain && error.retryable;
+    if (error instanceof NormaHubTransportError) return error.retryable && (retryUncertain || error.safePreSend);
     if (!(error instanceof NormaHubHttpError)) return false;
     if (!error.retryable) return false;
     if (error.status === 501 || error.status === 505) return false;
@@ -51,7 +63,11 @@ export function gatewayErrorMessage(error: unknown): string {
         return error instanceof Error ? error.message : 'Не удалось выполнить AI-задачу.';
     }
     let advice: string;
-    if (error instanceof NormaHubTransportError) advice = 'Проверьте подключение. Исход первой попытки и её тарификация могут быть неизвестны.';
+    if (error instanceof NormaHubTransportError) {
+        advice = error.safePreSend
+            ? 'Соединение не было установлено — запрос не отправлялся на сервер.'
+            : 'Проверьте подключение. Исход первой попытки и её тарификация могут быть неизвестны.';
+    }
     else if (error.status === 401 || error.status === 403) advice = 'Проверьте API-ключ и доступ к выбранной модели в кабинете Norma.';
     else if (error.status === 402 || error.code === 'insufficient_balance') advice = 'Пополните баланс в кабинете Norma.';
     else if (error.code === 'budget_exceeded') advice = 'Проверьте лимит расходов ключа в кабинете Norma.';

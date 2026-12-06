@@ -56,5 +56,6 @@
   "setting.draftHistoryLimit": "Յուրաքանչյուր նախագծի համար պահվող վերջին AI սևագրերի առավելագույն քանակը (0 — չպահպանել)։",
   "command.startSidecar": "1C Copilot. Գործարկել Sidecar-ը",
   "command.stopSidecar": "1C Copilot. Կանգնեցնել Sidecar-ը",
-  "command.copySidecarToken": "1C Copilot. Պատճենել Sidecar-ի թոքենը"
+  "command.copySidecarToken": "1C Copilot. Պատճենել Sidecar-ի թոքենը",
+  "setting.taskTimeoutMs": "Մեկ AI առաջադրանքի փորձի առավելագույն սպասման ժամանակը միլիվայրկյաններով (0 — ավտոմատ ըստ մոդելի. 60 վ արագների համար, 90–120 վ reasoning-ի համար; 15000..300000 մվ):"
 }

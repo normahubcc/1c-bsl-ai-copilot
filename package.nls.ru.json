@@ -56,5 +56,6 @@
   "setting.draftHistoryLimit": "Максимум последних AI-черновиков (запросов и BSL-кода), хранимых на проект (0 — не сохранять).",
   "command.startSidecar": "1С Copilot: Запустить Sidecar",
   "command.stopSidecar": "1С Copilot: Остановить Sidecar",
-  "command.copySidecarToken": "1С Copilot: Скопировать токен Sidecar"
+  "command.copySidecarToken": "1С Copilot: Скопировать токен Sidecar",
+  "setting.taskTimeoutMs": "Максимальное время ожидания одной попытки AI-задачи в миллисекундах (0 — автоматически по модели: 60 с для быстрых и 90–120 с для reasoning; диапазон 15000..300000 мс)."
 }

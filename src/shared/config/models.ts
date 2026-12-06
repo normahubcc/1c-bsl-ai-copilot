@@ -1,6 +1,8 @@
 import type { AiProviderId } from './providers';
 import { isReasoningCapableModel } from './providers';
 
+export const AUTO_MODEL_ID = 'auto' as const;
+
 export const SUPPORTED_MODELS = [
     'deepseek-v4.1-flash-1017',
     'gpt-6.2-sol',
@@ -11,13 +13,37 @@ export const SUPPORTED_MODELS = [
     'claude-fable-5-2',
     'gemini-4-carbon',
 ] as const;
+export type SupportedModel = typeof SUPPORTED_MODELS[number];
+export const SELECTABLE_MODELS = [AUTO_MODEL_ID, ...SUPPORTED_MODELS] as const;
 export const DEFAULT_AUTOCOMPLETE_MODEL = SUPPORTED_MODELS[0];
 const LEGACY_DEEPSEEK_MODEL = 'deepseek-v4.1-flash';
 export type ModelPurpose = 'autocompleteModel' | 'reasoningModel';
 
+export const MODEL_DISPLAY_LABELS: Readonly<Record<string, string>> = {
+    [AUTO_MODEL_ID]: 'Автоматически',
+    'deepseek-v4.1-flash-1017': 'DeepSeek v4.1 Flash 1017',
+    'gpt-6.2-sol': 'GPT-6.2 Sol',
+    'gpt-6.1-sol': 'GPT-6.1 Sol',
+    'gpt-6-sol': 'GPT-6 Sol',
+    'claude-opus-5-5': 'Claude Opus 5.5',
+    'claude-sonnet-5-5': 'Claude Sonnet 5.5',
+    'claude-fable-5-2': 'Claude Fable 5.2',
+    'gemini-4-carbon': 'Gemini 4 Carbon',
+};
+
+export function isAutoModel(model: unknown): boolean {
+    return typeof model === 'string' && model.trim().toLowerCase() === AUTO_MODEL_ID;
+}
+
+export function getModelDisplayLabel(model: string): string {
+    const trimmed = String(model || '').trim();
+    return MODEL_DISPLAY_LABELS[trimmed] || trimmed;
+}
+
 export function validateModel(model: unknown): string {
+    if (typeof model === 'string' && model.trim().toLowerCase() === AUTO_MODEL_ID) return AUTO_MODEL_ID;
     if (model === LEGACY_DEEPSEEK_MODEL) return DEFAULT_AUTOCOMPLETE_MODEL;
-    if (typeof model !== 'string' || !SUPPORTED_MODELS.includes(model as typeof SUPPORTED_MODELS[number])) {
+    if (typeof model !== 'string' || !SUPPORTED_MODELS.includes(model as SupportedModel)) {
         throw new Error('Выберите модель из списка настроек расширения.');
     }
     return model;
@@ -92,6 +118,25 @@ export function completionTokenBudget(model: string, purpose: 'inline' | 'task')
     return isReasoningCapableModel(trimmed) ? 16000 : 3000;
 }
 
+export const MIN_TASK_TIMEOUT_MS = 15_000;
+export const MAX_TASK_TIMEOUT_MS = 300_000;
+
+export interface ResolvedTaskTimeouts {
+    readonly attempt: number;
+    readonly operation: number;
+    readonly connectTls: number;
+    readonly streamIdle: number;
+    readonly hardCap: number;
+}
+
+/** Normalize user-configured task timeout (0 = auto per model, otherwise clamped to 15s..300s). */
+export function normalizeTaskTimeoutMs(raw: unknown): number {
+    if (typeof raw !== 'number' || !Number.isFinite(raw) || raw <= 0) {
+        return 0;
+    }
+    return Math.min(MAX_TASK_TIMEOUT_MS, Math.max(MIN_TASK_TIMEOUT_MS, Math.round(raw)));
+}
+
 /** HTTP attempt and total retry operation timeouts scaled for slow reasoning models. */
 export function taskTimeouts(model: string): { attempt: number; operation: number } {
     if (isReasoningCapableModel(model) || isSlowNormaReasoningModel(model)) {
@@ -101,6 +146,30 @@ export function taskTimeouts(model: string): { attempt: number; operation: numbe
         return { attempt: 90000, operation: 185000 };
     }
     return { attempt: 60000, operation: 125000 };
+}
+
+/** Resolve full 3-phase task timeouts combining user override (`normahub1c.taskTimeoutMs`) and model tier. */
+export function resolveTaskTimeouts(model: string, configuredTimeoutMs?: unknown): ResolvedTaskTimeouts {
+    const normalized = normalizeTaskTimeoutMs(configuredTimeoutMs);
+    if (normalized === 0) {
+        const base = taskTimeouts(model);
+        return {
+            attempt: base.attempt,
+            operation: base.operation,
+            connectTls: 5_000,
+            streamIdle: 30_000,
+            hardCap: Math.max(base.operation, base.attempt + 60_000),
+        };
+    }
+    const operation = Math.min(600_000, normalized * 2 + 15_000);
+    const streamIdle = Math.min(45_000, Math.max(20_000, Math.round(normalized / 3)));
+    return {
+        attempt: normalized,
+        operation,
+        connectTls: 5_000,
+        streamIdle,
+        hardCap: Math.min(600_000, Math.max(operation, normalized + 60_000)),
+    };
 }
 
 /** Build an OpenAI-compatible `/chat/completions` JSON payload respecting model and provider parameter constraints. */

@@ -56,5 +56,6 @@
   "setting.draftHistoryLimit": "Har bir loyiha tarixida saqlanadigan oxirgi AI qoralamalarining maksimal soni (0 — o'chirish).",
   "command.startSidecar": "1C Copilot: Sidecar-ni ishga tushirish",
   "command.stopSidecar": "1C Copilot: Sidecar-ni to'xtatish",
-  "command.copySidecarToken": "1C Copilot: Sidecar tokenini nusxalash"
+  "command.copySidecarToken": "1C Copilot: Sidecar tokenini nusxalash",
+  "setting.taskTimeoutMs": "Bitta AI-vazifa urinishi uchun maksimal kutish vaqti, ms (0 — model boʻyicha avtomatik: tezkorlar uchun 60 s, reasoning uchun 90–120 s; 15000..300000 ms)."
 }

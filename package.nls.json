@@ -56,5 +56,6 @@
   "setting.draftHistoryLimit": "Maximum number of AI query/BSL drafts retained per workspace in Draft History (0 disables saving).",
   "command.startSidecar": "1C Copilot: Start Sidecar",
   "command.stopSidecar": "1C Copilot: Stop Sidecar",
-  "command.copySidecarToken": "1C Copilot: Copy Sidecar Auth Token"
+  "command.copySidecarToken": "1C Copilot: Copy Sidecar Auth Token",
+  "setting.taskTimeoutMs": "Maximum time in milliseconds for a single AI task request attempt (0 = auto by model: 60s fast models, 90-120s reasoning models; 15000..300000 ms)."
 }

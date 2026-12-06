@@ -268,6 +268,25 @@ def _retryable_gateway_response(status: int, code: str) -> bool:
     return 500 <= status <= 599 and code not in _NON_RETRYABLE_GATEWAY_CODES
 
 
+def _resolve_attempt_timeout_sec(model: str) -> int:
+    raw_env = os.getenv("SIDECAR_LLM_TIMEOUT_SEC", "").strip()
+    if raw_env:
+        try:
+            parsed = int(float(raw_env))
+            if parsed > 0:
+                return max(15, min(300, parsed))
+        except ValueError:
+            pass
+    lower = (model or "").strip().lower()
+    if lower in ("gpt-6.2-sol", "gemini-4-carbon"):
+        return 150
+    if lower in ("gpt-6-sol", "claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5-2"):
+        return 120
+    if lower == "gpt-6.1-sol":
+        return 90
+    return 75
+
+
 class SidecarCore:
     @staticmethod
     def run_local_tool(name: str, arguments: Dict[str, Any]) -> Any:
@@ -444,7 +463,7 @@ class SidecarCore:
             raise ValueError("NORMAHUB_API_KEY не задан")
 
         safe_system, safe_user, dlp_map = _scrub_outbound_prompts(system_prompt, user_prompt)
-        model = "deepseek-v4.1-flash-1017" if model == "deepseek-v4.1-flash" else model
+        model = "deepseek-v4.1-flash-1017" if model in ("auto", "deepseek-v4.1-flash") else model
         use_anthropic = _uses_norma_messages_endpoint(model, normalized_base_url)
         url = f"{normalized_base_url}/messages" if use_anthropic else f"{normalized_base_url}/chat/completions"
         if use_anthropic:
@@ -491,7 +510,7 @@ class SidecarCore:
             method="POST"
         )
 
-        attempt_timeout = 60
+        attempt_timeout = _resolve_attempt_timeout_sec(model)
         deadline = time.monotonic() + attempt_timeout * 2 + 5
         for attempt in range(2):
             try:

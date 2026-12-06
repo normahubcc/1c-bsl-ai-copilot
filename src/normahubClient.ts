@@ -1,9 +1,12 @@
-import { buildAnthropicMessagesBody, buildChatCompletionBody, usesNormaMessagesEndpoint } from './shared/config/models';
+import { buildAnthropicMessagesBody, buildChatCompletionBody, isAutoModel, usesNormaMessagesEndpoint } from './shared/config/models';
 import { DEFAULT_NORMAHUB_BASE_URL, detectProviderPreset, extractAvailableModelIds } from './shared/config/providers';
 import { USER_AGENT } from './shared/config/version';
+import { AutoModelRouter } from './shared/api/autoModelRouter';
 import { createThinkStreamFilter, stripLeadingThinkBlock } from './shared/api/thinkFilter';
 import * as vscode from 'vscode';
 import * as http from 'http';
+import type * as net from 'node:net';
+import type * as tls from 'node:tls';
 import { performance } from 'perf_hooks';
 import { StringDecoder } from 'node:string_decoder';
 import { NormaHubBalanceInfo } from './types';
@@ -40,9 +43,17 @@ export class CompletionCancelledError extends Error {
     }
 }
 
+export type TransportPhase = 'connecting' | 'waiting' | 'streaming' | 'retrying';
+
 export interface CompletionRequestOptions {
     signal?: AbortSignal;
     timeoutMs?: number;
+    /** Fast TCP/TLS connection establishment watchdog (default: 4000ms inline, 5000ms tasks). */
+    connectTlsTimeoutMs?: number;
+    /** Resettable inter-chunk watchdog while streaming tokens arrive (default: 30000ms). */
+    streamIdleTimeoutMs?: number;
+    /** Absolute ceiling for total single-attempt streaming duration. */
+    hardCapMs?: number;
     /** At most one extra paid attempt, bounded by a single operation deadline. */
     retry?: {
         operationTimeoutMs: number;
@@ -57,6 +68,8 @@ export interface CompletionRequestOptions {
     onToken?: (delta: string, accumulated: string) => void;
     /** Content-free retry progress. A presentation callback cannot affect transport. */
     onRetry?: (progress: { attempt: 2; delayMs: number; uncertain: boolean }) => void;
+    /** Transport phase transition notifications for responsive slow-model UI feedback. */
+    onPhase?: (phase: TransportPhase) => void;
     /** Request fast non-reasoning controls for inline autocomplete when supported by the model. */
     inlineMode?: boolean;
     /** Client-side DLP scrubbing options; defaults to workspace normahub1c.dlp* settings. */
@@ -328,6 +341,9 @@ export class NormaHubClient {
                         try {
                             const models = JSON.parse(body);
                             if (!models || !Array.isArray(models.data)) throw new Error('Invalid model list');
+                            if (isDefaultEndpoint) {
+                                AutoModelRouter.updateFromNormaCatalog(models.data);
+                            }
                             availableModels = extractAvailableModelIds(models, url.hostname, 150);
                         } catch {
                             finish({ balanceRub: 0, currency: 'USD', status: 'unavailable', error: 'Шлюз вернул некорректный список моделей.' });
@@ -414,6 +430,10 @@ export class NormaHubClient {
             throw new Error('API-ключ не задан.');
         }
         const providerId = baseUrl === this.DEFAULT_BASE_URL ? 'normahub' : detectProviderPreset(baseUrl).id;
+        const requestedPurpose = options?.inlineMode ? 'inline' : 'task';
+        if (baseUrl === this.DEFAULT_BASE_URL && isAutoModel(model)) {
+            model = AutoModelRouter.getBestCachedModel(requestedPurpose).model;
+        }
         const useAnthropicMessages = usesNormaMessagesEndpoint(model, providerId);
         const url = new URL(`${baseUrl}${useAnthropicMessages ? '/messages' : '/chat/completions'}`);
         const cfg = vscode.workspace?.getConfiguration?.('normahub1c');
@@ -428,24 +448,7 @@ export class NormaHubClient {
         const dlpSummary = dlpSession.summary();
 
         const streaming = typeof options?.onToken === 'function';
-        const thinkFilter = streaming && options?.onToken
-            ? createThinkStreamFilter(options.onToken)
-            : undefined;
-        const dlpTarget = thinkFilter ? thinkFilter.onToken : options?.onToken;
-        const restorer = streaming && restoreRedacted && dlpTarget
-            ? dlpSession.createStreamRestorer(dlpTarget)
-            : undefined;
         let lastDiagnostics: CompletionDiagnostics | undefined;
-        const attemptOptions: CompletionRequestOptions | undefined = options
-            ? {
-                ...options,
-                onDiagnostics: diagnostics => {
-                    lastDiagnostics = diagnostics;
-                    options.onDiagnostics?.(diagnostics);
-                },
-                onToken: restorer ? restorer.onToken : (thinkFilter ? thinkFilter.onToken : options.onToken),
-            }
-            : undefined;
 
         const { ca, proxyUrl: configuredProxy } = this.readNetworkExtras();
         const proxyUrl = resolveProxyForTarget(url, configuredProxy, undefined, this.readEndpointPolicy().airGappedOnly);
@@ -478,6 +481,41 @@ export class NormaHubClient {
                 if (signal?.aborted) throw new CompletionCancelledError();
                 const remainingMs = deadline - performance.now();
                 if (remainingMs <= 0) throw new Error('Таймаут запроса к шлюзу Norma');
+
+                let attemptTokensDelivered = false;
+                const rawOnToken = options?.onToken;
+                const trackedOnToken = rawOnToken
+                    ? (delta: string, accumulated: string) => {
+                        if (delta) attemptTokensDelivered = true;
+                        rawOnToken(delta, accumulated);
+                    }
+                    : undefined;
+                const thinkFilter = attemptStreaming && trackedOnToken
+                    ? createThinkStreamFilter(trackedOnToken)
+                    : undefined;
+                const dlpTarget = thinkFilter ? thinkFilter.onToken : trackedOnToken;
+                const restorer = attemptStreaming && restoreRedacted && dlpTarget
+                    ? dlpSession.createStreamRestorer(dlpTarget)
+                    : undefined;
+                const attemptOptions: CompletionRequestOptions | undefined = options
+                    ? {
+                        ...options,
+                        ...(options.hardCapMs !== undefined
+                            ? { hardCapMs: Math.min(options.hardCapMs, remainingMs) }
+                            : (attemptStreaming
+                                ? { hardCapMs: Math.min(Math.max(timeoutMs * 2, timeoutMs + 30_000), remainingMs) }
+                                : {})),
+                        onDiagnostics: diagnostics => {
+                            lastDiagnostics = diagnostics;
+                            options.onDiagnostics?.(diagnostics);
+                        },
+                        onToken: attemptStreaming
+                            ? (restorer ? restorer.onToken : (thinkFilter ? thinkFilter.onToken : trackedOnToken))
+                            : trackedOnToken,
+                    }
+                    : undefined;
+
+                const attemptStartedAt = performance.now();
                 try {
                     const rawResponse = await this.completeOnce(
                         apiKey,
@@ -491,6 +529,16 @@ export class NormaHubClient {
                         proxyUrl,
                         useAnthropicMessages
                     );
+                    if (baseUrl === this.DEFAULT_BASE_URL) {
+                        AutoModelRouter.recordOutcome(
+                            model,
+                            Math.round(performance.now() - attemptStartedAt),
+                            true,
+                            false,
+                            Date.now(),
+                            requestedPurpose
+                        );
+                    }
                     const restored = restorer
                         ? restorer.flush(rawResponse)
                         : (restoreRedacted ? dlpSession.restore(rawResponse) : rawResponse);
@@ -501,18 +549,45 @@ export class NormaHubClient {
                     return finalResponse;
                 } catch (error) {
                     if (signal?.aborted) throw new CompletionCancelledError();
+                    if (baseUrl === this.DEFAULT_BASE_URL && !this.isCancelledError(error)) {
+                        const cooldownWorthy = error instanceof NormaHubTransportError
+                            || (error instanceof NormaHubHttpError && (error.status === 502 || error.status === 503 || error.status === 504 || error.status === 429 || error.status === 408));
+                        if (cooldownWorthy) {
+                            AutoModelRouter.recordOutcome(
+                                model,
+                                Math.round(performance.now() - attemptStartedAt),
+                                false,
+                                true,
+                                Date.now(),
+                                requestedPurpose
+                            );
+                        }
+                    }
                     if (error instanceof NormaHubHttpError || error instanceof NormaHubTransportError) error.attempts = attempt;
                     if (attempt !== 1 || !options?.retry || !isRetryableGatewayFailure(error, options.retry.retryUncertain)) throw error;
-                    if (attemptStreaming && error instanceof NormaHubHttpError && (error.status === 502 || error.status === 503 || error.status === 504) && error.retryable) {
+                    const isSafePreSend = error instanceof NormaHubTransportError && error.safePreSend;
+                    if (
+                        attemptStreaming
+                        && !options?.inlineMode
+                        && !attemptTokensDelivered
+                        && (
+                            (error instanceof NormaHubHttpError && (error.status === 502 || error.status === 503 || error.status === 504) && error.retryable)
+                            || (error instanceof NormaHubTransportError && !isSafePreSend && (error.kind === 'timeout' || error.kind === 'interrupted'))
+                        )
+                    ) {
                         // Upstream streaming adapter may fail before emitting tokens while non-streaming succeeds.
                         attemptStreaming = false;
                     }
                     const retryAfter = error instanceof NormaHubHttpError ? error.retryAfterMs : undefined;
-                    const backoffMs = 500 + Math.floor(Math.random() * 250);
+                    const backoffMs = isSafePreSend
+                        ? 300 + Math.floor(Math.random() * 200)
+                        : 500 + Math.floor(Math.random() * 250);
                     const delayMs = Math.max(backoffMs, retryAfter ?? 0);
                     if (delayMs + Math.min(timeoutMs, 1000) >= deadline - performance.now()) throw error;
                     options.retry.beforeRetry?.();
-                    try { options.onRetry?.({ attempt: 2, delayMs, uncertain: error instanceof NormaHubTransportError || error instanceof NormaHubHttpError && error.status === 408 }); } catch { /* UI progress cannot change retry policy. */ }
+                    try { options.onPhase?.('retrying'); } catch { /* UI phase listener cannot change retry policy. */ }
+                    const uncertain = !isSafePreSend && (error instanceof NormaHubTransportError || (error instanceof NormaHubHttpError && error.status === 408));
+                    try { options.onRetry?.({ attempt: 2, delayMs, uncertain }); } catch { /* UI progress cannot change retry policy. */ }
                     await waitForRetry(delayMs, signal);
                     if (signal?.aborted) throw new CompletionCancelledError();
                     options.retry.beforeRetry?.();
@@ -551,16 +626,37 @@ export class NormaHubClient {
         useAnthropicMessages = false
     ): Promise<string> {
         const signal = options?.signal;
+        const connectTlsTimeoutMs = options?.connectTlsTimeoutMs
+            ?? (options?.inlineMode ? Math.min(4_000, timeoutMs) : Math.min(5_000, timeoutMs));
+        const streamIdleTimeoutMs = options?.streamIdleTimeoutMs ?? 30_000;
+        const hardCapMs = options?.hardCapMs ?? (streaming ? Math.max(timeoutMs * 2, timeoutMs + 30_000) : timeoutMs);
+
         return new Promise((resolve, reject) => {
             let settled = false;
-            let deadlineTimer: NodeJS.Timeout | undefined;
+            let connectTimer: NodeJS.Timeout | undefined;
+            let firstByteTimer: NodeJS.Timeout | undefined;
+            let idleTimer: NodeJS.Timeout | undefined;
+            let hardCapTimer: NodeJS.Timeout | undefined;
+            let socketConnected = false;
+            let responseStarted = false;
+            let firstChunkSeen = false;
+            let lastEmittedPhase: TransportPhase | undefined;
             let requestId: string | undefined;
             let sseParser: SseStreamParser | undefined;
             let activeReq: http.ClientRequest | undefined;
             let releaseDispatch: (() => void) | undefined;
 
+            const emitPhase = (phase: TransportPhase) => {
+                if (settled || lastEmittedPhase === phase) return;
+                lastEmittedPhase = phase;
+                try { options?.onPhase?.(phase); } catch { /* Phase listener cannot break inference. */ }
+            };
+
             const cleanup = () => {
-                if (deadlineTimer) clearTimeout(deadlineTimer);
+                if (connectTimer) { clearTimeout(connectTimer); connectTimer = undefined; }
+                if (firstByteTimer) { clearTimeout(firstByteTimer); firstByteTimer = undefined; }
+                if (idleTimer) { clearTimeout(idleTimer); idleTimer = undefined; }
+                if (hardCapTimer) { clearTimeout(hardCapTimer); hardCapTimer = undefined; }
                 try { signal?.removeEventListener('abort', onAbort); } catch (_) {}
                 try { releaseDispatch?.(); } catch (_) {}
             };
@@ -579,10 +675,21 @@ export class NormaHubClient {
             signal?.addEventListener('abort', onAbort, { once: true });
             if (signal?.aborted) { onAbort(); return; }
 
-            deadlineTimer = setTimeout(() => {
-                settleReject(new NormaHubTransportError('timeout', requestId, canRetryTransport()));
+            emitPhase('connecting');
+
+            // Phase 2 watchdog: wait for response completion (non-stream) or first token/data chunk (stream).
+            firstByteTimer = setTimeout(() => {
+                settleReject(new NormaHubTransportError('timeout', requestId, canRetryTransport(), false));
                 try { activeReq?.destroy(); } catch (_) {}
             }, timeoutMs);
+
+            // Hard cap watchdog: bounds total streaming duration even with slow trickling tokens.
+            if (streaming) {
+                hardCapTimer = setTimeout(() => {
+                    settleReject(new NormaHubTransportError('timeout', requestId, canRetryTransport(), false));
+                    try { activeReq?.destroy(); } catch (_) {}
+                }, hardCapMs);
+            }
 
             const headers: Record<string, string | number> = {
                 'Content-Type': 'application/json',
@@ -603,6 +710,10 @@ export class NormaHubClient {
             }
 
             const onResponse = (res: http.IncomingMessage) => {
+                responseStarted = true;
+                socketConnected = true;
+                if (connectTimer) { clearTimeout(connectTimer); connectTimer = undefined; }
+                emitPhase('waiting');
                 requestId = safeGatewayRequestId(res.headers?.['x-request-id']);
                 const statusCode = res.statusCode ?? 0;
                 const isSuccess = statusCode >= 200 && statusCode < 300;
@@ -617,6 +728,15 @@ export class NormaHubClient {
                         : contentType.includes('application/json')
                             ? false
                             : undefined;
+
+                const resetIdleWatchdog = () => {
+                    if (!streaming || !isSuccess) return;
+                    if (idleTimer) clearTimeout(idleTimer);
+                    idleTimer = setTimeout(() => {
+                        settleReject(new NormaHubTransportError('timeout', requestId, canRetryTransport(), false));
+                        try { activeReq?.destroy(); } catch (_) {}
+                    }, streamIdleTimeoutMs);
+                };
 
                 let data = '';
                 const decoder = new StringDecoder('utf8');
@@ -650,6 +770,21 @@ export class NormaHubClient {
 
                 res.on('data', chunk => {
                     if (settled) return;
+                    if (streaming && isSuccess) {
+                        if (!firstChunkSeen) {
+                            firstChunkSeen = true;
+                            if (firstByteTimer) { clearTimeout(firstByteTimer); firstByteTimer = undefined; }
+                            try {
+                                if (typeof (activeReq as { setTimeout?: (ms: number) => void } | undefined)?.setTimeout === 'function') {
+                                    activeReq!.setTimeout(0);
+                                }
+                            } catch (_) {}
+                            if (sseMode !== false) {
+                                emitPhase('streaming');
+                            }
+                        }
+                        resetIdleWatchdog();
+                    }
                     const incomingLen = typeof chunk === 'string' ? Buffer.byteLength(chunk, 'utf8') : chunk.length;
                     totalBytes += incomingLen;
                     if (sseMode === true) {
@@ -765,6 +900,33 @@ export class NormaHubClient {
 
             const attachReqHandlers = (req: http.ClientRequest) => {
                 activeReq = req;
+                const handleSocket = (socket: net.Socket | tls.TLSSocket) => {
+                    if (settled || responseStarted || socketConnected) return;
+                    if (!socket.connecting) {
+                        socketConnected = true;
+                        emitPhase('waiting');
+                        return;
+                    }
+                    const onConnected = () => {
+                        socketConnected = true;
+                        if (connectTimer) { clearTimeout(connectTimer); connectTimer = undefined; }
+                        emitPhase('waiting');
+                    };
+                    const isTls = url.protocol === 'https:' && !proxyUrl;
+                    socket.once(isTls ? 'secureConnect' : 'connect', onConnected);
+                    if (isTls) {
+                        socket.once('ready', onConnected);
+                    }
+                    connectTimer = setTimeout(() => {
+                        if (settled || responseStarted || socketConnected) return;
+                        settleReject(new NormaHubTransportError('connect_timeout', requestId, canRetryTransport(), true));
+                        try { req.destroy(); } catch (_) {}
+                    }, connectTlsTimeoutMs);
+                };
+                if (req.socket) {
+                    handleSocket(req.socket as net.Socket | tls.TLSSocket);
+                }
+                req.on('socket', handleSocket);
                 req.on('error', (err: NodeJS.ErrnoException) => {
                     if (signal?.aborted) {
                         settleReject(new CompletionCancelledError());
@@ -774,6 +936,9 @@ export class NormaHubClient {
                     }
                 });
                 req.on('timeout', () => {
+                    if (firstChunkSeen && streaming) {
+                        return;
+                    }
                     settleReject(new NormaHubTransportError('timeout', requestId, canRetryTransport()));
                     try { req.destroy(); } catch (_) {}
                 });

@@ -56,5 +56,6 @@
   "setting.draftHistoryLimit": "Maximale Anzahl der pro Arbeitsbereich gespeicherten KI-Entwürfe im Verlauf (0 deaktiviert das Speichern).",
   "command.startSidecar": "1C Copilot: Sidecar starten",
   "command.stopSidecar": "1C Copilot: Sidecar stoppen",
-  "command.copySidecarToken": "1C Copilot: Sidecar-Token kopieren"
+  "command.copySidecarToken": "1C Copilot: Sidecar-Token kopieren",
+  "setting.taskTimeoutMs": "Maximale Wartezeit in Millisekunden für einen KI-Aufgabenversuch (0 = automatisch je Modell: 60 s schnelle Modelle, 90–120 s Reasoning-Modelle; 15000..300000 ms)."
 }

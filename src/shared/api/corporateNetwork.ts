@@ -1,3 +1,4 @@
+import * as crypto from 'node:crypto';
 import * as dns from 'node:dns';
 import * as fs from 'node:fs';
 import * as http from 'node:http';
@@ -69,6 +70,46 @@ export interface ValidatedEndpoint {
 }
 
 const caCache = new Map<string, { mtimeMs: number; size: number; bundle: string[] }>();
+const keepAliveAgentPool = new Map<string, http.Agent | https.Agent>();
+
+function buildCaHash(ca?: string[]): string {
+    if (!ca || ca.length === 0) return 'default';
+    return crypto.createHash('sha256').update(ca.join('\n')).digest('hex').slice(0, 16);
+}
+
+/** Return a pooled HTTP/HTTPS Keep-Alive agent keyed by protocol and optional CA bundle. */
+export function getKeepAliveAgent(protocol: 'http:' | 'https:', ca?: string[]): http.Agent | https.Agent {
+    const isHttps = protocol === 'https:';
+    const key = `${protocol}|${isHttps ? buildCaHash(ca) : 'default'}`;
+    const existing = keepAliveAgentPool.get(key);
+    if (existing) return existing;
+
+    const commonOpts: http.AgentOptions = {
+        keepAlive: true,
+        keepAliveMsecs: 15_000,
+        maxSockets: 6,
+        maxFreeSockets: 2,
+        timeout: 60_000,
+    };
+    const agent = isHttps
+        ? new https.Agent({ ...commonOpts, ...(ca && ca.length > 0 ? { ca } : {}) })
+        : new http.Agent(commonOpts);
+    keepAliveAgentPool.set(key, agent);
+    return agent;
+}
+
+/** Destroy all pooled HTTP/HTTPS Keep-Alive agents (called on extension deactivation). */
+export function destroyKeepAliveAgents(): void {
+    for (const agent of keepAliveAgentPool.values()) {
+        try { agent.destroy(); } catch {}
+    }
+    keepAliveAgentPool.clear();
+}
+
+/** Return number of cached Keep-Alive agents (diagnostics & tests). */
+export function getKeepAliveAgentCount(): number {
+    return keepAliveAgentPool.size;
+}
 
 function isIpv4Quad(host: string): number[] | null {
     const parts = host.split('.');
@@ -468,14 +509,17 @@ export function dispatchCorporateRequest(opts: CorporateRequestDispatchOptions):
     };
 
     if (!proxyUrl) {
-        const transport = url.protocol === 'http:' ? http : https;
+        const isHttps = url.protocol === 'https:';
+        const transport = isHttps ? https : http;
         const safeLookup = createSafeDnsLookup(normalizeBareHost(url.hostname));
+        const agent = getKeepAliveAgent(isHttps ? 'https:' : 'http:', isHttps ? ca : undefined);
         onRequest(invokeTransport(transport, url, {
             ...(method === 'POST' ? { method: 'POST' } : {}),
             headers,
             timeout: timeoutMs,
+            agent,
             ...(safeLookup ? { lookup: safeLookup } : {}),
-            ...(url.protocol === 'https:' && ca ? { ca } : {}),
+            ...(isHttps && ca ? { ca } : {}),
         }));
     } else if (url.protocol === 'http:') {
         const proxyTransport = proxyUrl.protocol === 'https:' ? https : http;

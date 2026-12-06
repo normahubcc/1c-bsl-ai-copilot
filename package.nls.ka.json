@@ -56,5 +56,6 @@
   "setting.draftHistoryLimit": "თითო სამუშაო სივრცეში შენახული AI მონახაზების მაქსიმალური რაოდენობა (0 — გამორთულია).",
   "command.startSidecar": "1C Copilot: Sidecar-ის გაშვება",
   "command.stopSidecar": "1C Copilot: Sidecar-ის გაჩერება",
-  "command.copySidecarToken": "1C Copilot: Sidecar ტოკენის კოპირება"
+  "command.copySidecarToken": "1C Copilot: Sidecar ტოკენის კოპირება",
+  "setting.taskTimeoutMs": "ერთი AI-დავალების მცდელობის მაქსიმალური მოლოდინის დრო მილიწამებში (0 — ავტომატურად მოდელის მიხედვით: 60 წმ სწრაფი, 90–120 წმ reasoning მოდელებისთვის; 15000..300000 მწმ)."
 }
