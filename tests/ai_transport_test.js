@@ -6,6 +6,7 @@ let configuredProxyUrl='';
 const mockVscode={workspace:{getConfiguration:section=>section==='normahub1c'?{get:(k,d)=>k==='baseUrl'?configuredBaseUrl:(k==='proxyUrl'?configuredProxyUrl:d)}:{get:(_k,d)=>d}}};
 const load=Module._load;Module._load=function(name,...args){return name==='vscode'?mockVscode:load.call(this,name,...args);};
 const {NormaHubClient,CompletionTruncatedError,NormaHubHttpError,NormaHubTransportError}=require('../out/normahubClient');Module._load=load;
+const {SUPPORTED_MODELS,validateModel}=require('../out/shared/config/models');
 const {gatewayErrorMessage}=require('../out/shared/api/gatewayErrors');
 async function run(){
  const original=https.request; let sent;
@@ -42,7 +43,30 @@ async function run(){
   const complete={choices:[{finish_reason:'stop',message:{content:'BSL draft'}}]};
   await simulate(complete,undefined,'deepseek-v4.1-flash-1017');assert.equal(sent.model,'deepseek-v4.1-flash-1017');assert.equal(sent.reasoning_effort,'low');assert.equal(sent.max_tokens,1500);assert.ok(!('thinking' in sent));
   await simulate(complete,undefined,'deepseek-v4.1-flash-1017',{inlineMode:true});assert.equal(sent.reasoning_effort,'none');
-  for(const model of ['gpt-6.1-sol','gpt-6-sol','test-model']){await simulate(complete,undefined,model,{inlineMode:true});assert.equal(sent.model,model);assert.ok(!('reasoning_effort' in sent));}
+  for(const model of ['gpt-6.2-sol','gpt-6.1-sol','gpt-6-sol','claude-sonnet-5-5','claude-fable-5-2','gemini-4-carbon','test-model']){await simulate(complete,undefined,model,{inlineMode:true});assert.equal(sent.model,model);assert.ok(!('reasoning_effort' in sent));}
+  for(const m of SUPPORTED_MODELS){assert.equal(validateModel(m),m);}
+
+  // `claude-opus-5-5` on api.normahub.cc must route via Anthropic `/v1/messages`
+  {
+   let opusUrl='', opusHeaders={}, opusPayload={};
+   https.request=(url,opts,callback)=>{
+    opusUrl=String(url); opusHeaders=opts.headers||{};
+    const request=new EventEmitter();request.write=p=>{opusPayload=JSON.parse(p);};request.destroy=()=>{};
+    request.end=()=>process.nextTick(()=>{
+     const res=new EventEmitter();res.statusCode=200;callback(res);
+     res.emit('data',JSON.stringify({id:'msg_1',type:'message',role:'assistant',stop_reason:'end_turn',content:[{type:'text',text:'Opus 5.5 OK'}],usage:{input_tokens:21,output_tokens:9}}));
+     res.emit('end');
+    });
+    return request;
+   };
+   const opusOut=await NormaHubClient.complete('nr_hub_opus_test','claude-opus-5-5','sys-opus','usr-opus',0.2,1200);
+   assert.equal(opusOut,'Opus 5.5 OK');
+   assert.ok(opusUrl.endsWith('/v1/messages'),opusUrl);
+   assert.equal(opusHeaders['anthropic-version'],'2023-06-01');
+   assert.equal(opusHeaders['x-api-key'],'nr_hub_opus_test');
+   assert.equal(opusPayload.system,'sys-opus');
+   assert.deepEqual(opusPayload.messages,[{role:'user',content:'usr-opus'}]);
+  }
 
   // A task may spend once more only after an explicit transient HTTP response.
   const scripted=async(steps,options={retry:{operationTimeoutMs:2000}})=>{

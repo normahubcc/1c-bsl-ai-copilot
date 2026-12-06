@@ -187,6 +187,12 @@ input:not([type]), input[type="text"], input[type="password"], input[type="searc
     text-overflow: ellipsis;
     transition: border-color 0.14s ease, box-shadow 0.14s ease;
 }
+select {
+    white-space: nowrap;
+    overflow: hidden;
+    word-wrap: normal;
+    overflow-wrap: normal;
+}
 select:not(.lang-picker-native) {
     appearance: none;
     -webkit-appearance: none;
@@ -270,6 +276,19 @@ kbd.kbd-on-primary {
 }
 .brand-badge svg { width: 16px; height: 16px; display: block; }
 .brand-badge .brand-prompt { stroke: var(--btn-primary); }
+.brand-badge.brand-badge-logo {
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    overflow: hidden;
+}
+.brand-badge img {
+    width: 26px;
+    height: 26px;
+    object-fit: contain;
+    display: block;
+    border-radius: 6px;
+}
 .brand-title {
     font-size: 13px;
     font-weight: 650;
@@ -304,6 +323,7 @@ kbd.kbd-on-primary {
     background: var(--bg-card);
     color: var(--text-main);
     border: 1px solid var(--border-color);
+    overflow: hidden;
     flex-shrink: 0;
     cursor: pointer;
     transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
@@ -349,14 +369,19 @@ kbd.kbd-on-primary {
 }
 select.lang-picker-native {
     position: absolute;
-    inset: -1px;
-    width: calc(100% + 2px);
-    height: calc(100% + 2px);
+    inset: 0;
+    width: 100%;
+    height: 100%;
     min-height: 28px;
+    max-height: 28px;
     margin: 0;
     padding: 0;
     border: 0;
     border-radius: var(--radius-sm);
+    overflow: hidden;
+    white-space: nowrap;
+    word-wrap: normal;
+    overflow-wrap: normal;
     opacity: 0;
     cursor: pointer;
     appearance: none;
@@ -559,6 +584,8 @@ body.theme-warm-sand .theme-icon-sun { display: none; }
 
 /* Non-sticky segmented nav (fixes P0 sticky bleed-through & P0 long-locale breaks) */
 .category-segmented {
+    position: relative;
+    z-index: 10;
     display: flex;
     align-items: center;
     gap: 2px;
@@ -1694,7 +1721,7 @@ button.settings-text-action-danger:hover {
 }
 .settings-pref-row {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(136px, 172px);
+    grid-template-columns: minmax(0, 1fr) minmax(156px, 214px);
     align-items: center;
     gap: 10px;
     padding: 7px 0;
@@ -1731,6 +1758,7 @@ select.settings-pref-select {
     color: var(--text-main);
     font-size: var(--fs-sm);
     font-weight: 500;
+    line-height: normal;
 }
 body.theme-warm-sand select.settings-pref-select { background-color: var(--bg-card-subtle); }
 select.settings-pref-select:hover {

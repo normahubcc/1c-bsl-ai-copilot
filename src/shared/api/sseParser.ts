@@ -124,6 +124,46 @@ export class SseStreamParser {
             throw new SseMidStreamError(parsed.error?.code);
         }
 
+        // Anthropic `/v1/messages` SSE events (`message_start`, `content_block_delta`, `message_delta`, `message_stop`)
+        if (parsed?.type === 'message_start') {
+            const inputTokens = validTokenCount(parsed.message?.usage?.input_tokens);
+            if (inputTokens !== undefined) {
+                this.usage = { ...(this.usage || {}), promptTokens: inputTokens };
+            }
+            return;
+        }
+        if (parsed?.type === 'content_block_delta' && parsed.delta?.type === 'text_delta' && typeof parsed.delta.text === 'string' && parsed.delta.text.length > 0) {
+            const textChunk = parsed.delta.text;
+            this._receivedTokens = true;
+            this.content += textChunk;
+            if (this.content.length > this.maxBytes) {
+                throw new Error('Ответ шлюза превышает допустимый размер.');
+            }
+            if (onDelta) {
+                try {
+                    onDelta(textChunk, this.content);
+                } catch {
+                    // Presentation callback errors cannot disrupt transport.
+                }
+            }
+            return;
+        }
+        if (parsed?.type === 'message_delta') {
+            const stopReason = parsed.delta?.stop_reason;
+            if (typeof stopReason === 'string' && stopReason) {
+                this.finishReason = stopReason === 'end_turn' ? 'stop' : (stopReason === 'max_tokens' ? 'length' : stopReason);
+            }
+            const outputTokens = validTokenCount(parsed.usage?.output_tokens);
+            if (outputTokens !== undefined) {
+                this.usage = { ...(this.usage || {}), completionTokens: outputTokens };
+            }
+            return;
+        }
+        if (parsed?.type === 'message_stop') {
+            this.done = true;
+            return;
+        }
+
         if (parsed?.usage && typeof parsed.usage === 'object') {
             const promptTokens = validTokenCount(parsed.usage.prompt_tokens);
             const completionTokens = validTokenCount(parsed.usage.completion_tokens);

@@ -270,7 +270,7 @@ export function activate(context: vscode.ExtensionContext) {
             try { baseUrl = NormaHubClient.getBaseUrl(); } catch {}
             const provider = detectProviderPreset(baseUrl);
             const prompt = provider.id === 'normahub'
-                ? uiText('Введите ваш API-ключ NormaHub (формат nr_hub_...)')
+                ? uiText('Введите ваш API-ключ Norma (формат nr_hub_...)')
                 : translateText('Введите API-ключ для {provider} ({placeholder})', extensionUiLanguage, {
                     provider: provider.name,
                     placeholder: provider.keyPlaceholder,
@@ -439,7 +439,7 @@ async function showStatusMenu(context: vscode.ExtensionContext, sidebarProvider?
             action: 'setKey'
         },
         ...(isDefaultEndpoint ? [{
-            label: `$(plug) Сменить AI-провайдера (NormaHub / OpenAI / Gemini / …)`,
+            label: `$(plug) Сменить AI-провайдера (Norma / OpenAI / Gemini / …)`,
             detail: `${provider.name} · ${host}`,
             action: 'providerSettings'
         }] : []),
@@ -456,7 +456,7 @@ async function showStatusMenu(context: vscode.ExtensionContext, sidebarProvider?
     ];
 
     const pick = await vscode.window.showQuickPick(items.map(item => ({...item,label:uiText(item.label),detail:uiText(item.detail)})), {
-        placeHolder: uiText('1C Copilot — NormaHub: Управление инструментами разработчика')
+        placeHolder: uiText('1C Copilot — Norma: Управление инструментами разработчика')
     });
 
     if (!pick) return;

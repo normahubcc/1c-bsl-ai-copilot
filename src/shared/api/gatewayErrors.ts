@@ -13,7 +13,7 @@ export class NormaHubHttpError extends Error {
     readonly requestId?: string;
     attempts = 1;
     constructor(readonly status: number, code?: string, requestId?: string, readonly retryAfterMs?: number, readonly retryable = true) {
-        super(`Ошибка шлюза NormaHub (HTTP ${status})`);
+        super(`Ошибка шлюза Norma (HTTP ${status})`);
         this.name = 'NormaHubHttpError';
         this.code = safeGatewayCode(code);
         this.requestId = safeGatewayRequestId(requestId);
@@ -26,7 +26,7 @@ export class NormaHubTransportError extends Error {
     readonly requestId?: string;
     attempts = 1;
     constructor(readonly kind: TransportFailure, requestId?: string, readonly retryable = true) {
-        super(kind === 'timeout' ? 'Таймаут запроса к шлюзу NormaHub' : kind === 'interrupted' ? 'Ответ шлюза прерван.' : 'Не удалось связаться со шлюзом NormaHub.');
+        super(kind === 'timeout' ? 'Таймаут запроса к шлюзу Norma' : kind === 'interrupted' ? 'Ответ шлюза прерван.' : 'Не удалось связаться со шлюзом Norma.');
         this.name = 'NormaHubTransportError';
         this.requestId = safeGatewayRequestId(requestId);
     }
@@ -52,9 +52,9 @@ export function gatewayErrorMessage(error: unknown): string {
     }
     let advice: string;
     if (error instanceof NormaHubTransportError) advice = 'Проверьте подключение. Исход первой попытки и её тарификация могут быть неизвестны.';
-    else if (error.status === 401 || error.status === 403) advice = 'Проверьте API-ключ и доступ к выбранной модели в кабинете NormaHub.';
-    else if (error.status === 402 || error.code === 'insufficient_balance') advice = 'Пополните баланс в кабинете NormaHub.';
-    else if (error.code === 'budget_exceeded') advice = 'Проверьте лимит расходов ключа в кабинете NormaHub.';
+    else if (error.status === 401 || error.status === 403) advice = 'Проверьте API-ключ и доступ к выбранной модели в кабинете Norma.';
+    else if (error.status === 402 || error.code === 'insufficient_balance') advice = 'Пополните баланс в кабинете Norma.';
+    else if (error.code === 'budget_exceeded') advice = 'Проверьте лимит расходов ключа в кабинете Norma.';
     else if (error.status === 429) advice = 'Дождитесь снятия ограничения частоты запросов и повторите действие.';
     else advice = 'Шлюз временно недоступен. Повторите действие позже или передайте диагностику поддержке.';
     return [error.message, advice, `Попыток: ${error.attempts}.`,

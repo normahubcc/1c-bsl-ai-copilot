@@ -233,7 +233,7 @@ class SidecarHandler(BaseHTTPRequestHandler):
                         retry_uncertain=self.config.retry_uncertain,
                     )}
                 except Exception:
-                    self._json(502, {"error": "Ошибка вызова NormaHub. Проверьте ключ и подключение."})
+                    self._json(502, {"error": "Ошибка вызова Norma. Проверьте ключ и подключение."})
                     return
             else:
                 self._json(404, {"error": "Route Not Found"})

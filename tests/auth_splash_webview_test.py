@@ -250,7 +250,8 @@ def run():
         expect(page.locator("#authSplashKeyError")).to_be_visible()
 
         page.evaluate("lang => applyUiLanguage(lang)", "en")
-        expect(page.locator("#authSignInBtn")).to_contain_text("Sign in with NormaHub")
+        expect(page.locator("#authSignInBtn")).to_contain_text("Sign in with Norma")
+        expect(page.locator('#authSplashProviderPills [data-splash-provider="normahub"]')).to_have_text("Norma")
         expect(page.locator("#authToggleKeyBtn")).to_contain_text("API key or custom provider")
         expect(page.locator("#authContinueGuestBtn")).to_contain_text("Continue offline (BSP 3.1, ITS, templates)")
         expect(page.locator("#authSplashHostHint")).to_have_text("Gateway: api.normahub.cc")

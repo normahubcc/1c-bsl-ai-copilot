@@ -122,7 +122,7 @@ export function languageScript(initial: UiLanguage, bodyMarkup?: string): string
             uiLanguage = language;
             t = makeUiTranslator(uiCatalogues[uiLanguage] || {}, uiLanguage, uiFallbackCatalogue);
             document.documentElement.lang = language;
-            document.title = t('NormaHub · Помощник 1С');
+            document.title = t('Norma · Помощник 1С');
             const selector = document.getElementById('uiLanguageSelector');
             if (selector) selector.value = language;
             const codeEl = document.getElementById('uiLanguageCode');
@@ -140,7 +140,7 @@ export function languageScript(initial: UiLanguage, bodyMarkup?: string): string
             document.querySelectorAll('[data-i18n-prompt]').forEach(element => {
                 element.setAttribute('data-prompt', t(element.getAttribute('data-i18n-prompt')));
             });
-            for (const [id,label] of [['cockpitModelSelect','Модель генерации запроса'],['cockpitTaskMode','Режим AI-помощника'],['modelSelector','Рабочая модель AI'],['apiKeyInput','API-ключ NormaHub']]) {
+            for (const [id,label] of [['cockpitModelSelect','Модель генерации запроса'],['cockpitTaskMode','Режим AI-помощника'],['modelSelector','Рабочая модель AI'],['apiKeyInput','API-ключ Norma']]) {
                 document.getElementById(id)?.setAttribute('aria-label',t(label));
             }
             if (typeof applyTheme === 'function') {

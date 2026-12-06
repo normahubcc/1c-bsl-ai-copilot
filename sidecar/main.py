@@ -15,7 +15,7 @@ from sidecar.clipboard_watcher import ClipboardWatcher  # noqa: E402
 
 
 def main():
-    parser = argparse.ArgumentParser(description="NormaHub 1C Configurator Global Sidecar")
+    parser = argparse.ArgumentParser(description="Norma 1C Configurator Global Sidecar")
     subparsers = parser.add_subparsers(dest="command")
 
     # daemon
@@ -60,7 +60,7 @@ def main():
 
     if args.command == "daemon" or not args.command:
         print("=" * 60)
-        print("Starting 1C Configurator Global Sidecar (NormaHub)")
+        print("Starting 1C Configurator Global Sidecar (Norma)")
         print(f"API Base: {config.base_url}")
         print(f"Model:    {config.autocomplete_model}")
         print(f"Port:     {config.port}")
@@ -117,7 +117,7 @@ def main():
 
     elif args.command == "status":
         print(f"Sidecar Host:  {config.host}:{config.port}")
-        print(f"NormaHub Key:  {'Configured' if config.api_key else 'Missing'}")
+        print(f"Norma Key:     {'Configured' if config.api_key else 'Missing'}")
         print(f"Model:         {config.autocomplete_model}")
 
 
