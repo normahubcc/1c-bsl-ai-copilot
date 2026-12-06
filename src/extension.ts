@@ -1,3 +1,4 @@
+import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { BSLInlineCompletionProvider } from './inlineCompletionProvider';
 import { NormaHub1CSidebarProvider } from './sidebarProvider';
@@ -19,6 +20,7 @@ import { registerNormahubAuthUriHandler } from './features/onboarding/api/authUr
 import { isPathIgnoredForAi } from './shared/security/ignorePolicy';
 import { ManagedSidecarLauncher, ensureSidecarToken } from './features/integrations/api/sidecarLauncher';
 import { destroyKeepAliveAgents } from './shared/api/corporateNetwork';
+import { configureRoiTelemetry } from './shared/security/roiTelemetry';
 
 let statusBarItem: vscode.StatusBarItem;
 let diagnostics: vscode.DiagnosticCollection;
@@ -42,6 +44,10 @@ const BSL_DOCUMENT_SELECTOR: vscode.DocumentSelector = [
 
 export function activate(context: vscode.ExtensionContext) {
     extensionUiLanguage = preferredUiLanguage(context);
+    if (context.globalStorageUri?.fsPath) {
+        MetadataScanner.setDiskCacheDirectory(path.join(context.globalStorageUri.fsPath, 'metadata-index-v1'));
+    }
+    configureRoiTelemetry(context.globalState);
     diagnostics = vscode.languages.createDiagnosticCollection('normahub1c');
     const diagnosticsController = new BSLDiagnosticsController(diagnostics, {
         getDisabledRules: doc => vscode.workspace.getConfiguration('normahub1c', doc.uri).get<string[]>('auditDisabledRules', []),
@@ -315,6 +321,17 @@ export function activate(context: vscode.ExtensionContext) {
             process.env.SIDECAR_AUTH_TOKEN = token;
             await vscode.env.clipboard.writeText(token);
             vscode.window.showInformationMessage(uiText('Токен авторизации Sidecar скопирован в буфер обмена.'));
+        }),
+        vscode.commands.registerCommand('normahub1c.openMasterGuide', async () => {
+            await sidebarProvider.openTool('guide');
+        }),
+        vscode.commands.registerCommand('normahub1c.generateModulePassport', async () => {
+            await sidebarProvider.openTool('audit');
+            await sidebarProvider.runModulePassportFromCommand();
+        }),
+        vscode.commands.registerCommand('normahub1c.generateYAxUnitTest', async () => {
+            await sidebarProvider.openTool('bdd');
+            await sidebarProvider.runYAxUnitFromCommand();
         })
     );
 }
@@ -426,6 +443,11 @@ async function showStatusMenu(context: vscode.ExtensionContext, sidebarProvider?
         };
 
     const items = [
+        {
+            label: `$(compass) Пошаговый Мастер-гайд (60 сек)`,
+            detail: `Простым языком за 5 шагов: аудит, запросы, DLP-защита и Конфигуратор`,
+            action: 'masterGuide'
+        },
         firstItem,
 
         {
@@ -471,7 +493,9 @@ async function showStatusMenu(context: vscode.ExtensionContext, sidebarProvider?
 
     if (!pick) return;
 
-    if (pick.action === 'billing') {
+    if (pick.action === 'masterGuide') {
+        await sidebarProvider?.openTool('guide');
+    } else if (pick.action === 'billing') {
         vscode.env.openExternal(vscode.Uri.parse('https://normahub.cc'));
     } else if (pick.action === 'setKey') {
         vscode.commands.executeCommand('normahub1c.setApiKey');

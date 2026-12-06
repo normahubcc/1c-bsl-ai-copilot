@@ -73,9 +73,10 @@ export class DockerQueryRuntime {
             assertContainerPolicy(inspection, profile.imageId, challenge.nonce);
             await call(['start', name]);
             const isolation = parseIsolationEvidence(JSON.parse(await call(['exec', name, '/usr/bin/python3', '-c', KERNEL_PROBE])));
+            const hasParams = request.schemaVersion === 2 || request.schemaVersion === 3;
             const response = await this.command(['exec', '-i', name, '/usr/bin/python3', '/runner/worker.py'],
                 JSON.stringify({ schemaVersion: request.schemaVersion, nonce: challenge.nonce, query: request.query,
-                    ...(request.schemaVersion === 2 ? { parameters: request.parameters, parametersHash: jsonHash(request.parameters) } : {}) }), remaining(), signal);
+                    ...(hasParams ? { parameters: request.parameters, parametersHash: jsonHash(request.parameters) } : {}) }), remaining(), signal);
             const observation = parseEngineObservation(JSON.parse(response));
             remaining();
             return { engine: observation, isolation };

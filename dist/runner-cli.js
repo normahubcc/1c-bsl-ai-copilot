@@ -394,14 +394,14 @@ var RUNNER_POLICY = immutable({
   autoRemove: true
 });
 function protocolVersion(value) {
-  if (value !== 1 && value !== 2) throw new Error("Unsupported runner protocol version.");
+  if (value !== 1 && value !== 2 && value !== 3) throw new Error("Unsupported runner protocol version.");
   return value;
 }
 function parseRunnerProfile(value) {
   canonicalJson(value);
   const v = record(value, ["schemaVersion", "kind", "runnerId", "keyId", "projectId", "profileId", "imageId", "fixtureHash", "metadataHash", "platformVersion", "binaryHash"], "profile");
   const version = protocolVersion(v.schemaVersion);
-  const kind = version === 1 ? oneOf(v.kind, ["query_text_fixture_v1"], "profile.kind") : oneOf(v.kind, ["query_text_fixture_v2"], "profile.kind");
+  const kind = version === 1 ? oneOf(v.kind, ["query_text_fixture_v1"], "profile.kind") : version === 2 ? oneOf(v.kind, ["query_text_fixture_v2"], "profile.kind") : oneOf(v.kind, ["query_batch_fixture_v3"], "profile.kind");
   const imageId = text(v.imageId, "imageId", 71);
   if (!/^sha256:[a-f0-9]{64}$/.test(imageId)) throw new Error("Runner requires an immutable local image ID.");
   return immutable({
@@ -459,10 +459,116 @@ function assertSingleQuery(query) {
   }
   if (quoted) throw new Error("Unterminated query string.");
 }
+function splitQueryBatchStatements(query) {
+  const statements = [];
+  let current = "";
+  let quoted = false;
+  for (let i = 0; i < query.length; i++) {
+    const ch = query[i];
+    if (ch === '"') {
+      current += ch;
+      if (quoted && query[i + 1] === '"') {
+        current += '"';
+        i++;
+      } else {
+        quoted = !quoted;
+      }
+      continue;
+    }
+    if (!quoted && query.slice(i, i + 2) === "//") {
+      while (i < query.length && !/[\r\n]/.test(query[i])) {
+        current += query[i];
+        i++;
+      }
+      if (i < query.length) current += query[i];
+      continue;
+    }
+    if (!quoted && ch === ";") {
+      const trimmed = current.trim();
+      if (trimmed) statements.push(trimmed);
+      current = "";
+      continue;
+    }
+    current += ch;
+  }
+  if (quoted) throw new Error("Unterminated query string.");
+  const tail = current.trim();
+  if (tail) statements.push(tail);
+  return statements;
+}
+function stripQueryCommentsAndStrings(stmt) {
+  let out = "";
+  let quoted = false;
+  for (let i = 0; i < stmt.length; i++) {
+    const ch = stmt[i];
+    if (ch === '"') {
+      if (quoted && stmt[i + 1] === '"') i++;
+      else {
+        quoted = !quoted;
+        if (quoted) out += " ";
+      }
+      continue;
+    }
+    if (quoted) continue;
+    if (stmt.slice(i, i + 2) === "//") {
+      while (i < stmt.length && !/[\r\n]/.test(stmt[i])) i++;
+      out += "\n";
+      continue;
+    }
+    out += ch;
+  }
+  return out;
+}
+function hasTopLevelTempTableTarget(stmt) {
+  const stripped = stripQueryCommentsAndStrings(stmt);
+  let depth = 0;
+  let i = 0;
+  while (i < stripped.length) {
+    const ch = stripped[i];
+    if (ch === "(") {
+      depth++;
+      i++;
+      continue;
+    }
+    if (ch === ")") {
+      depth = Math.max(0, depth - 1);
+      i++;
+      continue;
+    }
+    if (depth === 0 && /(?:^|[\s)])(ПОМЕСТИТЬ|INTO)\s+[A-Za-zА-Яа-яЁё_]/iu.test(stripped.slice(i))) {
+      const m = stripped.slice(i).match(/^(ПОМЕСТИТЬ|INTO)(?![\p{L}\p{N}_])/iu);
+      if (m && (i === 0 || /[\s)]/.test(stripped[i - 1]))) {
+        return true;
+      }
+    }
+    i++;
+  }
+  return false;
+}
+function assertBatchOrSingleQuery(query) {
+  const statements = splitQueryBatchStatements(query);
+  if (statements.length === 0 || statements.length > 16) {
+    throw new Error("Batch profile accepts 1..16 valid 1C query statements.");
+  }
+  let hasResultSelect = false;
+  for (const stmt of statements) {
+    if (!/^(?:\s|\/\/[^\r\n]*(?:\r?\n|$))*(?:ВЫБРАТЬ|SELECT|УНИЧТОЖИТЬ|DROP)(?![\p{L}\p{N}_])/iu.test(stmt)) {
+      throw new Error("Every batch statement must begin with SELECT/ВЫБРАТЬ or DROP/УНИЧТОЖИТЬ.");
+    }
+    const isSelect = /^(?:\s|\/\/[^\r\n]*(?:\r?\n|$))*(?:ВЫБРАТЬ|SELECT)(?![\p{L}\p{N}_])/iu.test(stmt);
+    if (isSelect && !hasTopLevelTempTableTarget(stmt)) {
+      hasResultSelect = true;
+    }
+  }
+  if (!hasResultSelect) {
+    throw new Error("Batch query must contain at least one result SELECT/ВЫБРАТЬ statement without ПОМЕСТИТЬ/INTO.");
+  }
+}
 function parseRunnerRequest(value) {
   canonicalJson(value);
   const version = protocolVersion(value?.schemaVersion);
-  const v = record(value, ["schemaVersion", "operation", "candidate", "candidateCode", "selection", "contract", "profileId", ...version === 2 ? ["parameters"] : []], "request");
+  const hasParams = version === 2 || version === 3;
+  const v = record(value, ["schemaVersion", "operation", "candidate", "candidateCode", "selection", "contract", "profileId", ...hasParams ? ["parameters"] : []], "request");
   oneOf(v.operation, ["run_query_fragment"], "operation");
   const candidate = parseQueryCandidateIdentity(v.candidate), code = text(v.candidateCode, "candidateCode", RUNNER_POLICY.candidateMaxChars);
   if (Buffer.from(code, "utf8").toString("utf8") !== code) throw new Error("Unpaired surrogates are unsupported by the engine transport.");
@@ -473,10 +579,11 @@ function parseRunnerRequest(value) {
   if (format === "query_text" && (start !== 0 || end !== code.length)) throw new Error("Plain query mode requires the entire candidate.");
   const query = format === "query_text" ? code : decodeQueryLiteral(code.slice(start, end));
   if (!query.trim() || query.length > RUNNER_POLICY.queryMaxChars) throw new Error("Query exceeds the 24000 character profile limit.");
-  assertSingleQuery(query);
+  if (version === 3) assertBatchOrSingleQuery(query);
+  else assertSingleQuery(query);
   const contract = parseBusinessContract(v.contract);
   if (contract.projectId !== candidate.scopeHash) throw new Error("Contract and candidate project differ.");
-  const parameters = version === 2 ? parseQueryParameters(v.parameters) : void 0;
+  const parameters = hasParams ? parseQueryParameters(v.parameters) : void 0;
   if (parameters) assertParameterBindings(query, parameters);
   return immutable({
     schemaVersion: version,
@@ -503,7 +610,7 @@ function assertRunnableRequest(request, profile) {
   if (profile.schemaVersion === 1 && additionalParameterNames(request.query).length) {
     throw new Error("Профиль v1 задаёт только Дата и Ссылка. Для дополнительных параметров подключите профиль v2.");
   }
-  if (profile.schemaVersion === 2) assertParameterBindings(request.query, request.parameters ?? []);
+  if (profile.schemaVersion === 2 || profile.schemaVersion === 3) assertParameterBindings(request.query, request.parameters ?? []);
 }
 function createRunnerChallenge(request, profile, now = Date.now()) {
   assertRunnableRequest(request, profile);
@@ -549,14 +656,15 @@ function runnerKeyId(key) {
 function parseEngineObservation(value) {
   canonicalJson(value);
   const version = protocolVersion(value?.schemaVersion);
-  const v = record(value, ["schemaVersion", "nonce", "platformVersion", "binaryHash", "status", "actual", "reason", "logHash", ...version === 2 ? ["parametersHash"] : []], "engine");
+  const hasParams = version === 2 || version === 3;
+  const v = record(value, ["schemaVersion", "nonce", "platformVersion", "binaryHash", "status", "actual", "reason", "logHash", ...hasParams ? ["parametersHash"] : []], "engine");
   const status = oneOf(v.status, ["completed", "failed", "unsupported"], "engine.status");
   const reason = v.reason === null ? null : text(v.reason, "engine.reason", 4e3);
   if (status !== "completed" && !reason) throw new Error("Uncompleted engine checks require a reason.");
   if (status !== "completed" && v.actual !== null) throw new Error("An uncompleted engine check cannot return actual rows.");
   return immutable({
     schemaVersion: version,
-    ...version === 2 ? { parametersHash: hash(v.parametersHash, "parametersHash") } : {},
+    ...hasParams ? { parametersHash: hash(v.parametersHash, "parametersHash") } : {},
     nonce: hash(v.nonce, "nonce"),
     platformVersion: text(v.platformVersion, "platformVersion", 64),
     binaryHash: hash(v.binaryHash, "binaryHash"),
@@ -596,7 +704,8 @@ function assertRunnerChallengeBinding(request, profile, challenge) {
 }
 function assertBinding(request, profile, challenge, observation) {
   assertRunnerChallengeBinding(request, profile, challenge);
-  if (observation.schemaVersion !== request.schemaVersion || request.schemaVersion === 2 && observation.parametersHash !== jsonHash(request.parameters)) throw new Error("Engine parameter binding mismatch.");
+  const hasParams = request.schemaVersion === 2 || request.schemaVersion === 3;
+  if (observation.schemaVersion !== request.schemaVersion || hasParams && observation.parametersHash !== jsonHash(request.parameters)) throw new Error("Engine parameter binding mismatch.");
   if (observation.nonce !== challenge.nonce || observation.binaryHash !== profile.binaryHash || observation.platformVersion !== profile.platformVersion) {
     throw new Error("Runner job/profile/engine binding mismatch.");
   }
@@ -604,9 +713,10 @@ function assertBinding(request, profile, challenge, observation) {
 function payload(request, profile, challenge, observation, isolation, startedAt, finishedAt) {
   assertBinding(request, profile, challenge, observation);
   if (Date.parse(startedAt) < Date.parse(challenge.createdAt) || Date.parse(finishedAt) < Date.parse(startedAt) || Date.parse(finishedAt) > Date.parse(challenge.deadlineAt)) throw new Error("Execution is outside its job lease.");
+  const hasParams = request.schemaVersion === 2 || request.schemaVersion === 3;
   return immutable({
     schemaVersion: request.schemaVersion,
-    ...request.schemaVersion === 2 ? { parameters: request.parameters, parametersHash: jsonHash(request.parameters) } : {},
+    ...hasParams ? { parameters: request.parameters, parametersHash: jsonHash(request.parameters) } : {},
     kind: "selected_query_execution",
     runnerId: profile.runnerId,
     keyId: profile.keyId,
@@ -647,6 +757,7 @@ function verifyRunnerEvidence(value, request, profile, challengeValue, publicPem
   if (runnerKeyId(key) !== profile.keyId) throw new Error("The public key is not pinned to this runner profile.");
   const encoded = text(envelope.signature, "signature", 88), signature = Buffer.from(encoded, "base64");
   if (signature.length !== 64 || signature.toString("base64") !== encoded || !(0, import_node_crypto4.verify)(null, Buffer.from(canonicalJson(envelope.payload)), key, signature)) throw new Error("Invalid runner signature.");
+  const hasParams = request.schemaVersion === 2 || request.schemaVersion === 3;
   const v = record(envelope.payload, [
     "schemaVersion",
     "kind",
@@ -667,7 +778,7 @@ function verifyRunnerEvidence(value, request, profile, challengeValue, publicPem
     "fullBslExecution",
     "approvalVerified",
     "canApply",
-    ...request.schemaVersion === 2 ? ["parameters", "parametersHash"] : []
+    ...hasParams ? ["parameters", "parametersHash"] : []
   ], "payload");
   const challenge = parseRunnerChallenge(challengeValue), observation = parseEngineObservation(v.observation);
   const expected = payload(request, profile, challenge, observation, parseIsolationEvidence(v.isolation), timestamp(v.startedAt), timestamp(v.finishedAt));
@@ -843,13 +954,14 @@ var DockerQueryRuntime = class {
       assertContainerPolicy(inspection, profile.imageId, challenge.nonce);
       await call(["start", name]);
       const isolation = parseIsolationEvidence(JSON.parse(await call(["exec", name, "/usr/bin/python3", "-c", KERNEL_PROBE])));
+      const hasParams = request.schemaVersion === 2 || request.schemaVersion === 3;
       const response = await this.command(
         ["exec", "-i", name, "/usr/bin/python3", "/runner/worker.py"],
         JSON.stringify({
           schemaVersion: request.schemaVersion,
           nonce: challenge.nonce,
           query: request.query,
-          ...request.schemaVersion === 2 ? { parameters: request.parameters, parametersHash: jsonHash(request.parameters) } : {}
+          ...hasParams ? { parameters: request.parameters, parametersHash: jsonHash(request.parameters) } : {}
         }),
         remaining(),
         signal

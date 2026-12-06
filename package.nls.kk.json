@@ -57,5 +57,9 @@
   "command.startSidecar": "1С Copilot: Sidecar іске қосу",
   "command.stopSidecar": "1С Copilot: Sidecar тоқтату",
   "command.copySidecarToken": "1С Copilot: Sidecar токенін көшіру",
-  "setting.taskTimeoutMs": "Бір AI-тапсырма әрекетін күтудің ең жоғарғы уақыты, мс (0 — модель бойынша авто: жылдам модельдерге 60 с, reasoning модельдеріне 90–120 с; 15000..300000 мс)."
+  "setting.taskTimeoutMs": "Бір AI-тапсырма әрекетін күтудің ең жоғарғы уақыты, мс (0 — модель бойынша авто: жылдам модельдерге 60 с, reasoning модельдеріне 90–120 с; 15000..300000 мс).",
+  "setting.autoSelfHealQueries": "Жасалған 1С сұрауында құрылымдық немесе метадеректер қатесі анықталса, 1 автоматты түзету қадамын орындау.",
+  "command.openMasterGuide": "1С Copilot: Қадамдық шебер-нұсқаулықты ашу",
+  "command.generateModulePassport": "1С Copilot: Модульдің бизнес-төлқұжатын жасау",
+  "command.generateYAxUnitTest": "1С Copilot: YAxUnit тестін жасау (.bsl)"
 }

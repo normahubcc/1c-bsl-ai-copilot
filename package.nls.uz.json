@@ -57,5 +57,9 @@
   "command.startSidecar": "1C Copilot: Sidecar-ni ishga tushirish",
   "command.stopSidecar": "1C Copilot: Sidecar-ni to'xtatish",
   "command.copySidecarToken": "1C Copilot: Sidecar tokenini nusxalash",
-  "setting.taskTimeoutMs": "Bitta AI-vazifa urinishi uchun maksimal kutish vaqti, ms (0 — model boʻyicha avtomatik: tezkorlar uchun 60 s, reasoning uchun 90–120 s; 15000..300000 ms)."
+  "setting.taskTimeoutMs": "Bitta AI-vazifa urinishi uchun maksimal kutish vaqti, ms (0 — model boʻyicha avtomatik: tezkorlar uchun 60 s, reasoning uchun 90–120 s; 15000..300000 ms).",
+  "setting.autoSelfHealQueries": "Yaratilgan 1C so'rovida struktura yoki metama'lumot xatosi topilsa, 1 ta avtomatik tuzatish bosqichini bajarish.",
+  "command.openMasterGuide": "1C Copilot: Qadamba-qadam yo'riqnomani ochish",
+  "command.generateModulePassport": "1C Copilot: Modul biznes-pasportini yaratish",
+  "command.generateYAxUnitTest": "1C Copilot: YAxUnit testini yaratish (.bsl)"
 }

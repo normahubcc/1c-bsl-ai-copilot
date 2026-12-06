@@ -370,6 +370,21 @@ def run():
         assert not p2b_errors, p2b_errors
         ctx2b.close()
 
+        # Flow 2c: Master Guide button on splash dismisses splash and opens #tab-guide
+        ctx2c = browser.new_context(viewport={"width": 360, "height": 760})
+        ctx2c.add_init_script(make_vscode_init_script())
+        p2c = ctx2c.new_page()
+        p2c_errors = []
+        p2c.on("pageerror", lambda err: p2c_errors.append(str(err)))
+        p2c.goto(HTML.as_uri())
+        expect(p2c.locator("#authMasterGuideBtn")).to_be_visible()
+        p2c.locator("#authMasterGuideBtn").click()
+        expect(p2c.locator("#authSplash")).to_be_hidden()
+        expect(p2c.locator("#tab-guide")).to_be_visible()
+        expect(p2c.locator("#guideStepCounter")).to_have_text("Шаг 1 из 5")
+        assert not p2c_errors, p2c_errors
+        ctx2c.close()
+
         # Flow 3: prefers-reduced-motion -> renders static dot field with animation loop off
         ctx3 = browser.new_context(viewport={"width": 360, "height": 760}, reduced_motion="reduce")
         ctx3.add_init_script(make_vscode_init_script())

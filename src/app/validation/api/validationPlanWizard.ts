@@ -24,7 +24,7 @@ export async function validationPlanWizard(artifact: QueryCandidateArtifact, pro
         guard(); if (value !== undefined) { if (value || !optional) validate(value); } return value;
     };
     const required = (value: string) => { if (!value.trim() || value.length > 8000) throw new Error('Введите от 1 до 8000 символов.'); };
-    const choices = queryChoices(artifact.code);
+    const choices = queryChoices(artifact.code, { allowBatch: profile.schemaVersion === 3 });
     if (!choices.length) throw new Error('Полный SELECT не найден. Конкатенация и динамические запросы этим профилем не поддерживаются.');
     const selected = await pick(choices.map((c, i) => ({ action: String(i), label: t('Запрос, строка') + ' ' + c.line,
         description: c.format, detail: c.query.slice(0, 1200) })), 'Выберите запрос для проверки');

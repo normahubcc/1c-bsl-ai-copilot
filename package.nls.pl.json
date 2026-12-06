@@ -57,5 +57,9 @@
   "command.startSidecar": "1C Copilot: Uruchom Sidecar",
   "command.stopSidecar": "1C Copilot: Zatrzymaj Sidecar",
   "command.copySidecarToken": "1C Copilot: Kopiuj token Sidecar",
-  "setting.taskTimeoutMs": "Maksymalny czas oczekiwania na jedną próbę zadania AI w milisekundach (0 = automatycznie wg modelu: 60 s szybkie, 90–120 s reasoning; 15000..300000 ms)."
+  "setting.taskTimeoutMs": "Maksymalny czas oczekiwania na jedną próbę zadania AI w milisekundach (0 = automatycznie wg modelu: 60 s szybkie, 90–120 s reasoning; 15000..300000 ms).",
+  "setting.autoSelfHealQueries": "Automatycznie wykonuj jeden celowany krok naprawy AI, gdy wygenerowane zapytania 1C nie przejda walidacji struktury lub metadanych.",
+  "command.openMasterGuide": "1C Copilot: Otworz przewodnik krok po kroku",
+  "command.generateModulePassport": "1C Copilot: Utworz paszport biznesowy modulu",
+  "command.generateYAxUnitTest": "1C Copilot: Wygeneruj test YAxUnit (.bsl)"
 }

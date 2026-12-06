@@ -17,8 +17,9 @@ export function createUserPlan(artifact: QueryCandidateArtifact, profile: Runner
         scope: { metadataHash: profile.metadataHash, profileId: profile.profileId, platformVersion: profile.platformVersion },
         preconditions: input.preconditions, assumptions: input.assumptions, approvalState: 'proposed',
         assertion: { kind: 'query_rows_equal', mode: input.mode, expected: input.expected } });
+    const hasParams = profile.schemaVersion === 2 || profile.schemaVersion === 3;
     const plan = { schemaVersion: profile.schemaVersion,
-        ...(profile.schemaVersion === 2 ? { parameters: input.parameters ?? [] } : {}), operation: 'query_validation_plan' as const,
+        ...(hasParams ? { parameters: input.parameters ?? [] } : {}), operation: 'query_validation_plan' as const,
         selection: { start: choice.start, end: choice.end, format: choice.format }, contract };
     requestFromHostPlan(artifact, plan, profile); return plan;
 }

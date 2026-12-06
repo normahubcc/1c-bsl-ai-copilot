@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Form xmlns="http://v8.1c.ru/8.3/xcf/logform" xmlns:app="http://v8.1c.ru/8.2/managed-application/core" xmlns:cfg="http://v8.1c.ru/8.1/data/enterprise/current-config" xmlns:v8="http://v8.1c.ru/8.1/data/core" xmlns:v8ui="http://v8.1c.ru/8.1/data/ui" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" version="2.16">
+	<Events>
+		<Event name="OnCreateAtServer">ПриСозданииНаСервере</Event>
+	</Events>
+	<ChildItems>
+		<Pages name="СтраницыКопилота" id="1">
+			<ChildItems>
+				<Page name="СтраницаИИИКод" id="2">
+					<Title><v8:item><v8:lang>ru</v8:lang><v8:content>ИИ-помощник и Аудит ИТС</v8:content></v8:item></Title>
+					<ChildItems>
+						<InputField name="ПолеРежимИИ" id="3"><DataPath>Объект.РежимИИ</DataPath></InputField>
+						<InputField name="ПолеЗапросИИ" id="4"><DataPath>Объект.ЗапросИИ</DataPath><MultiLine>true</MultiLine></InputField>
+						<InputField name="ПолеИсходныйКодBSL" id="5"><DataPath>Объект.ИсходныйКодBSL</DataPath><MultiLine>true</MultiLine></InputField>
+						<UsualGroup name="ГруппаКнопкиИИ" id="6">
+							<ChildItems>
+								<Button name="КнопкаСпроситьИИ" id="7"><CommandName>Form.Command.КомандаСпроситьИИ</CommandName></Button>
+								<Button name="КнопкаОбъяснитьИИ" id="8"><CommandName>Form.Command.КомандаОбъяснитьКодИИ</CommandName></Button>
+								<Button name="КнопкаПроверитьКод" id="9"><CommandName>Form.Command.КомандаПроверитьКод</CommandName></Button>
+								<Button name="КнопкаYAxUnit" id="10"><CommandName>Form.Command.КомандаСгенерироватьYAxUnit</CommandName></Button>
+							</ChildItems>
+						</UsualGroup>
+						<InputField name="ПолеРезультатПроверкиИТС" id="11"><DataPath>Объект.РезультатПроверкиИТС</DataPath><MultiLine>true</MultiLine><ReadOnly>true</ReadOnly></InputField>
+						<InputField name="ПолеСгенерированныйКод" id="12"><DataPath>Объект.СгенерированныйКод</DataPath><MultiLine>true</MultiLine></InputField>
+					</ChildItems>
+				</Page>
+				<Page name="СтраницаЗапросыИBDD" id="13">
+					<Title><v8:item><v8:lang>ru</v8:lang><v8:content>Конструктор запросов и BDD</v8:content></v8:item></Title>
+					<ChildItems>
+						<InputField name="ПолеИмяДокумента" id="14"><DataPath>Объект.ИмяДокумента</DataPath></InputField>
+						<InputField name="ПолеТабличнаяЧасть" id="15"><DataPath>Объект.ТабличнаяЧасть</DataPath></InputField>
+						<InputField name="ПолеИмяРегистра" id="16"><DataPath>Объект.ИмяРегистра</DataPath></InputField>
+						<InputField name="ПолеПоляЗапроса" id="17"><DataPath>Объект.ПоляЗапроса</DataPath></InputField>
+						<Button name="КнопкаСгенерироватьЗапрос" id="18"><CommandName>Form.Command.КомандаСгенерироватьЗапрос</CommandName></Button>
+						<Button name="КнопкаСгенерироватьBDD" id="19"><CommandName>Form.Command.КомандаСгенерироватьBDD</CommandName></Button>
+					</ChildItems>
+				</Page>
+				<Page name="СтраницаТЖ" id="20">
+					<Title><v8:item><v8:lang>ru</v8:lang><v8:content>Технологический журнал</v8:content></v8:item></Title>
+					<ChildItems>
+						<InputField name="ПолеЛогТЖ" id="21"><DataPath>Объект.ЛогТЖ</DataPath><MultiLine>true</MultiLine></InputField>
+						<Button name="КнопкаАнализТЖ" id="22"><CommandName>Form.Command.КомандаАнализТЖ</CommandName></Button>
+						<InputField name="ПолеРезультатАнализаТЖ" id="23"><DataPath>Объект.РезультатАнализаТЖ</DataPath><MultiLine>true</MultiLine><ReadOnly>true</ReadOnly></InputField>
+					</ChildItems>
+				</Page>
+				<Page name="СтраницаНастройкиИМетаданные" id="24">
+					<Title><v8:item><v8:lang>ru</v8:lang><v8:content>Sidecar и Метаданные</v8:content></v8:item></Title>
+					<ChildItems>
+						<InputField name="ПолеХостSidecar" id="25"><DataPath>Объект.ХостSidecar</DataPath></InputField>
+						<InputField name="ПолеПортSidecar" id="26"><DataPath>Объект.ПортSidecar</DataPath></InputField>
+						<InputField name="ПолеТокенSidecar" id="27"><DataPath>Объект.ТокенSidecar</DataPath><PasswordMode>true</PasswordMode></InputField>
+						<InputField name="ПолеПутьКФайлуМетаданных" id="28"><DataPath>Объект.ПутьКФайлуМетаданных</DataPath></InputField>
+						<Button name="КнопкаВыгрузитьМетаданные" id="29"><CommandName>Form.Command.КомандаВыгрузитьМетаданные</CommandName></Button>
+					</ChildItems>
+				</Page>
+			</ChildItems>
+		</Pages>
+	</ChildItems>
+	<Attributes>
+		<Attribute name="Объект" id="1">
+			<Type><v8:Type>cfg:ExternalDataProcessorObject.NormaHubCopilot</v8:Type></Type>
+			<MainAttribute>true</MainAttribute>
+		</Attribute>
+	</Attributes>
+	<Commands>
+		<Command name="КомандаСпроситьИИ" id="1"><Title><v8:item><v8:lang>ru</v8:lang><v8:content>Выполнить с ИИ</v8:content></v8:item></Title><Action>КомандаСпроситьИИ</Action></Command>
+		<Command name="КомандаОбъяснитьКодИИ" id="2"><Title><v8:item><v8:lang>ru</v8:lang><v8:content>Объяснить код / ошибку</v8:content></v8:item></Title><Action>КомандаОбъяснитьКодИИ</Action></Command>
+		<Command name="КомандаПроверитьКод" id="3"><Title><v8:item><v8:lang>ru</v8:lang><v8:content>Проверить по ИТС</v8:content></v8:item></Title><Action>КомандаПроверитьКод</Action></Command>
+		<Command name="КомандаСгенерироватьYAxUnit" id="4"><Title><v8:item><v8:lang>ru</v8:lang><v8:content>Тест YAxUnit</v8:content></v8:item></Title><Action>КомандаСгенерироватьYAxUnit</Action></Command>
+		<Command name="КомандаСгенерироватьЗапрос" id="5"><Title><v8:item><v8:lang>ru</v8:lang><v8:content>Пакетный запрос (ВТ)</v8:content></v8:item></Title><Action>КомандаСгенерироватьЗапрос</Action></Command>
+		<Command name="КомандаСгенерироватьBDD" id="6"><Title><v8:item><v8:lang>ru</v8:lang><v8:content>Сценарий Vanessa BDD</v8:content></v8:item></Title><Action>КомандаСгенерироватьBDD</Action></Command>
+		<Command name="КомандаАнализТЖ" id="7"><Title><v8:item><v8:lang>ru</v8:lang><v8:content>Разобрать ТЖ</v8:content></v8:item></Title><Action>КомандаАнализТЖ</Action></Command>
+		<Command name="КомандаВыгрузитьМетаданные" id="8"><Title><v8:item><v8:lang>ru</v8:lang><v8:content>Выгрузить metadata.json</v8:content></v8:item></Title><Action>КомандаВыгрузитьМетаданные</Action></Command>
+	</Commands>
+</Form>

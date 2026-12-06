@@ -57,5 +57,9 @@
   "command.startSidecar": "1C Copilot: Khởi động Sidecar",
   "command.stopSidecar": "1C Copilot: Dừng Sidecar",
   "command.copySidecarToken": "1C Copilot: Sao chép token Sidecar",
-  "setting.taskTimeoutMs": "Thời gian chờ tối đa (ms) cho một lần thử tác vụ AI (0 = tự động theo mô hình: 60 giây cho mô hình nhanh, 90–120 giây cho mô hình suy luận; 15000..300000 ms)."
+  "setting.taskTimeoutMs": "Thời gian chờ tối đa (ms) cho một lần thử tác vụ AI (0 = tự động theo mô hình: 60 giây cho mô hình nhanh, 90–120 giây cho mô hình suy luận; 15000..300000 ms).",
+  "setting.autoSelfHealQueries": "Tu dong chay mot buoc sua loi AI khi truy van 1C duoc tao khong dat kiem tra cau truc hoac metadata.",
+  "command.openMasterGuide": "1C Copilot: Mo huong dan tung buoc",
+  "command.generateModulePassport": "1C Copilot: Tao ho so nghiep vu modul",
+  "command.generateYAxUnitTest": "1C Copilot: Tao kiem thu YAxUnit (.bsl)"
 }

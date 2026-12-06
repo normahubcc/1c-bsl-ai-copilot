@@ -1,7 +1,7 @@
 {
   "name": "@normahub/1c-copilot-mcp",
   "version": "0.1.0",
-  "description": "Thirteen local BSL tools for 1C:Enterprise over stdio MCP; no cloud inference or API key",
+  "description": "Eighteen local BSL tools for 1C:Enterprise over stdio MCP; no cloud inference or API key",
   "license": "MIT",
   "type": "commonjs",
   "bin": { "1c-copilot-mcp": "bin/mcp-server-1c.js" },

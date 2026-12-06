@@ -218,6 +218,59 @@ class SidecarHandler(BaseHTTPRequestHandler):
                     payload.get("logPath", ""),
                     payload.get("workspacePath", ""),
                 )
+            elif self.path == "/v1/form/inspect":
+                result = SidecarCore.inspect_managed_form(
+                    payload.get("formXml", ""),
+                    payload.get("formPath", ""),
+                    payload.get("moduleCode", ""),
+                    payload.get("workspacePath", ""),
+                )
+            elif self.path == "/v1/cfe/project-upgrade":
+                result = SidecarCore.audit_cfe_project_upgrade(
+                    payload.get("extensionRootPath", ""),
+                    payload.get("newVendorRootPath", ""),
+                    payload.get("oldVendorRootPath", ""),
+                    payload.get("workspacePath", ""),
+                )
+            elif self.path == "/v1/skd/generate":
+                result = SidecarCore.generate_skd(
+                    payload.get("queryText", ""),
+                    payload.get("title", ""),
+                    payload.get("resources"),
+                )
+            elif self.path == "/v1/passport":
+                result = SidecarCore.generate_module_passport(
+                    payload.get("code", ""),
+                    payload.get("moduleName", ""),
+                    payload.get("workspacePath", ""),
+                )
+            elif self.path == "/v1/yaxunit":
+                result = SidecarCore.generate_yaxunit(
+                    payload.get("code", ""),
+                    payload.get("targetMethod", ""),
+                    payload.get("moduleName", ""),
+                    bool(payload.get("isObjectModule", False)),
+                )
+            elif self.path == "/v1/task":
+                code = payload.get("code", "")
+                prompt = payload.get("prompt", "")
+                mode = str(payload.get("mode", "code") or "code")
+                workspace_path = str(payload.get("workspacePath", "") or "")
+                if not isinstance(code, str) or not isinstance(prompt, str) or not (code.strip() or prompt.strip()):
+                    raise ValueError("Укажите code или prompt как непустую строку.")
+                if len(code) + len(prompt) > 50000:
+                    raise ValueError("Сократите контекст до 50000 символов.")
+                try:
+                    result = {"result": SidecarCore.complete_1c_task(
+                        self.config,
+                        prompt=prompt,
+                        code=code,
+                        mode=mode,
+                        workspace_path=workspace_path,
+                    )}
+                except Exception:
+                    self._json(502, {"error": "Ошибка вызова Norma. Проверьте ключ и подключение."})
+                    return
             elif self.path == "/v1/complete":
                 code = payload.get("code", "")
                 prompt = payload.get("prompt", "")

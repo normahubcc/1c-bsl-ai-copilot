@@ -1,5 +1,6 @@
 /** Navigation is grouped by the task a developer wants to complete. */
 export const workspaceTools = [
+    { id: 'guide', name: 'Пошаговый Мастер-гайд', group: 'Справочник и проект', mode: 'Локально', description: 'Простым языком за 5 шагов: куда нажать и как проверить на примере.', symbol: '?' },
     { id: 'queries-gen', name: 'Запрос по описанию', group: 'Создать и шаблоны', mode: 'ИИ', description: 'Пакет запроса 1С с параметрами и временными таблицами.', symbol: 'SQL' },
     { id: 'queries-batch', name: 'Запрос контроля дефицита', group: 'Создать и шаблоны', mode: 'Локально', description: 'Шаблон запроса для документа, табличной части и регистра.', symbol: 'BSL' },
     { id: 'extensions', name: 'Расширение конфигурации', group: 'Создать и шаблоны', mode: 'Локально', description: 'Перехваты методов и команды управляемой формы.', symbol: '&' },

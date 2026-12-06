@@ -12,8 +12,8 @@ export const RUNNER_POLICY = immutable({ schemaVersion: 1, kind: 'selected_query
     workTmpfsBytes: 805306368, tempTmpfsBytes: 268435456, candidateMaxChars: 64000, queryMaxChars: 24000,
     resultMaxRows: 2000, resultMaxColumns: 64, containerLifetimeSeconds: 180, autoRemove: true });
 
-export function protocolVersion(value: unknown): 1 | 2 {
-    if (value !== 1 && value !== 2) throw new Error('Unsupported runner protocol version.');
+export function protocolVersion(value: unknown): 1 | 2 | 3 {
+    if (value !== 1 && value !== 2 && value !== 3) throw new Error('Unsupported runner protocol version.');
     return value;
 }
 
@@ -21,7 +21,11 @@ export function parseRunnerProfile(value: unknown) {
     canonicalJson(value);
     const v = record(value, ['schemaVersion', 'kind', 'runnerId', 'keyId', 'projectId', 'profileId', 'imageId', 'fixtureHash', 'metadataHash', 'platformVersion', 'binaryHash'], 'profile');
     const version = protocolVersion(v.schemaVersion);
-    const kind = version === 1 ? oneOf(v.kind, ['query_text_fixture_v1'], 'profile.kind') : oneOf(v.kind, ['query_text_fixture_v2'], 'profile.kind');
+    const kind = version === 1
+        ? oneOf(v.kind, ['query_text_fixture_v1'], 'profile.kind')
+        : version === 2
+            ? oneOf(v.kind, ['query_text_fixture_v2'], 'profile.kind')
+            : oneOf(v.kind, ['query_batch_fixture_v3'], 'profile.kind');
     const imageId = text(v.imageId, 'imageId', 71);
     if (!/^sha256:[a-f0-9]{64}$/.test(imageId)) throw new Error('Runner requires an immutable local image ID.');
     return immutable({ schemaVersion: version, kind,
@@ -73,10 +77,111 @@ export function assertSingleQuery(query: string): void {
     if (quoted) throw new Error('Unterminated query string.');
 }
 
+/** Lex a 1C query batch at top-level `;` respecting doubled quotes and line comments. */
+export function splitQueryBatchStatements(query: string): string[] {
+    const statements: string[] = [];
+    let current = '';
+    let quoted = false;
+    for (let i = 0; i < query.length; i++) {
+        const ch = query[i];
+        if (ch === '"') {
+            current += ch;
+            if (quoted && query[i + 1] === '"') {
+                current += '"';
+                i++;
+            } else {
+                quoted = !quoted;
+            }
+            continue;
+        }
+        if (!quoted && query.slice(i, i + 2) === '//') {
+            while (i < query.length && !/[\r\n]/.test(query[i])) {
+                current += query[i];
+                i++;
+            }
+            if (i < query.length) current += query[i];
+            continue;
+        }
+        if (!quoted && ch === ';') {
+            const trimmed = current.trim();
+            if (trimmed) statements.push(trimmed);
+            current = '';
+            continue;
+        }
+        current += ch;
+    }
+    if (quoted) throw new Error('Unterminated query string.');
+    const tail = current.trim();
+    if (tail) statements.push(tail);
+    return statements;
+}
+
+function stripQueryCommentsAndStrings(stmt: string): string {
+    let out = '';
+    let quoted = false;
+    for (let i = 0; i < stmt.length; i++) {
+        const ch = stmt[i];
+        if (ch === '"') {
+            if (quoted && stmt[i + 1] === '"') i++;
+            else { quoted = !quoted; if (quoted) out += ' '; }
+            continue;
+        }
+        if (quoted) continue;
+        if (stmt.slice(i, i + 2) === '//') {
+            while (i < stmt.length && !/[\r\n]/.test(stmt[i])) i++;
+            out += '\n';
+            continue;
+        }
+        out += ch;
+    }
+    return out;
+}
+
+function hasTopLevelTempTableTarget(stmt: string): boolean {
+    const stripped = stripQueryCommentsAndStrings(stmt);
+    let depth = 0;
+    let i = 0;
+    while (i < stripped.length) {
+        const ch = stripped[i];
+        if (ch === '(') { depth++; i++; continue; }
+        if (ch === ')') { depth = Math.max(0, depth - 1); i++; continue; }
+        if (depth === 0 && /(?:^|[\s)])(ПОМЕСТИТЬ|INTO)\s+[A-Za-zА-Яа-яЁё_]/iu.test(stripped.slice(i))) {
+            const m = stripped.slice(i).match(/^(ПОМЕСТИТЬ|INTO)(?![\p{L}\p{N}_])/iu);
+            if (m && (i === 0 || /[\s)]/.test(stripped[i - 1]))) {
+                return true;
+            }
+        }
+        i++;
+    }
+    return false;
+}
+
+/** Validate a single query OR 1C batch query (`ПОМЕСТИТЬ ВТ_; ...; ВЫБРАТЬ ...; УНИЧТОЖИТЬ ВТ_`). */
+export function assertBatchOrSingleQuery(query: string): void {
+    const statements = splitQueryBatchStatements(query);
+    if (statements.length === 0 || statements.length > 16) {
+        throw new Error('Batch profile accepts 1..16 valid 1C query statements.');
+    }
+    let hasResultSelect = false;
+    for (const stmt of statements) {
+        if (!/^(?:\s|\/\/[^\r\n]*(?:\r?\n|$))*(?:ВЫБРАТЬ|SELECT|УНИЧТОЖИТЬ|DROP)(?![\p{L}\p{N}_])/iu.test(stmt)) {
+            throw new Error('Every batch statement must begin with SELECT/ВЫБРАТЬ or DROP/УНИЧТОЖИТЬ.');
+        }
+        const isSelect = /^(?:\s|\/\/[^\r\n]*(?:\r?\n|$))*(?:ВЫБРАТЬ|SELECT)(?![\p{L}\p{N}_])/iu.test(stmt);
+        if (isSelect && !hasTopLevelTempTableTarget(stmt)) {
+            hasResultSelect = true;
+        }
+    }
+    if (!hasResultSelect) {
+        throw new Error('Batch query must contain at least one result SELECT/ВЫБРАТЬ statement without ПОМЕСТИТЬ/INTO.');
+    }
+}
+
 export function parseRunnerRequest(value: unknown) {
     canonicalJson(value);
     const version = protocolVersion((value as { schemaVersion?: unknown })?.schemaVersion);
-    const v = record(value, ['schemaVersion', 'operation', 'candidate', 'candidateCode', 'selection', 'contract', 'profileId', ...(version === 2 ? ['parameters'] : [])], 'request');
+    const hasParams = version === 2 || version === 3;
+    const v = record(value, ['schemaVersion', 'operation', 'candidate', 'candidateCode', 'selection', 'contract', 'profileId', ...(hasParams ? ['parameters'] : [])], 'request');
      oneOf(v.operation, ['run_query_fragment'], 'operation');
     const candidate = parseQueryCandidateIdentity(v.candidate), code = text(v.candidateCode, 'candidateCode', RUNNER_POLICY.candidateMaxChars);
     // UTF-8 transport must preserve every selected code unit exactly.
@@ -88,10 +193,11 @@ export function parseRunnerRequest(value: unknown) {
     if (format === 'query_text' && (start !== 0 || end !== code.length)) throw new Error('Plain query mode requires the entire candidate.');
     const query = format === 'query_text' ? code : decodeQueryLiteral(code.slice(start, end));
     if (!query.trim() || query.length > RUNNER_POLICY.queryMaxChars) throw new Error('Query exceeds the 24000 character profile limit.');
-    assertSingleQuery(query);
+    if (version === 3) assertBatchOrSingleQuery(query);
+    else assertSingleQuery(query);
     const contract = parseBusinessContract(v.contract);
     if (contract.projectId !== candidate.scopeHash) throw new Error('Contract and candidate project differ.');
-    const parameters = version === 2 ? parseQueryParameters(v.parameters) : undefined;
+    const parameters = hasParams ? parseQueryParameters(v.parameters) : undefined;
     if (parameters) assertParameterBindings(query, parameters);
     return immutable({ schemaVersion: version, operation: 'run_query_fragment' as const,
         ...(parameters ? { parameters } : {}), candidate, candidateCode: code,
@@ -114,7 +220,7 @@ export function assertRunnableRequest(request: RunnerRequest, profile: RunnerPro
     if (profile.schemaVersion === 1 && additionalParameterNames(request.query).length) {
         throw new Error('Профиль v1 задаёт только Дата и Ссылка. Для дополнительных параметров подключите профиль v2.');
     }
-    if (profile.schemaVersion === 2) assertParameterBindings(request.query, request.parameters ?? []);
+    if (profile.schemaVersion === 2 || profile.schemaVersion === 3) assertParameterBindings(request.query, request.parameters ?? []);
 }
 
 export interface RunnerChallenge {

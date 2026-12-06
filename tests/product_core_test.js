@@ -77,7 +77,7 @@ async function run() {
   assert.equal(mcpProc.status, 0, `MCP server exited with ${mcpProc.status}: ${mcpProc.stderr}`);
   const mcpReplies = mcpProc.stdout.trim().split('\n').map(line => JSON.parse(line));
   const listedTools = mcpReplies.find(r => r.id === 2).result.tools;
-  assert.equal(listedTools.length, 13, 'MCP server must expose 13 tools');
+  assert.equal(listedTools.length, 18, 'MCP server must expose 18 tools');
   for (const tool of listedTools) {
     assert.deepEqual(tool.annotations, {
       readOnlyHint: true,

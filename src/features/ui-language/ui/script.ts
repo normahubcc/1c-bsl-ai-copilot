@@ -6,19 +6,25 @@ import {
 } from '../../../shared/i18n/locales';
 import { createTranslator } from '../../../shared/i18n/translator';
 
-/** Declarative labels + explicitly scoped dynamic UI; never walk user code or inputs. */
-export function languageScript(initial: UiLanguage, bodyMarkup?: string): string {
+/** Dynamic per-render localization payload emitted ahead of the static runtime script. */
+export function languageBootstrapScript(initial: UiLanguage, bodyMarkup?: string): string {
     const bundlePayload = typeof bodyMarkup === 'string'
         ? getCompactInitialWebviewLocaleBundle(initial, extractDomI18nKeys(bodyMarkup))
         : getInitialWebviewLocaleBundle(initial);
     const bundleJson = JSON.stringify(bundlePayload).replace(/</g, '\\u003c');
+    return `
+        const uiLocaleBundle = ${bundleJson};
+        let uiLanguage = '${initial}';`;
+}
+
+/** Static client localization runtime (safe to pre-minify into dist/webview-static.min.js). */
+export function languageRuntimeScript(): string {
     const supportedJson = JSON.stringify(UI_LANGUAGE_CODES);
     const shortCodesJson = JSON.stringify(
         Object.fromEntries(UI_LANGUAGES.map((meta) => [meta.code, meta.shortCode]))
     ).replace(/</g, '\\u003c');
 
     return `
-        const uiLocaleBundle = ${bundleJson};
         const uiSupportedLanguages = ${supportedJson};
         const uiLanguageShortCodes = ${shortCodesJson};
         const uiResolvedKeys = Array.isArray(uiLocaleBundle.keys)
@@ -49,11 +55,10 @@ export function languageScript(initial: UiLanguage, bodyMarkup?: string): string
         }
         const uiFallbackCatalogue = uiCatalogues.en || uiCatalogues[uiLanguage] || {};
         const makeUiTranslator = (${createTranslator.toString()});
-        let uiLanguage = '${initial}';
         let t = makeUiTranslator(uiCatalogues[uiLanguage] || {}, uiLanguage, uiFallbackCatalogue);
         let tFallback = makeUiTranslator(uiFallbackCatalogue, 'en');
         const dynamicUiSources = new WeakMap();
-        const dynamicUiSelector = '#toolCatalog, #toolBreadcrumbBack, #bspListContainer, #toast, #metadataHeaderLabel, #gatewayStatusBadge, #gatewayBalanceDisplay, #settingsGatewayTitle, #gatewayEndpointMeta, #byomModelHint, #btnDeleteKey, #cockpitPromptStatus, #cockpitRetryBar, #cockpitModelInfoCurrent, #modelInfoCurrent, #autocompleteModelInfoCurrent, #cockpitBadge, #cockpitMeta, #cockpitTarget, #cockpitRefineLabel, #bspCountBadge, #sectionLabel, #themeLabel, #refactorStatus, #bddStatus, #techlogStatus, #sidecarStatusIndicator, #pilotContextSel, #pilotContextFile, #authSplashStatus, #authSplashKeyError, #authSplashHostHint, #authSplashSuggestRow, button[data-action="insertCodeFrom"]';
+        const dynamicUiSelector = '#toolCatalog, #toolBreadcrumbBack, #bspListContainer, #toast, #metadataHeaderLabel, #gatewayStatusBadge, #gatewayBalanceDisplay, #settingsGatewayTitle, #gatewayEndpointMeta, #byomModelHint, #btnDeleteKey, #cockpitPromptStatus, #cockpitRetryBar, #cockpitModelInfoCurrent, #modelInfoCurrent, #autocompleteModelInfoCurrent, #cockpitBadge, #cockpitMeta, #cockpitTarget, #cockpitRefineLabel, #bspCountBadge, #sectionLabel, #themeLabel, #refactorStatus, #bddStatus, #techlogStatus, #sidecarStatusIndicator, #pilotContextSel, #pilotContextFile, #authSplashStatus, #authSplashKeyError, #authSplashHostHint, #authSplashSuggestRow, #guideStepCounter, #guideStepTitle, #guideStepWhat, #guideStepHow, #guideDemoActionLabel, #guideJumpActionLabel, #guideDemoTitle, #dlpSandboxResultBadge, button[data-action="insertCodeFrom"]';
 
         function selectPluralKey(count, oneKey, fewKey, manyKey) {
             const num = Math.abs(Number(count) || 0);
@@ -360,4 +365,9 @@ export function languageScript(initial: UiLanguage, bodyMarkup?: string): string
             });
         }
     `;
+}
+
+/** Declarative labels + explicitly scoped dynamic UI; never walk user code or inputs. */
+export function languageScript(initial: UiLanguage, bodyMarkup?: string): string {
+    return `${languageBootstrapScript(initial, bodyMarkup)}\n${languageRuntimeScript()}`;
 }

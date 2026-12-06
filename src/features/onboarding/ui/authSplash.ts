@@ -496,14 +496,35 @@ export const authSplashStyles = `
         }
         .auth-splash-footer {
             width: 100%;
-            margin-top: 4px;
+            margin-top: 2px;
             padding-top: 2px;
             display: flex;
             flex-direction: column;
             align-items: center;
-            gap: 4px;
+            gap: 2px;
             text-align: center;
             flex-shrink: 0;
+        }
+        .auth-splash-guide-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: auto;
+            padding: 2px 8px;
+            border: 0;
+            background: transparent;
+            color: var(--text-muted);
+            font-family: inherit;
+            font-size: 11px;
+            font-weight: 500;
+            line-height: 1.25;
+            cursor: pointer;
+            text-decoration: underline;
+            text-underline-offset: 2px;
+        }
+        .auth-splash-guide-btn:hover {
+            color: var(--text-main);
+            background: transparent;
         }
         .auth-splash-guest-btn {
             display: inline-flex;
@@ -701,15 +722,18 @@ export function authSplashMarkup(normahubLogoUri: string, initialHasKey: boolean
                     <span data-i18n="Продолжить автономно (БСП 3.1, ИТС, шаблоны)">Продолжить автономно (БСП 3.1, ИТС, шаблоны)</span>
                     <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.25 4.25 10 8l-3.75 3.75"/></svg>
                 </button>
+                <button id="authMasterGuideBtn" class="auth-splash-guide-btn" type="button">
+                    <span data-i18n="Пройти пошаговый Мастер-гайд (60 сек)">Пройти пошаговый Мастер-гайд (60 сек)</span>
+                </button>
             </div>
         </div>
     </section>`;
 }
 
-export function authSplashScript(initialHasKey: boolean): string {
+/** Static Auth Splash runtime logic (reads `authSplashHasKey` from page bootstrap). */
+export function authSplashRuntimeScript(): string {
     return `
         // Norma Studio v2 Auth Splash: subtle radial dot-wave field + 2-tier auth dock
-        let authSplashHasKey = ${initialHasKey ? 'true' : 'false'};
         let authSplashDismissed = false;
         try {
             if (sessionStorage.getItem('normahub_1c_auth_dismissed') === '1' || vscode.getState?.()?.authSplashDismissed === true) {
@@ -1125,6 +1149,15 @@ export function authSplashScript(initialHasKey: boolean): string {
             document.getElementById('authSplashSaveBtn')?.addEventListener('click', submitSplashApiKey);
             document.getElementById('authOtherProviderBtn')?.addEventListener('click', openOtherProvidersSettings);
             document.getElementById('authContinueGuestBtn')?.addEventListener('click', () => continueWithoutAuth(false));
+            document.getElementById('authMasterGuideBtn')?.addEventListener('click', () => {
+                continueWithoutAuth(true);
+                if (typeof selectSubTool === 'function') {
+                    selectSubTool('guide', { returnTo: 'ai-overview' });
+                }
+                if (typeof openMasterGuideStep === 'function') {
+                    openMasterGuideStep(1);
+                }
+            });
             document.querySelectorAll('#authSplashProviderPills [data-splash-provider]').forEach(pillBtn => {
                 pillBtn.addEventListener('click', () => {
                     selectedSplashProvider = pillBtn.dataset.splashProvider || 'normahub';
@@ -1165,4 +1198,8 @@ export function authSplashScript(initialHasKey: boolean): string {
             syncAuthSplashVisibility();
         }
     `;
+}
+
+export function authSplashScript(initialHasKey: boolean): string {
+    return `let authSplashHasKey = ${initialHasKey ? 'true' : 'false'};\n${authSplashRuntimeScript()}`;
 }

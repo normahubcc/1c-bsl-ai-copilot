@@ -12,9 +12,10 @@ export function requestFromHostPlan(artifact: QueryCandidateArtifact, planValue:
     canonicalJson(planValue);
     const version = protocolVersion((planValue as { schemaVersion?: unknown })?.schemaVersion);
     if (version !== profile.schemaVersion) throw new Error('Версия плана не соответствует подключённому профилю.');
-    const plan = record(planValue, ['schemaVersion', 'operation', 'selection', 'contract', ...(version === 2 ? ['parameters'] : [])], 'plan');
+    const hasParams = version === 2 || version === 3;
+    const plan = record(planValue, ['schemaVersion', 'operation', 'selection', 'contract', ...(hasParams ? ['parameters'] : [])], 'plan');
      oneOf(plan.operation, ['query_validation_plan'], 'plan.operation');
-    return parseRunnerRequest({ schemaVersion: version, ...(version === 2 ? { parameters: plan.parameters } : {}), operation: 'run_query_fragment', candidate: artifact.identity,
+    return parseRunnerRequest({ schemaVersion: version, ...(hasParams ? { parameters: plan.parameters } : {}), operation: 'run_query_fragment', candidate: artifact.identity,
         candidateCode: artifact.code, selection: plan.selection, contract: plan.contract, profileId: profile.profileId });
 }
 

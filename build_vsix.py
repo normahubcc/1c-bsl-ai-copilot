@@ -65,6 +65,7 @@ def build_vsix():
   <Default Extension=".bsl" ContentType="text/plain"/>
   <Default Extension=".os" ContentType="text/plain"/>
   <Default Extension=".py" ContentType="text/plain"/>
+  <Default Extension=".xml" ContentType="text/xml"/>
   <Default Extension=".vsixmanifest" ContentType="text/xml"/>
   <Override PartName="/extension/LICENSE" ContentType="text/plain"/>
 </Types>
@@ -111,6 +112,7 @@ def build_vsix():
         *locale_json_files,
         ("dist/extension.js", "extension/dist/extension.js"),
         ("dist/webview.css", "extension/dist/webview.css"),
+        ("dist/webview-static.min.js", "extension/dist/webview-static.min.js"),
         ("dist/mcp-server.js", "extension/dist/mcp-server.js"),
         ("dist/toolbox-cli.js", "extension/dist/toolbox-cli.js"),
         ("dist/runner-cli.js", "extension/dist/runner-cli.js"),
@@ -131,6 +133,11 @@ def build_vsix():
         ("epf/NormaHubCopilot_Module.bsl", "extension/epf/NormaHubCopilot_Module.bsl"),
         ("epf/NormaHubCopilot_Form.bsl", "extension/epf/NormaHubCopilot_Form.bsl"),
         ("epf/README.md", "extension/epf/README.md"),
+        ("epf/xml/NormaHubCopilot.xml", "extension/epf/xml/NormaHubCopilot.xml"),
+        ("epf/xml/NormaHubCopilot/Ext/ObjectModule.bsl", "extension/epf/xml/NormaHubCopilot/Ext/ObjectModule.bsl"),
+        ("epf/xml/NormaHubCopilot/Forms/Форма.xml", "extension/epf/xml/NormaHubCopilot/Forms/Форма.xml"),
+        ("epf/xml/NormaHubCopilot/Forms/Форма/Ext/Form.xml", "extension/epf/xml/NormaHubCopilot/Forms/Форма/Ext/Form.xml"),
+        ("epf/xml/NormaHubCopilot/Forms/Форма/Ext/Form/Module.bsl", "extension/epf/xml/NormaHubCopilot/Forms/Форма/Ext/Form/Module.bsl"),
         ("turboconf/normahub_copilot.os", "extension/turboconf/normahub_copilot.os"),
         ("turboconf/README.md", "extension/turboconf/README.md"),
         ("sidecar/core.py", "extension/sidecar/core.py"),

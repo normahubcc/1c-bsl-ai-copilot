@@ -25,6 +25,7 @@ import {
 } from './shared/api/corporateNetwork';
 import { DlpScrubOptions, DlpScrubSession } from './shared/security/dlpScrubber';
 import { recordSecurityAuditEvent } from './shared/security/auditLogger';
+import { recordRoiDlpSummary } from './shared/security/roiTelemetry';
 export { NormaHubHttpError, NormaHubTransportError } from './shared/api/gatewayErrors';
 export type { EndpointPolicyOptions, ValidatedEndpoint } from './shared/api/corporateNetwork';
 
@@ -446,6 +447,9 @@ export class NormaHubClient {
         const safeSystemPrompt = dlpSession.scrub(systemPrompt);
         const safeUserPrompt = dlpSession.scrub(userPrompt);
         const dlpSummary = dlpSession.summary();
+        if (dlpSummary.totalRedactions > 0) {
+            recordRoiDlpSummary(dlpSummary);
+        }
 
         const streaming = typeof options?.onToken === 'function';
         let lastDiagnostics: CompletionDiagnostics | undefined;

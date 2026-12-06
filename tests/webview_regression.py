@@ -7,7 +7,7 @@ import tempfile
 from playwright.sync_api import sync_playwright, expect
 
 HTML = Path(os.getenv("WEBVIEW_TEST_HTML", str(Path(tempfile.gettempdir()) / "1c-copilot-webview-test.html")))
-TOOLS = ["ai-overview", "tools", "queries-gen", "queries-refactor", "queries-batch", "bsp",
+TOOLS = ["ai-overview", "guide", "tools", "queries-gen", "queries-refactor", "queries-batch", "bsp",
          "extensions", "audit", "bdd", "techlog", "metadata", "sidecar", "settings"]
 
 
@@ -198,6 +198,7 @@ def run_regression():
         page.evaluate("""() => {
             document.getElementById('settingsAdvancedDetails').open = false;
             document.getElementById('settingsLegalDetails').open = false;
+            document.getElementById('settingsRoiDlpDetails').open = false;
         }""")
 
         page.evaluate("selectSubTool('audit')")
@@ -221,7 +222,7 @@ def run_regression():
 
         page.evaluate("selectSubTool('tools')")
         expect(page.locator("#tab-tools")).to_be_visible()
-        expect(page.locator(".catalog-card")).to_have_count(9)
+        expect(page.locator(".catalog-card")).to_have_count(10)
         expect(page.locator("#toolSearchClear")).to_be_hidden()
         page.fill("#toolSearch", "Технологический журнал")
         expect(page.locator("#toolSearchClear")).to_be_visible()
@@ -235,11 +236,11 @@ def run_regression():
         page.locator("#toolSearchClear").click()
         expect(page.locator("#toolSearch")).to_have_value("")
         expect(page.locator("#toolSearchClear")).to_be_hidden()
-        expect(page.locator(".catalog-card")).to_have_count(9)
+        expect(page.locator(".catalog-card")).to_have_count(10)
         page.fill("#toolSearch", "нет_такого_инструмента")
         expect(page.locator(".catalog-empty")).to_be_visible()
         page.fill("#toolSearch", "")
-        expect(page.locator(".catalog-card")).to_have_count(9)
+        expect(page.locator(".catalog-card")).to_have_count(10)
 
         # Measure real element geometry, not merely scrollWidth hidden by overflow-x.
         checks = 0
@@ -270,6 +271,7 @@ def run_regression():
                 selectSubTool('settings');
                 document.getElementById('settingsAdvancedDetails').open = exp;
                 document.getElementById('settingsLegalDetails').open = exp;
+                document.getElementById('settingsRoiDlpDetails').open = exp;
             }""", expanded)
             page.wait_for_timeout(40)
             narrow_clip = page.evaluate("""() => [...document.querySelectorAll('#tab-settings button, #tab-settings input, #tab-settings select, .settings-key-shell')]
@@ -282,6 +284,7 @@ def run_regression():
         page.evaluate("""() => {
             document.getElementById('settingsAdvancedDetails').open = false;
             document.getElementById('settingsLegalDetails').open = false;
+            document.getElementById('settingsRoiDlpDetails').open = false;
             clearCockpitOutput();
             const st = document.getElementById('cockpitPromptStatus');
             if (st) st.textContent = '';
@@ -771,6 +774,34 @@ def run_regression():
         })
         expect(page.locator("#btnRetryFastModel")).to_contain_text("Retry on GPT-6.1 Sol")
         expect(page.locator("#cockpitModelInfoCurrent")).to_contain_text("Claude Sonnet 5.5")
+
+        # Master Guide interactive flow + ROI & DLP Sandbox regression
+        page.select_option("#uiLanguageSelector", "ru")
+        page.locator("#btnOpenMasterGuide").click()
+        expect(page.locator("#tab-guide")).to_be_visible()
+        expect(page.locator("#guideStepCounter")).to_have_text("Шаг 1 из 5")
+        page.locator("#btnGuideNext").click()
+        expect(page.locator("#guideStepCounter")).to_have_text("Шаг 2 из 5")
+        page.locator("#btnGuideDemoAction").click()
+        assert messages("guideRunDemo")[-1]["demo"] == "refactor"
+        send({"type": "guideDemoResult", "demo": "refactor", "titleKey": "Оптимизированный пакет (ВТ)", "report": "ВЫБРАТЬ 1 ПОМЕСТИТЬ ВТ_Тест"})
+        expect(page.locator("#guideDemoOutput")).to_contain_text("ВТ_Тест")
+        page.locator('#guideStepper [data-step="5"]').click()
+        expect(page.locator("#guideStepCounter")).to_have_text("Шаг 5 из 5")
+        expect(page.locator("#btnGuideDemoAction")).to_be_hidden()
+
+        page.evaluate("selectSubTool('settings')")
+        page.evaluate("() => { document.getElementById('settingsRoiDlpDetails').open = true; }")
+        send({"type": "roiStatsUpdated", "roiStats": {"dlpRedactionsTotal": 7, "itsIssuesCaughtTotal": 4, "aiDraftsAppliedTotal": 2, "inlineAcceptedTotal": 9}})
+        expect(page.locator("#roiDlpTotal")).to_have_text("7")
+        expect(page.locator("#roiItsTotal")).to_have_text("4")
+        expect(page.locator("#roiDraftsApplied")).to_have_text("2")
+        expect(page.locator("#roiInlineAccepted")).to_have_text("9")
+        page.locator("#btnDlpLoadSample").click()
+        assert messages("previewDlpSandbox")[-1]["sampleText"].startswith("Соединение =")
+        send({"type": "dlpSandboxResult", "totalRedactions": 3, "scrubbedText": "Pwd=<REDACTED_SECRET_1>; INN=<REDACTED_PII_INN_2>"})
+        expect(page.locator("#dlpSandboxResultBadge")).to_contain_text("3")
+        expect(page.locator("#dlpSandboxOutput")).to_contain_text("<REDACTED_SECRET_1>")
 
         assert not errors, f"Webview runtime errors: {errors}"
         contrast_by_theme = {}

@@ -57,5 +57,9 @@
   "command.startSidecar": "1C Copilot: Pornește Sidecar",
   "command.stopSidecar": "1C Copilot: Oprește Sidecar",
   "command.copySidecarToken": "1C Copilot: Copiază tokenul Sidecar",
-  "setting.taskTimeoutMs": "Timpul maxim de așteptare în milisecunde pentru o încercare AI (0 = automat după model: 60 s modele rapide, 90–120 s modele reasoning; 15000..300000 ms)."
+  "setting.taskTimeoutMs": "Timpul maxim de așteptare în milisecunde pentru o încercare AI (0 = automat după model: 60 s modele rapide, 90–120 s modele reasoning; 15000..300000 ms).",
+  "setting.autoSelfHealQueries": "Ruleaza automat un pas tintit de reparare AI cand interogarile 1C generate esueaza la validarea structurii sau metadatelor.",
+  "command.openMasterGuide": "1C Copilot: Deschide ghidul pas cu pas",
+  "command.generateModulePassport": "1C Copilot: Genereaza pasaportul business al modulului",
+  "command.generateYAxUnitTest": "1C Copilot: Genereaza test YAxUnit (.bsl)"
 }

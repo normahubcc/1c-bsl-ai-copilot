@@ -27,6 +27,7 @@ interface ParsedSkdDataSet {
     kind: 'DataSetQuery' | 'DataSetObject' | 'DataSetUnion' | 'Other';
     query: string;
     autoFillFields: boolean;
+    declaredFields: string[];
 }
 
 function decodeXmlEntities(raw: string): string {
@@ -63,6 +64,96 @@ function readAutoFillSetting(xmlBlock: string): boolean {
     return raw !== 'false';
 }
 
+function extractDeclaredFieldDataPaths(xmlBlock: string): string[] {
+    const out: string[] = [];
+    for (const m of xmlBlock.matchAll(/<(?:[A-Za-z0-9_-]+:)?field\b[^>]*>([\s\S]*?)<\/(?:[A-Za-z0-9_-]+:)?field>/gi)) {
+        const dp = readTagText(m[1], 'dataPath').trim() || readTagText(m[1], 'field').trim();
+        if (dp) out.push(dp.split('.')[0].trim());
+    }
+    return [...new Set(out)];
+}
+
+function extractQuerySelectFields(rawQuery: string): { fields: string[]; hasWildcard: boolean } {
+    const cleaned = cleanSkdCurlySyntax(rawQuery).replace(/\/\/[^\r\n]*/g, ' ').replace(/"(?:""|[^"])*"/g, '""');
+    const stmts = cleaned.split(';').map(s => s.trim()).filter(Boolean);
+    // Pick last non-DROP SELECT without ПОМЕСТИТЬ (the main result statement of the DataSet)
+    let target = '';
+    for (let i = stmts.length - 1; i >= 0; i--) {
+        if (/^(?:ВЫБРАТЬ|SELECT)(?:\s|$)/i.test(stmts[i]) && !/(?:ПОМЕСТИТЬ|INTO)\s+[А-Яа-яЁёA-Za-z_]/i.test(stmts[i])) {
+            target = stmts[i];
+            break;
+        }
+    }
+    if (!target) return { fields: [], hasWildcard: false };
+    const headMatch = target.match(/^(?:ВЫБРАТЬ|SELECT)(?:\s+(?:РАЗРЕШЕННЫЕ|ALLOWED|РАЗЛИЧНЫЕ|DISTINCT))?(?:\s+(?:ПЕРВЫЕ|TOP)\s+\d+)?\s+([\s\S]*?)(?:\s+(?:ИЗ|FROM|ГДЕ|WHERE|СГРУППИРОВАТЬ|GROUP|УПОРЯДОЧИТЬ|ORDER|ИТОГИ|TOTALS|ОБЪЕДИНИТЬ|UNION)(?=\s|$)|$)/i);
+    if (!headMatch) return { fields: [], hasWildcard: false };
+    const selectClause = headMatch[1] || '';
+    if (/(?:^|\.|,|\s)\*(?=\s|,|$)/.test(selectClause)) {
+        return { fields: [], hasWildcard: true };
+    }
+    const items: string[] = [];
+    let cur = '';
+    let depth = 0;
+    for (const ch of selectClause) {
+        if (ch === '(') depth++;
+        else if (ch === ')') depth = Math.max(0, depth - 1);
+        if (ch === ',' && depth === 0) {
+            items.push(cur.trim());
+            cur = '';
+        } else {
+            cur += ch;
+        }
+    }
+    if (cur.trim()) items.push(cur.trim());
+
+    const fields: string[] = [];
+    for (const item of items) {
+        const alias = item.match(/(?:\s+(?:КАК|AS)\s+)([А-Яа-яЁёA-Za-z_][А-Яа-яЁёA-Za-z0-9_]*)\s*$/i)?.[1];
+        if (alias) {
+            fields.push(alias);
+            continue;
+        }
+        const tail = item.split('.').pop()?.trim() || '';
+        const bare = tail.match(/^([А-Яа-яЁёA-Za-z_][А-Яа-яЁёA-Za-z0-9_]*)$/)?.[1];
+        if (bare) fields.push(bare);
+    }
+    return { fields: [...new Set(fields)], hasWildcard: false };
+}
+
+const SKD_EXPR_KEYWORDS = new Set([
+    'сумма', 'количество', 'среднее', 'минимум', 'максимум', 'различные',
+    'выбор', 'когда', 'тогда', 'иначе', 'конец', 'естьnull', 'есть', 'null',
+    'подстрока', 'формат', 'строка', 'число', 'булево', 'дата', 'длинастроки', 'сокрлп',
+    'год', 'квартал', 'месяц', 'деньгода', 'день', 'неделя', 'деньнедели', 'час', 'минута', 'секунда',
+    'началопериода', 'конецпериода', 'добавитькдате', 'разностьдату', 'разностьдат',
+    'истина', 'ложь', 'неопределено', 'и', 'или', 'не', 'как', 'массив', 'значение', 'типзначения',
+    'представление', 'вычислить', 'вычислитьвыражение', 'вычислитьвыражениесгруппировкойтаблицызначений',
+    'параметрыданных', 'системныеполя', 'номерпорядковый', 'уровень', 'вгруппировке',
+    'sum', 'count', 'avg', 'min', 'max', 'distinct', 'case', 'when', 'then', 'else', 'end', 'isnull',
+    'substring', 'format', 'string', 'number', 'boolean', 'datetime', 'and', 'or', 'not', 'as',
+    'true', 'false', 'undefined', 'parameters', 'systemfields', 'evalexpression', 'presentation', 'value',
+]);
+
+function extractExpressionRootRefs(expression: string): { fields: string[]; params: string[] } {
+    const cleaned = (expression || '').replace(/"(?:""|[^"])*"/g, ' ').replace(/'(?:''|[^'])*'/g, ' ');
+    const params: string[] = [];
+    for (const pm of cleaned.matchAll(/&([А-Яа-яЁёA-Za-z_][А-Яа-яЁёA-Za-z0-9_]*)/g)) {
+        params.push(pm[1]);
+    }
+    const noParams = cleaned.replace(/&[А-Яа-яЁёA-Za-z_][А-Яа-яЁёA-Za-z0-9_]*/g, ' ');
+    const fields: string[] = [];
+    const masked = noParams
+        .replace(/([А-Яа-яЁёA-Za-z_][А-Яа-яЁёA-Za-z0-9_]*)\s*\(/g, ' ') // strip function names
+        .replace(/\.[А-Яа-яЁёA-Za-z_][А-Яа-яЁёA-Za-z0-9_]*/g, ''); // strip nested .Property chains -> check root field only
+    for (const idMatch of masked.matchAll(/([А-Яа-яЁёA-Za-z_][А-Яа-яЁёA-Za-z0-9_]*)/g)) {
+        const tok = idMatch[1];
+        if (!SKD_EXPR_KEYWORDS.has(tok.toLowerCase())) {
+            fields.push(tok);
+        }
+    }
+    return { fields: [...new Set(fields)], params: [...new Set(params)] };
+}
+
 function parseSkdDataSets(schemaXml: string): ParsedSkdDataSet[] {
     const sets: ParsedSkdDataSet[] = [];
     const dataSetRe = /<(?:[A-Za-z0-9_-]+:)?dataSet\b([^>]*)>([\s\S]*?)<\/(?:[A-Za-z0-9_-]+:)?dataSet>/gi;
@@ -74,17 +165,18 @@ function parseSkdDataSets(schemaXml: string): ParsedSkdDataSet[] {
         const ownBody = body.replace(/<(?:[A-Za-z0-9_-]+:)?item\b[^>]*>[\s\S]*?<\/(?:[A-Za-z0-9_-]+:)?item>/gi, '');
         const name = readTagText(ownBody, 'name').trim() || `НаборДанных${sets.length + 1}`;
         const autoFillFields = readAutoFillSetting(ownBody);
+        const declaredFields = extractDeclaredFieldDataPaths(ownBody);
 
         if (/DataSetQuery$/i.test(xsiType) || /<(?:[A-Za-z0-9_-]+:)?query\b/i.test(body)) {
             if (/DataSetUnion$/i.test(xsiType)) {
-                sets.push({ name, kind: 'DataSetUnion', query: '', autoFillFields });
+                sets.push({ name, kind: 'DataSetUnion', query: '', autoFillFields, declaredFields });
                 let subIdx = 1;
                 for (const itemMatch of body.matchAll(/<(?:[A-Za-z0-9_-]+:)?item\b([^>]*)>([\s\S]*?)<\/(?:[A-Za-z0-9_-]+:)?item>/gi)) {
                     const itemBody = itemMatch[2] || '';
                     const itemQuery = readTagText(itemBody, 'query').trim();
                     if (!itemQuery) continue;
                     const itemName = readTagText(itemBody, 'name').trim() || `${name}_Item${subIdx++}`;
-                    sets.push({ name: itemName, kind: 'DataSetQuery', query: itemQuery, autoFillFields: readAutoFillSetting(itemBody) });
+                    sets.push({ name: itemName, kind: 'DataSetQuery', query: itemQuery, autoFillFields: readAutoFillSetting(itemBody), declaredFields: extractDeclaredFieldDataPaths(itemBody) });
                 }
             } else {
                 sets.push({
@@ -92,12 +184,13 @@ function parseSkdDataSets(schemaXml: string): ParsedSkdDataSet[] {
                     kind: 'DataSetQuery',
                     query: readTagText(body, 'query').trim(),
                     autoFillFields,
+                    declaredFields,
                 });
             }
         } else if (/DataSetObject$/i.test(xsiType) || /<(?:[A-Za-z0-9_-]+:)?objectName\b/i.test(body)) {
-            sets.push({ name, kind: 'DataSetObject', query: '', autoFillFields });
+            sets.push({ name, kind: 'DataSetObject', query: '', autoFillFields, declaredFields });
         } else {
-            sets.push({ name, kind: 'Other', query: '', autoFillFields });
+            sets.push({ name, kind: 'Other', query: '', autoFillFields, declaredFields });
         }
     }
     return sets;
@@ -155,9 +248,12 @@ export function inspectSkdSchema(input: {
     const objectDataSetNames = new Set(dataSets.filter(d => d.kind === 'DataSetObject').map(d => d.name));
 
     const links = [...rawXml.matchAll(/<dataSetLink\b[^>]*>([\s\S]*?)<\/dataSetLink>/gi)];
-    const parametersCount = (rawXml.match(/<parameter\b/gi) || []).length;
-    const calculatedFieldsCount = (rawXml.match(/<calculatedField\b/gi) || []).length;
-    const totalFieldsCount = (rawXml.match(/<totalField\b/gi) || []).length;
+    const paramBlocks = [...rawXml.matchAll(/<(?:[A-Za-z0-9_-]+:)?parameter\b[^>]*>([\s\S]*?)<\/(?:[A-Za-z0-9_-]+:)?parameter>/gi)];
+    const calcBlocks = [...rawXml.matchAll(/<(?:[A-Za-z0-9_-]+:)?calculatedField\b[^>]*>([\s\S]*?)<\/(?:[A-Za-z0-9_-]+:)?calculatedField>/gi)];
+    const totalBlocks = [...rawXml.matchAll(/<(?:[A-Za-z0-9_-]+:)?totalField\b[^>]*>([\s\S]*?)<\/(?:[A-Za-z0-9_-]+:)?totalField>/gi)];
+    const parametersCount = paramBlocks.length;
+    const calculatedFieldsCount = calcBlocks.length;
+    const totalFieldsCount = totalBlocks.length;
 
     const issues: SkdIssue[] = [];
 
@@ -238,11 +334,42 @@ export function inspectSkdSchema(input: {
         }
     }
 
-    // SKD-OPT-002: dataSetLink with DataSetObject joins datasets in 1C server RAM
+    // Build deterministic per-dataset & global available field tables for deep semantic checks
+    let hasIndeterminateFields = false;
+    const dataSetFieldMap = new Map<string, Set<string>>();
+    const allKnownFieldsLower = new Set<string>();
+    const knownParamsLower = new Set(paramBlocks.map(m => readTagText(m[1], 'name').trim().toLowerCase()).filter(Boolean));
+    for (const ds of dataSets) {
+        const setFields = new Set<string>(ds.declaredFields.map(f => f.toLowerCase()));
+        if (ds.kind === 'DataSetQuery' && ds.query) {
+            const parsedSel = extractQuerySelectFields(ds.query);
+            if (parsedSel.hasWildcard && ds.autoFillFields && ds.declaredFields.length === 0) {
+                hasIndeterminateFields = true;
+            }
+            for (const f of parsedSel.fields) setFields.add(f.toLowerCase());
+            for (const pm of ds.query.matchAll(/&([А-Яа-яЁёA-Za-z_][А-Яа-яЁёA-Za-z0-9_]*)/g)) {
+                knownParamsLower.add(pm[1].toLowerCase());
+            }
+        } else if (ds.kind === 'DataSetObject' && ds.autoFillFields && ds.declaredFields.length === 0) {
+            hasIndeterminateFields = true;
+        }
+        dataSetFieldMap.set(ds.name, setFields);
+        for (const f of setFields) allKnownFieldsLower.add(f);
+    }
+
+    const calculatedFieldNames = calcBlocks.map(m => readTagText(m[1], 'dataPath').trim()).filter(Boolean);
+    for (const cf of calculatedFieldNames) {
+        allKnownFieldsLower.add(cf.split('.')[0].toLowerCase());
+    }
+
+    // SKD-OPT-002 & SKD-LINK-001: dataSetLink checks
     for (const linkMatch of links) {
         const linkXml = linkMatch[1] || '';
         const source = readTagText(linkXml, 'sourceDataSet').trim();
         const dest = readTagText(linkXml, 'destinationDataSet').trim();
+        const srcExpr = readTagText(linkXml, 'sourceExpression').trim();
+        const dstExpr = readTagText(linkXml, 'destinationExpression').trim();
+
         if (objectDataSetNames.has(source) || objectDataSetNames.has(dest)) {
             const involvedObj = objectDataSetNames.has(source) ? source : dest;
             issues.push({
@@ -262,6 +389,91 @@ export function inspectSkdSchema(input: {
                 message: `Связь ссылается на отсутствующий набор-источник "${source}".`,
                 recommendation: 'Проверьте имена <sourceDataSet> и <destinationDataSet> в связях наборов данных СКД.',
             });
+        }
+        if (dest && !dataSetsByName.has(dest)) {
+            issues.push({
+                code: 'SKD-LINK-001',
+                severity: 'warning',
+                dataSet: dest,
+                message: `Связь ссылается на отсутствующий набор-приёмник "${dest}".`,
+                recommendation: 'Убедитесь, что имя <destinationDataSet> совпадает с существующим набором данных СКД.',
+            });
+        }
+        if (!hasIndeterminateFields) {
+            const srcSet = dataSetFieldMap.get(source);
+            const dstSet = dataSetFieldMap.get(dest);
+            if (srcSet && srcSet.size > 0 && srcExpr) {
+                for (const ref of extractExpressionRootRefs(srcExpr).fields) {
+                    if (!srcSet.has(ref.toLowerCase())) {
+                        issues.push({
+                            code: 'SKD-LINK-001',
+                            severity: 'warning',
+                            dataSet: source,
+                            message: `В связи "${source}" → "${dest}" выражение источника "${srcExpr}" ссылается на отсутствующее поле "${ref}".`,
+                            recommendation: 'Добавьте поле в выборку набора-источника или исправьте <sourceExpression>.',
+                        });
+                    }
+                }
+            }
+            if (dstSet && dstSet.size > 0 && dstExpr) {
+                for (const ref of extractExpressionRootRefs(dstExpr).fields) {
+                    if (!dstSet.has(ref.toLowerCase())) {
+                        issues.push({
+                            code: 'SKD-LINK-001',
+                            severity: 'warning',
+                            dataSet: dest,
+                            message: `В связи "${source}" → "${dest}" выражение приёмника "${dstExpr}" ссылается на отсутствующее поле "${ref}".`,
+                            recommendation: 'Добавьте поле в выборку набора-приёмника или исправьте <destinationExpression>.',
+                        });
+                    }
+                }
+            }
+        }
+    }
+
+    // SKD-CALC-001 & SKD-TOT-001 semantic field cross-checks
+    if (!hasIndeterminateFields && allKnownFieldsLower.size > 0) {
+        for (const calcMatch of calcBlocks) {
+            const body = calcMatch[1] || '';
+            const dp = readTagText(body, 'dataPath').trim() || '?';
+            const expr = readTagText(body, 'expression').trim();
+            if (!expr) continue;
+            const refs = extractExpressionRootRefs(expr);
+            for (const fRef of refs.fields) {
+                if (!allKnownFieldsLower.has(fRef.toLowerCase()) && !knownParamsLower.has(fRef.toLowerCase())) {
+                    issues.push({
+                        code: 'SKD-CALC-001',
+                        severity: 'warning',
+                        message: `Вычисляемое поле "${dp}" ссылается на поле "${fRef}", отсутствующее в доступных полях наборов данных.`,
+                        recommendation: `Добавьте "${fRef}" в выборку набора данных (или объявите параметр) и проверьте выражение "${expr}".`,
+                    });
+                }
+            }
+        }
+        for (const totMatch of totalBlocks) {
+            const body = totMatch[1] || '';
+            const dp = readTagText(body, 'dataPath').trim();
+            const expr = readTagText(body, 'expression').trim();
+            if (dp && !allKnownFieldsLower.has(dp.split('.')[0].toLowerCase())) {
+                issues.push({
+                    code: 'SKD-TOT-001',
+                    severity: 'warning',
+                    message: `Ресурс (totalField) "${dp}" не найден среди полей наборов и вычисляемых полей СКД.`,
+                    recommendation: 'Проверьте соответствие <dataPath> ресурса именам полей ВЫБРАТЬ или вычисляемых полей.',
+                });
+            }
+            if (expr) {
+                for (const fRef of extractExpressionRootRefs(expr).fields) {
+                    if (!allKnownFieldsLower.has(fRef.toLowerCase()) && !knownParamsLower.has(fRef.toLowerCase())) {
+                        issues.push({
+                            code: 'SKD-TOT-001',
+                            severity: 'warning',
+                            message: `Формула ресурса "${dp || expr}" ссылается на неизвестное поле "${fRef}".`,
+                            recommendation: `Убедитесь, что "${fRef}" выбрано в наборе данных СКД.`,
+                        });
+                    }
+                }
+            }
         }
     }
 

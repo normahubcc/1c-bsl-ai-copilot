@@ -1,12 +1,13 @@
-import { assertSingleQuery, decodeQueryLiteral, RUNNER_POLICY } from '../../../entities/runner/model/queryJob';
+import { assertBatchOrSingleQuery, assertSingleQuery, decodeQueryLiteral, RUNNER_POLICY } from '../../../entities/runner/model/queryJob';
 
 export interface QueryChoice { readonly start: number; readonly end: number; readonly format: 'query_text' | 'bsl_string_literal'; readonly query: string; readonly line: number; }
 
 /** Complete BSL data literals, including CRLF continuations; never evaluate concatenation or surrounding BSL. */
-export function queryChoices(code: string): readonly QueryChoice[] {
+export function queryChoices(code: string, options?: { allowBatch?: boolean }): readonly QueryChoice[] {
     if (typeof code !== 'string' || code.length > RUNNER_POLICY.candidateMaxChars) throw new Error('Текст кандидата слишком большой для выбора запроса.');
+    const validateQuery = options?.allowBatch ? assertBatchOrSingleQuery : assertSingleQuery;
     const choices: QueryChoice[] = [];
-    try { assertSingleQuery(code); if (code.length > 24000) throw new Error(); return [{ start: 0, end: code.length, format: 'query_text', query: code, line: 1 }]; } catch { /* BSL module */ }
+    try { validateQuery(code); if (code.length > 24000) throw new Error(); return [{ start: 0, end: code.length, format: 'query_text', query: code, line: 1 }]; } catch { /* BSL module */ }
     const skipTrivia = (start: number) => {
         let i = start;
         while (i < code.length) {
@@ -34,9 +35,9 @@ export function queryChoices(code: string): readonly QueryChoice[] {
         }
         if (closed && previous !== '+' && code[skipTrivia(i)] !== '+') {
             try {
-                const query = decodeQueryLiteral(code.slice(start, i)); assertSingleQuery(query);
+                const query = decodeQueryLiteral(code.slice(start, i)); validateQuery(query);
                 if (query.length <= 24000) choices.push({ start, end: i, format: 'bsl_string_literal', query, line: startLine });
-            } catch { /* Not a complete supported SELECT literal. */ }
+            } catch { /* Not a complete supported query literal. */ }
         }
         previous = '"';
         if (choices.length > 64) throw new Error('Найдено более 64 запросов. Сократите кандидат.');

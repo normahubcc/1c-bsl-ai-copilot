@@ -643,6 +643,79 @@ class TestSidecarHTTPServer(unittest.TestCase):
         with mock.patch.dict(os.environ, {"SIDECAR_LLM_TIMEOUT_SEC": "999"}):
             self.assertEqual(_resolve_attempt_timeout_sec("gpt-6.1-sol"), 300)
 
+    def test_persistent_worker_reuse_and_clipboard_markers(self):
+        from sidecar.clipboard_watcher import has_explicit_marker
+        self.assertFalse(has_explicit_marker("Процедура Обычная()\nКонецПроцедуры"))
+        self.assertTrue(has_explicit_marker("// запрос остатки товаров"))
+        self.assertTrue(has_explicit_marker("// yaxunit ОбработкаПроведения"))
+        self.assertTrue(has_explicit_marker("// аудит\nПредупреждение(\"x\");"))
+
+        watcher = ClipboardWatcher(SidecarConfig())
+        yax_out = watcher.process_text("// yaxunit Сложить\nФункция Сложить(А, Б) Экспорт\nВозврат А + Б;\nКонецФункции")
+        self.assertIsNotNone(yax_out)
+        self.assertIn("ИсполняемыеСценарии", yax_out)
+
+        cfg_ai = SidecarConfig(
+            api_key="nr_hub_fake_sidecar_cli",
+            base_url="https://api.normahub.cc/v1",
+            autocomplete_model="deepseek-v4.1-flash-1017",
+            reasoning_model="deepseek-v4.1-flash-1017",
+        )
+        watcher_ai = ClipboardWatcher(cfg_ai)
+        with mock.patch("sidecar.core.SidecarCore.complete_1c_task", return_value="Запрос = Новый Запрос;") as mocked_task:
+            nl_q = watcher_ai.process_text("// запрос остатки товаров по складам")
+            self.assertEqual(nl_q, "Запрос = Новый Запрос;")
+            mocked_task.assert_called_once()
+        with mock.patch("sidecar.core.SidecarCore.complete_1c_task", return_value="Код подсчитывает сумму"):
+            exp = watcher_ai.process_text("// объясни\nА = 1 + 2;")
+            self.assertEqual(exp, "// Код подсчитывает сумму")
+
+        # Warm worker reuse across consecutive calls
+        res1 = SidecarCore.generate_skd("ВЫБРАТЬ Ссылка ИЗ Справочник.Номенклатура", "Тест")
+        res2 = SidecarCore.generate_module_passport("Процедура ОбработкаПроведения(Отказ, РежимПроведения) Экспорт\nКонецПроцедуры", "Док")
+        self.assertIn("<DataCompositionSchema", res1["xml"])
+        self.assertIn("flowchart LR", res2["mermaidDiagram"])
+
+
+    def test_roadmap_new_endpoints(self):
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        cfg = SidecarConfig(port=port, host="127.0.0.1", api_key="nr_hub_fake_test_key")
+        prev_cfg = SidecarHandler.config
+        SidecarHandler.config = cfg
+        srv = ThreadingHTTPServer(("127.0.0.1", port), SidecarHandler)
+        th = threading.Thread(target=srv.serve_forever, daemon=True)
+        th.start()
+        time.sleep(0.05)
+        try:
+            def post(route, body):
+                req = urllib.request.Request(
+                    f"http://127.0.0.1:{port}{route}",
+                    data=json.dumps(body).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with urllib.request.urlopen(req) as resp:
+                    self.assertEqual(resp.status, 200)
+                    return json.loads(resp.read().decode("utf-8"))
+
+            skd = post("/v1/skd/generate", {"queryText": "ВЫБРАТЬ Ссылка, Сумма ИЗ Док.А"})
+            self.assertIn("<DataCompositionSchema", skd["xml"])
+            form_res = post("/v1/form/inspect", {"formXml": "<Form><Attributes><Attribute name='Список' id='1'><Type><v8:Type>cfg:DynamicList</v8:Type></Type><Settings><CustomQuery>true</CustomQuery></Settings></Attribute></Attributes></Form>"})
+            self.assertTrue(form_res["recognized"])
+            pass_res = post("/v1/passport", {"code": "Процедура ОбработкаПроведения(Отказ, РежимПроведения) Экспорт\nКонецПроцедуры", "moduleName": "Док"})
+            self.assertIn("## Бизнес-паспорт", pass_res["report"])
+            yax_res = post("/v1/yaxunit", {"code": "Функция Ф() Экспорт\nВозврат 1;\nКонецФункции"})
+            self.assertIn("ИсполняемыеСценарии", yax_res["code"])
+            with mock.patch("sidecar.core.SidecarCore.complete_1c_task", return_value="ВЫБРАТЬ 1"):
+                task_res = post("/v1/task", {"prompt": "запрос", "mode": "query"})
+                self.assertEqual(task_res["result"], "ВЫБРАТЬ 1")
+        finally:
+            srv.shutdown()
+            srv.server_close()
+            SidecarHandler.config = prev_cfg
+
 
 if __name__ == "__main__":
     unittest.main()
