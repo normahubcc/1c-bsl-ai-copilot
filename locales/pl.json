@@ -492,5 +492,20 @@
   "Это не ключ NormaHub (nr_hub_…). Похоже на ключ {provider} — подключите его как отдельного провайдера.": "To nie jest klucz NormaHub (nr_hub_…). Wygląda na klucz {provider} — połącz go jako osobnego dostawcę.",
   "Ключ NormaHub начинается с nr_hub_. Для другого провайдера выберите его в Настройках.": "Klucz NormaHub zaczyna się od nr_hub_. Dla innego dostawcy wybierz go w Ustawieniach.",
   "Ключ NormaHub работает только с api.normahub.cc.": "Klucz NormaHub działa tylko z api.normahub.cc.",
-  "Подключить как {provider}": "Połącz jako {provider}"
+  "Подключить как {provider}": "Połącz jako {provider}",
+  "История черновиков": "Historia szkiców",
+  "Метаданные 1С": "Metadane 1C",
+  "Исправить замечания ИТС": "Popraw uwagi ITS",
+  "Локальная проверка ИТС: замечаний нет": "Lokalne sprawdzenie ITS: brak uwag",
+  "Локальная проверка ИТС: {count} замечаний": "Lokalne sprawdzenie ITS: {count} uwag",
+  "Откройте BSL-модуль и выберите код или установите курсор внутри процедуры/функции.": "Otwórz moduł BSL i zaznacz kod lub ustaw kursor wewnątrz procedury/funkcji.",
+  "Выделите фрагмент кода или установите курсор внутри процедуры/функции.": "Zaznacz fragment kodu lub ustaw kursor wewnątrz procedury/funkcji.",
+  "Как изменить выделенный фрагмент или процедуру?": "Jak zmienić zaznaczony fragment lub procedurę?",
+  "Например: добавь проверку заполнения, транзакцию и обработку ошибок": "Na przykład: dodaj sprawdzanie wypełnienia, transakcję i obsługę błędów",
+  "История черновиков пока пуста.": "Historia szkiców jest pusta.",
+  "Очистить историю черновиков": "Wyczyść historię szkiców",
+  "История AI-черновиков (последние генерации)": "Historia szkiców AI (ostatnie generacje)",
+  "История черновиков очищена.": "Historia szkiców została wyczyszczona.",
+  "$(history) История AI-черновиков": "$(history) Historia szkiców AI",
+  "Открыть ранее сгенерированные запросы и BSL-код": "Otwórz wcześniej wygenerowane zapytania i kod BSL"
 }

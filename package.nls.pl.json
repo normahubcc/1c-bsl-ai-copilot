@@ -50,5 +50,8 @@
   "setting.dlpEnabled": "Włącz maskowanie DLP po stronie klienta dla haseł, tokenów i kluczy prywatnych przed wysyłką.",
   "setting.dlpRedactPii": "Dodatkowo maskuj dane osobowe (email, telefon, NIP/PESEL) przy włączonym DLP.",
   "setting.ignoredPaths": "Dodatkowe wzorce glob (poza .normahubignore / .copilotignore) wykluczone z AI.",
-  "setting.auditLogEnabled": "Zapisuj metadane audytu zapytań AI (host, model, DLP, tokeny) w Output bez kodu."
+  "setting.auditLogEnabled": "Zapisuj metadane audytu zapytań AI (host, model, DLP, tokeny) w Output bez kodu.",
+  "command.editSelectionWithAi": "1C Copilot: Edytuj zaznaczenie / procedurę z AI",
+  "command.showDraftHistory": "1C Copilot: Historia szkiców AI",
+  "setting.draftHistoryLimit": "Maksymalna liczba ostatnich szkiców AI zapisywanych w historii obszaru roboczego (0 wyłącza zapis)."
 }

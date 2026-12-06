@@ -50,5 +50,8 @@
   "setting.dlpEnabled": "Кліенцкі DLP-скрабер: маскіраваць паролі, токены і прыватныя ключы перад адпраўкай.",
   "setting.dlpRedactPii": "Дадаткова маскіраваць персанальныя дадзеныя (email, тэлефоны) пры актыўным DLP.",
   "setting.ignoredPaths": "Дадатковыя glob-маскі шляхоў (акрамя .normahubignore / .copilotignore), выключаных з AI.",
-  "setting.auditLogEnabled": "Запісваць метададзеныя AI-запытаў (хост, мадэль, DLP, токены) у Output без кода."
+  "setting.auditLogEnabled": "Запісваць метададзеныя AI-запытаў (хост, мадэль, DLP, токены) у Output без кода.",
+  "command.editSelectionWithAi": "1С Copilot: Змяніць вылучэнне / працэдуру з AI",
+  "command.showDraftHistory": "1С Copilot: Гісторыя AI-чарнавікоў",
+  "setting.draftHistoryLimit": "Максімум апошніх AI-чарнавікоў на праект у гісторыі (0 — не захоўваць)."
 }

@@ -6,7 +6,9 @@ import { MetadataScanner } from './metadataScanner';
 import { clearInlineCompletionContextCache } from './inlineCompletionContext';
 import { BSLDiagnosticsController } from './features/audit-diagnostics/model/diagnosticsController';
 import { BSLCodeActionProvider, extractAuditContextWindow } from './features/audit-diagnostics/model/quickFixes';
-import { workspaceRoot } from './shared/config/workspace';
+import { workspaceRoot, isBslDocument } from './shared/config/workspace';
+import { findEnclosingBslProcedure } from './entities/editor-snapshot/api/taskContext';
+import { getDraftHistory, clearDraftHistory, DraftHistoryEntry } from './features/ai-task/model/draftHistory';
 import { watchMetadataChanges } from './features/project-context/model/watchMetadata';
 import { preferredUiLanguage } from './features/ui-language/model/preferences';
 import { translateText, UiLanguage } from './shared/i18n/translator';
@@ -147,6 +149,64 @@ export function activate(context: vscode.ExtensionContext) {
         vscode.commands.registerCommand('normahub1c.analyzeTechLog', () => sidebarProvider.openTool('techlog')),
         vscode.commands.registerCommand('normahub1c.explainCode', () => sidebarProvider.openTool('audit', true)),
         vscode.commands.registerCommand('normahub1c.reviewGitDiff', () => sidebarProvider.openGitDiffReview()),
+        vscode.commands.registerCommand('normahub1c.editSelectionWithAi', async () => {
+            const editor = vscode.window.activeTextEditor;
+            if (!editor || !isBslDocument(editor.document)) {
+                vscode.window.showWarningMessage(uiText('Откройте BSL-модуль и выберите код или установите курсор внутри процедуры/функции.'));
+                return;
+            }
+            if (editor.selection.isEmpty) {
+                const offset = typeof editor.document.offsetAt === 'function'
+                    ? editor.document.offsetAt(editor.selection.active)
+                    : -1;
+                const enclosing = offset >= 0 ? findEnclosingBslProcedure(editor.document.getText(), offset) : undefined;
+                if (!enclosing) {
+                    vscode.window.showWarningMessage(uiText('Выделите фрагмент кода или установите курсор внутри процедуры/функции.'));
+                    return;
+                }
+            }
+            const instruction = await vscode.window.showInputBox({
+                prompt: uiText('Как изменить выделенный фрагмент или процедуру?'),
+                placeHolder: uiText('Например: добавь проверку заполнения, транзакцию и обработку ошибок'),
+            });
+            if (!instruction || !instruction.trim()) return;
+            await sidebarProvider.runSelectionEdit(instruction.trim());
+        }),
+        vscode.commands.registerCommand('normahub1c.showDraftHistory', async () => {
+            const entries = getDraftHistory(context);
+            if (!entries.length) {
+                vscode.window.showInformationMessage(uiText('История черновиков пока пуста.'));
+                return;
+            }
+            type DraftPick = vscode.QuickPickItem & { entry?: DraftHistoryEntry; clearAction?: boolean };
+            const items: DraftPick[] = [
+                ...entries.map(e => ({
+                    label: `${e.kind === 'code' ? '$(code)' : '$(database)'} ${e.intent || e.fileName || e.kind}`,
+                    description: [e.fileName, e.model, e.createdAt ? new Date(e.createdAt).toLocaleString() : ''].filter(Boolean).join(' · '),
+                    detail: e.code.replace(/\s+/g, ' ').trim().slice(0, 120),
+                    entry: e,
+                })),
+                {
+                    label: `$(trash) ${uiText('Очистить историю черновиков')}`,
+                    description: '',
+                    detail: '',
+                    clearAction: true,
+                },
+            ];
+            const pick = await vscode.window.showQuickPick(items, {
+                placeHolder: uiText('История AI-черновиков (последние генерации)')
+            });
+            if (!pick) return;
+            if (pick.clearAction) {
+                await clearDraftHistory(context);
+                vscode.window.showInformationMessage(uiText('История черновиков очищена.'));
+                return;
+            }
+            if (pick.entry) {
+                const doc = await vscode.workspace.openTextDocument({ content: pick.entry.code, language: 'bsl' });
+                await vscode.window.showTextDocument(doc);
+            }
+        }),
         vscode.commands.registerCommand(
             'normahub1c.explainAuditIssue',
             async (uri: vscode.Uri, issue: { rule: string; line: number; message: string; suggestion: string }) => {
@@ -335,6 +395,11 @@ async function showStatusMenu(context: vscode.ExtensionContext, sidebarProvider?
             action: 'providerSettings'
         }] : []),
         {
+            label: `$(history) История AI-черновиков`,
+            detail: `Открыть ранее сгенерированные запросы и BSL-код`,
+            action: 'draftHistory'
+        },
+        {
             label: `$(symbol-structure) Обновить метаданные конфигурации`,
             detail: `Повторно сканировать Configuration.xml в проекте`,
             action: 'scanMeta'
@@ -353,6 +418,8 @@ async function showStatusMenu(context: vscode.ExtensionContext, sidebarProvider?
         vscode.commands.executeCommand('normahub1c.setApiKey');
     } else if (pick.action === 'providerSettings') {
         await sidebarProvider?.openTool('settings');
+    } else if (pick.action === 'draftHistory') {
+        vscode.commands.executeCommand('normahub1c.showDraftHistory');
     } else if (pick.action === 'scanMeta') {
         vscode.commands.executeCommand('normahub1c.scanMetadata');
     } else if (pick.action === 'extension') {

@@ -50,5 +50,8 @@
   "setting.dlpEnabled": "Clientseitiges DLP-Scrubbing für Passwörter, Verbindungszeichenfolgen, Tokens und private Schlüssel vor dem Senden aktivieren.",
   "setting.dlpRedactPii": "Zusätzlich personenbezogene Daten (E-Mail, Telefon, Steuernummer) maskieren.",
   "setting.ignoredPaths": "Zusätzliche Glob-Muster (neben .normahubignore / .copilotignore), die von KI-Anfragen ausgeschlossen werden.",
-  "setting.auditLogEnabled": "Metadaten-Audit-Einträge (Host, Modell, DLP-Anzahl, Tokens) ohne Code im Output protokollieren."
+  "setting.auditLogEnabled": "Metadaten-Audit-Einträge (Host, Modell, DLP-Anzahl, Tokens) ohne Code im Output protokollieren.",
+  "command.editSelectionWithAi": "1C Copilot: Auswahl / Prozedur mit KI bearbeiten",
+  "command.showDraftHistory": "1C Copilot: KI-Entwurfsverlauf",
+  "setting.draftHistoryLimit": "Maximale Anzahl der pro Arbeitsbereich gespeicherten KI-Entwürfe im Verlauf (0 deaktiviert das Speichern)."
 }

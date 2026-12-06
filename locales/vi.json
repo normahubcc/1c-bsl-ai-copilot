@@ -492,5 +492,20 @@
   "Это не ключ NormaHub (nr_hub_…). Похоже на ключ {provider} — подключите его как отдельного провайдера.": "Đây không phải khóa NormaHub (nr_hub_…). Trông giống khóa {provider} — hãy kết nối như một nhà cung cấp riêng.",
   "Ключ NormaHub начинается с nr_hub_. Для другого провайдера выберите его в Настройках.": "Khóa NormaHub bắt đầu bằng nr_hub_. Với nhà cung cấp khác, hãy chọn trong Cài đặt.",
   "Ключ NormaHub работает только с api.normahub.cc.": "Khóa NormaHub chỉ hoạt động với api.normahub.cc.",
-  "Подключить как {provider}": "Kết nối bằng {provider}"
+  "Подключить как {provider}": "Kết nối bằng {provider}",
+  "История черновиков": "Lịch sử bản nháp",
+  "Метаданные 1С": "Siêu dữ liệu 1C",
+  "Исправить замечания ИТС": "Sửa cảnh báo ITS",
+  "Локальная проверка ИТС: замечаний нет": "Kiểm tra ITS cục bộ: không có lỗi",
+  "Локальная проверка ИТС: {count} замечаний": "Kiểm tra ITS cục bộ: {count} cảnh báo",
+  "Откройте BSL-модуль и выберите код или установите курсор внутри процедуры/функции.": "Hãy mở mô-đun BSL và chọn mã hoặc đặt con trỏ bên trong thủ tục/hàm.",
+  "Выделите фрагмент кода или установите курсор внутри процедуры/функции.": "Hãy chọn đoạn mã hoặc đặt con trỏ bên trong thủ tục/hàm.",
+  "Как изменить выделенный фрагмент или процедуру?": "Bạn muốn sửa đoạn mã hoặc thủ tục đã chọn như thế nào?",
+  "Например: добавь проверку заполнения, транзакцию и обработку ошибок": "Ví dụ: thêm kiểm tra bắt buộc nhập, giao dịch và xử lý ngoại lệ",
+  "История черновиков пока пуста.": "Lịch sử bản nháp hiện đang trống.",
+  "Очистить историю черновиков": "Xóa lịch sử bản nháp",
+  "История AI-черновиков (последние генерации)": "Lịch sử bản nháp AI (các lần tạo gần đây)",
+  "История черновиков очищена.": "Đã xóa lịch sử bản nháp.",
+  "$(history) История AI-черновиков": "$(history) Lịch sử bản nháp AI",
+  "Открыть ранее сгенерированные запросы и BSL-код": "Mở các truy vấn và mã BSL đã tạo trước đó"
 }

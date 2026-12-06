@@ -50,5 +50,8 @@
   "setting.dlpEnabled": "Жөнөтүүдөн мурун сырсөздөрдү, токендерди жана ачкычтарды DLP менен жашыруу.",
   "setting.dlpRedactPii": "DLP күйгөндө жеке маалыматтарды (email, телефон) кошумча жашыруу.",
   "setting.ignoredPaths": ".normahubignore / .copilotignore файлдарынан сырткары AIдан чыгарылган жол шаблондору.",
-  "setting.auditLogEnabled": "Output каналына кодсуз AI сурам метаберилиштерин (хост, модель, DLP, токендер) жазуу."
+  "setting.auditLogEnabled": "Output каналына кодсуз AI сурам метаберилиштерин (хост, модель, DLP, токендер) жазуу.",
+  "command.editSelectionWithAi": "1С Copilot: Тандоону / процедураны AI менен өзгөртүү",
+  "command.showDraftHistory": "1С Copilot: AI долбоорлор таржымалы",
+  "setting.draftHistoryLimit": "Долбоор боюнча таржымалда сакталган акыркы AI долбоорлорунун чеги (0 — сактабоо)."
 }

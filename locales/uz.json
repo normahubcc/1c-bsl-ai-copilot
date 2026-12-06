@@ -492,5 +492,20 @@
   "Это не ключ NormaHub (nr_hub_…). Похоже на ключ {provider} — подключите его как отдельного провайдера.": "Bu NormaHub kaliti emas (nr_hub_…). {provider} kalitiga o‘xshaydi — uni alohida provayder sifatida ulang.",
   "Ключ NormaHub начинается с nr_hub_. Для другого провайдера выберите его в Настройках.": "NormaHub kaliti nr_hub_ bilan boshlanadi. Boshqa provayder uchun uni Sozlamalardan tanlang.",
   "Ключ NormaHub работает только с api.normahub.cc.": "NormaHub kaliti faqat api.normahub.cc bilan ishlaydi.",
-  "Подключить как {provider}": "{provider} sifatida ulash"
+  "Подключить как {provider}": "{provider} sifatida ulash",
+  "История черновиков": "Qoralamalar tarixi",
+  "Метаданные 1С": "1C metamalumotlari",
+  "Исправить замечания ИТС": "ITS izohlarini tuzatish",
+  "Локальная проверка ИТС: замечаний нет": "Mahalliy ITS tekshiruvi: izohlar yo'q",
+  "Локальная проверка ИТС: {count} замечаний": "Mahalliy ITS tekshiruvi: {count} ta izoh",
+  "Откройте BSL-модуль и выберите код или установите курсор внутри процедуры/функции.": "BSL modulini oching va kodni tanlang yoki kursorni protsedura/funksiya ichiga qo'ying.",
+  "Выделите фрагмент кода или установите курсор внутри процедуры/функции.": "Kod parchasini tanlang yoki kursorni protsedura/funksiya ichiga qo'ying.",
+  "Как изменить выделенный фрагмент или процедуру?": "Tanlangan parcha yoki protsedurani qanday o'zgartirish kerak?",
+  "Например: добавь проверку заполнения, транзакцию и обработку ошибок": "Masalan: to'ldirish tekshiruvi, tranzaksiya va xatolarni qayta ishlashni qo'shing",
+  "История черновиков пока пуста.": "Qoralamalar tarixi hozircha bo'sh.",
+  "Очистить историю черновиков": "Qoralamalar tarixini tozalash",
+  "История AI-черновиков (последние генерации)": "AI qoralamalar tarixi (oxirgi generatsiyalar)",
+  "История черновиков очищена.": "Qoralamalar tarixi tozalandi.",
+  "$(history) История AI-черновиков": "$(history) AI qoralamalar tarixi",
+  "Открыть ранее сгенерированные запросы и BSL-код": "Avval yaratilgan so'rovlar va BSL kodini ochish"
 }

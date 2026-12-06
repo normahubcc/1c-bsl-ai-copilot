@@ -50,5 +50,8 @@
   "setting.dlpEnabled": "პაროლების, ტოკენებისა და გასაღებების კლიენტის DLP დაფარვა გაგზავნამდე.",
   "setting.dlpRedactPii": "პერსონალური მონაცემების (email, ტელეფონი) დამატებითი დაფარვა აქტიური DLP-ს დროს.",
   "setting.ignoredPaths": "დამატებითი glob ნიმუშები (.normahubignore / .copilotignore გარდა), გამორიცხული AI-დან.",
-  "setting.auditLogEnabled": "AI მოთხოვნის მეტამონაცემების (ჰოსტი, მოდელი, DLP, ტოკენები) ჩაწერა Output-ში კოდის გარეშე."
+  "setting.auditLogEnabled": "AI მოთხოვნის მეტამონაცემების (ჰოსტი, მოდელი, DLP, ტოკენები) ჩაწერა Output-ში კოდის გარეშე.",
+  "command.editSelectionWithAi": "1C Copilot: მონიშნულის / პროცედურის შეცვლა AI-ით",
+  "command.showDraftHistory": "1C Copilot: AI მონახაზების ისტორია",
+  "setting.draftHistoryLimit": "თითო სამუშაო სივრცეში შენახული AI მონახაზების მაქსიმალური რაოდენობა (0 — გამორთულია)."
 }

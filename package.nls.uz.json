@@ -50,5 +50,8 @@
   "setting.dlpEnabled": "So'rov yuborishdan oldin parollar, tokenlar va maxfiy kalitlarni mijoz tomonida DLP bilan niqoblash.",
   "setting.dlpRedactPii": "DLP yoqilganda shaxsiy ma'lumotlarni (email, telefon, STIR) qo'shimcha niqoblash.",
   "setting.ignoredPaths": ".normahubignore / .copilotignore fayllaridan tashqari AI-dan chiqarib tashlanadigan yo'l andozalari.",
-  "setting.auditLogEnabled": "Output kanaliga kodsiz AI so'rov metama'lumotlarini (xost, model, DLP, tokenlar) yozish."
+  "setting.auditLogEnabled": "Output kanaliga kodsiz AI so'rov metama'lumotlarini (xost, model, DLP, tokenlar) yozish.",
+  "command.editSelectionWithAi": "1C Copilot: Tanlov / protsedurani AI bilan tahrirlash",
+  "command.showDraftHistory": "1C Copilot: AI qoralamalar tarixi",
+  "setting.draftHistoryLimit": "Har bir loyiha tarixida saqlanadigan oxirgi AI qoralamalarining maksimal soni (0 — o'chirish)."
 }

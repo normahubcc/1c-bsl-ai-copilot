@@ -50,5 +50,8 @@
   "setting.dlpEnabled": "Activează curățarea DLP pe client pentru parole, tokenuri și chei private înainte de trimitere.",
   "setting.dlpRedactPii": "Maschează suplimentar datele personale (email, telefon) când DLP este activ.",
   "setting.ignoredPaths": "Șabloane glob suplimentare (.normahubignore / .copilotignore) excluse din trimiterea către AI.",
-  "setting.auditLogEnabled": "Înregistrează metadate de audit AI (gazdă, model, DLP, tokenuri) în Output fără cod."
+  "setting.auditLogEnabled": "Înregistrează metadate de audit AI (gazdă, model, DLP, tokenuri) în Output fără cod.",
+  "command.editSelectionWithAi": "1C Copilot: Editează selecția / procedura cu AI",
+  "command.showDraftHistory": "1C Copilot: Istoric ciorne AI",
+  "setting.draftHistoryLimit": "Numărul maxim de ciorne AI păstrate în istoric per proiect (0 dezactivează salvarea)."
 }

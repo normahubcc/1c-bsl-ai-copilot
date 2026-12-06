@@ -492,5 +492,20 @@
   "Это не ключ NormaHub (nr_hub_…). Похоже на ключ {provider} — подключите его как отдельного провайдера.": "Dies ist kein NormaHub-Schlüssel (nr_hub_…). Sieht nach einem {provider}-Schlüssel aus — verbinden Sie ihn als eigenen Anbieter.",
   "Ключ NormaHub начинается с nr_hub_. Для другого провайдера выберите его в Настройках.": "Ein NormaHub-Schlüssel beginnt mit nr_hub_. Wählen Sie für einen anderen Anbieter diesen in den Einstellungen aus.",
   "Ключ NormaHub работает только с api.normahub.cc.": "Ein NormaHub-Schlüssel funktioniert nur mit api.normahub.cc.",
-  "Подключить как {provider}": "Als {provider} verbinden"
+  "Подключить как {provider}": "Als {provider} verbinden",
+  "История черновиков": "Entwurfsverlauf",
+  "Метаданные 1С": "1C-Metadaten",
+  "Исправить замечания ИТС": "ITS-Hinweise beheben",
+  "Локальная проверка ИТС: замечаний нет": "Lokale ITS-Prüfung: keine Hinweise",
+  "Локальная проверка ИТС: {count} замечаний": "Lokale ITS-Prüfung: {count} Hinweise",
+  "Откройте BSL-модуль и выберите код или установите курсор внутри процедуры/функции.": "Öffnen Sie ein BSL-Modul und wählen Sie Code aus oder setzen Sie den Cursor in eine Prozedur/Funktion.",
+  "Выделите фрагмент кода или установите курсор внутри процедуры/функции.": "Wählen Sie ein Codefragment aus oder setzen Sie den Cursor in eine Prozedur/Funktion.",
+  "Как изменить выделенный фрагмент или процедуру?": "Wie soll die Auswahl oder Prozedur geändert werden?",
+  "Например: добавь проверку заполнения, транзакцию и обработку ошибок": "Zum Beispiel: Pflichtfeldprüfung, Transaktion und Fehlerbehandlung hinzufügen",
+  "История черновиков пока пуста.": "Der Entwurfsverlauf ist noch leer.",
+  "Очистить историю черновиков": "Entwurfsverlauf leeren",
+  "История AI-черновиков (последние генерации)": "KI-Entwurfsverlauf (letzte Generierungen)",
+  "История черновиков очищена.": "Entwurfsverlauf geleert.",
+  "$(history) История AI-черновиков": "$(history) KI-Entwurfsverlauf",
+  "Открыть ранее сгенерированные запросы и BSL-код": "Zuvor generierte Abfragen und BSL-Code öffnen"
 }

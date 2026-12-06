@@ -492,5 +492,20 @@
   "Это не ключ NormaHub (nr_hub_…). Похоже на ключ {provider} — подключите его как отдельного провайдера.": "Bu NormaHub açarı deyil (nr_hub_…). {provider} açarına bənzəyir — onu ayrıca provayder kimi qoşun.",
   "Ключ NormaHub начинается с nr_hub_. Для другого провайдера выберите его в Настройках.": "NormaHub açarı nr_hub_ ilə başlayır. Başqa provayder üçün onu Parametrlərdən seçin.",
   "Ключ NormaHub работает только с api.normahub.cc.": "NormaHub açarı yalnız api.normahub.cc ilə işləyir.",
-  "Подключить как {provider}": "{provider} kimi qoş"
+  "Подключить как {provider}": "{provider} kimi qoş",
+  "История черновиков": "Qaralama tarixçəsi",
+  "Метаданные 1С": "1C metadata",
+  "Исправить замечания ИТС": "İTS qeydlərini düzəlt",
+  "Локальная проверка ИТС: замечаний нет": "Yerli İTS yoxlaması: irad yoxdur",
+  "Локальная проверка ИТС: {count} замечаний": "Yerli İTS yoxlaması: {count} irad",
+  "Откройте BSL-модуль и выберите код или установите курсор внутри процедуры/функции.": "BSL modulunu açın və kod seçin və ya kursoru prosedur/funksiya daxilinə qoyun.",
+  "Выделите фрагмент кода или установите курсор внутри процедуры/функции.": "Kod fraqmentini seçin və ya kursoru prosedur/funksiya daxilinə qoyun.",
+  "Как изменить выделенный фрагмент или процедуру?": "Seçilmiş fraqment və ya prosedur necə dəyişdirilsin?",
+  "Например: добавь проверку заполнения, транзакцию и обработку ошибок": "Məsələn: doldurulma yoxlaması, tranzaksiya və xəta emalı əlavə et",
+  "История черновиков пока пуста.": "Qaralama tarixçəsi hələ boşdur.",
+  "Очистить историю черновиков": "Qaralama tarixçəsini təmizlə",
+  "История AI-черновиков (последние генерации)": "AI qaralama tarixçəsi (son generasiyalar)",
+  "История черновиков очищена.": "Qaralama tarixçəsi təmizləndi.",
+  "$(history) История AI-черновиков": "$(history) AI qaralama tarixçəsi",
+  "Открыть ранее сгенерированные запросы и BSL-код": "Əvvəl yaradılmış sorğuları və BSL kodunu aç"
 }
