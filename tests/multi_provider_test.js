@@ -59,16 +59,24 @@ Module._load = function (name, ...args) {
 
 const {
     AI_PROVIDER_PRESETS,
+    detectKeyProvider,
     detectProviderPreset,
     getProviderPreset,
+    isReasoningCapableModel,
     normalizeProviderModelId,
 } = require('../out/shared/config/providers');
 const {
     buildChatCompletionBody,
+    completionTokenBudget,
     isOpenAiReasoningStyleModel,
+    providerCompletionControls,
     resolvePurposeModel,
+    taskTimeouts,
 } = require('../out/shared/config/models');
-const { NormaHubClient } = require('../out/normahubClient');
+const { EXTENSION_VERSION, USER_AGENT } = require('../out/shared/config/version');
+const { createThinkStreamFilter, stripLeadingThinkBlock } = require('../out/shared/api/thinkFilter');
+const { SseStreamParser } = require('../out/shared/api/sseParser');
+const { BALANCE_TIMEOUT_MS, NormaHubClient } = require('../out/normahubClient');
 const { DlpScrubSession } = require('../out/shared/security/dlpScrubber');
 const { safeGatewayRequestId } = require('../out/shared/api/gatewayErrors');
 const { shouldAttachApiKey } = require('../out/shared/api/corporateNetwork');
@@ -371,6 +379,87 @@ async function run() {
             MetadataScanner.scanWorkspace = origScan;
             http.get = origHttpGet;
         }
+    }
+
+    // 6. Provider completion controls, token budgets, timeouts, key detection & <think> filter
+    {
+        assert.equal(BALANCE_TIMEOUT_MS, 12000);
+        assert.ok(USER_AGENT.includes(EXTENSION_VERSION));
+        assert.equal(USER_AGENT, `NormaHub-1C-Copilot/${EXTENSION_VERSION}`);
+
+        assert.equal(detectKeyProvider('nr_hub_demo123456'), 'normahub');
+        assert.equal(detectKeyProvider('AIzaSyDemoKey123456'), 'gemini');
+        assert.equal(detectKeyProvider('sk-or-v1-demo12345'), 'openrouter');
+        assert.deepEqual(detectKeyProvider('sk-proj-demo12345'), ['openai', 'deepseek']);
+        assert.equal(detectKeyProvider('random-token'), null);
+
+        assert.equal(isReasoningCapableModel('o4-mini'), true);
+        assert.equal(isReasoningCapableModel('gpt-5-mini'), true);
+        assert.equal(isReasoningCapableModel('deepseek-reasoner'), true);
+        assert.equal(isReasoningCapableModel('deepseek/deepseek-r1'), true);
+        assert.equal(isReasoningCapableModel('gemini-2.5-pro'), true);
+        assert.equal(isReasoningCapableModel('gemini-3-pro'), true);
+        assert.equal(isReasoningCapableModel('qwq-32b'), true);
+        assert.equal(isReasoningCapableModel('qwen3.5-0.8b-heretic:q8'), true);
+        assert.equal(isReasoningCapableModel('claude-sonnet-thinking'), true);
+        assert.equal(isReasoningCapableModel('gpt-6.1-sol'), false);
+        assert.equal(isReasoningCapableModel('gpt-4.1-mini'), false);
+
+        assert.deepEqual(providerCompletionControls('deepseek-v4.1-flash-1017', 'inline', 'normahub'), { reasoning_effort: 'none' });
+        assert.deepEqual(providerCompletionControls('deepseek-v4.1-flash-1017', 'default', 'normahub'), { reasoning_effort: 'low' });
+        assert.deepEqual(providerCompletionControls('gpt-5-mini', 'inline', 'openai'), { reasoning_effort: 'minimal' });
+        assert.deepEqual(providerCompletionControls('gpt-5-mini', 'default', 'openai'), {});
+        assert.deepEqual(providerCompletionControls('o4-mini', 'inline', 'openai'), { reasoning_effort: 'low' });
+        assert.deepEqual(providerCompletionControls('gemini-2.5-flash', 'inline', 'gemini'), { reasoning_effort: 'none' });
+        assert.deepEqual(providerCompletionControls('gemini-2.5-pro', 'inline', 'gemini'), { reasoning_effort: 'low' });
+        assert.deepEqual(providerCompletionControls('gemini-2.5-pro', 'default', 'gemini'), {});
+        assert.deepEqual(providerCompletionControls('deepseek-reasoner', 'inline', 'deepseek'), {});
+        assert.deepEqual(providerCompletionControls('qwen3:8b', 'inline', 'ollama'), { reasoning_effort: 'none' });
+        assert.deepEqual(providerCompletionControls('qwen3:8b', 'default', 'ollama'), {});
+        assert.deepEqual(providerCompletionControls('llama3.1:8b', 'inline', 'ollama'), {});
+        assert.deepEqual(providerCompletionControls('qwen3:8b', 'inline', 'lmstudio'), {});
+        assert.deepEqual(providerCompletionControls('custom-model', 'inline', 'custom'), {});
+
+        assert.equal(completionTokenBudget('gpt-4.1-mini', 'inline'), 800);
+        assert.equal(completionTokenBudget('o4-mini', 'inline'), 4096);
+        assert.equal(completionTokenBudget('deepseek-v4.1-flash-1017', 'task'), 6000);
+        assert.equal(completionTokenBudget('gpt-6.1-sol', 'task'), 3000);
+        assert.equal(completionTokenBudget('deepseek-reasoner', 'task'), 16000);
+
+        assert.deepEqual(taskTimeouts('gpt-6.1-sol'), { attempt: 60000, operation: 125000 });
+        assert.deepEqual(taskTimeouts('o4-mini'), { attempt: 120000, operation: 245000 });
+
+        assert.equal(stripLeadingThinkBlock('  <think>hidden reasoning</think>\n  Возврат 1;'), 'Возврат 1;');
+        assert.equal(stripLeadingThinkBlock('Код("<think>literal</think>");'), 'Код("<think>literal</think>");');
+
+        const deltas = [];
+        let lastAcc = '';
+        const filter = createThinkStreamFilter((d, acc) => { deltas.push(d); lastAcc = acc; });
+        const chunks = ['  <th', 'ink>secret plan\n', '</th', 'ink>\n  ', 'Итог', ' = 1;'];
+        let acc = '';
+        for (const ch of chunks) {
+            acc += ch;
+            filter.onToken(ch, acc);
+        }
+        const finalOut = filter.flush(acc);
+        assert.equal(finalOut, 'Итог = 1;');
+        assert.equal(lastAcc, 'Итог = 1;');
+        assert.equal(deltas.join(''), 'Итог = 1;');
+        assert.equal(deltas.some(d => d.includes('secret')), false);
+
+        const sseDeltas = [];
+        const sseParser = new SseStreamParser();
+        sseParser.feed(
+            'data: {"choices":[{"delta":{"reasoning":"internal thought step 1"}}]}\n\n'
+            + 'data: {"choices":[{"delta":{"reasoning":"step 2","content":""}}]}\n\n'
+            + 'data: {"choices":[{"delta":{"content":"Возврат 42;"}}]}\n\n'
+            + 'data: [DONE]\n\n',
+            d => sseDeltas.push(d)
+        );
+        const sseDone = sseParser.end();
+        assert.equal(sseDeltas.join(''), 'Возврат 42;');
+        assert.equal(sseDone.content, 'Возврат 42;');
+        assert.equal(sseDone.content.includes('internal thought'), false);
     }
 
     console.log('Multi-provider OpenAI-compatible + NormaHub-only OAuth tests passed.');

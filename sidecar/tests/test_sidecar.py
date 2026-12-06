@@ -527,15 +527,20 @@ class TestSidecarHTTPServer(unittest.TestCase):
                 return False
 
         def fake_open(req, timeout=60):
+            captured_headers.append(dict(req.header_items()))
             captured_bodies.append(json.loads(req.data.decode("utf-8")))
-            return _FakeResp({"choices": [{"finish_reason": "stop", "message": {"content": "Итог = 1;"}}]})
+            resp_text = "<think>internal chain of thought</think>\nИтог = 1;"
+            return _FakeResp({"choices": [{"finish_reason": "stop", "message": {"content": resp_text}}]})
 
+        captured_headers = []
         with mock.patch("sidecar.core._open_gateway", side_effect=fake_open):
             out_r = SidecarCore.call_normahub_llm("sk-oai-test", "https://api.openai.com/v1", "o4-mini", "sys", "usr", max_tokens=2000)
             self.assertEqual(out_r, "Итог = 1;")
             self.assertEqual(captured_bodies[-1].get("max_completion_tokens"), 2000)
             self.assertNotIn("max_tokens", captured_bodies[-1])
             self.assertNotIn("temperature", captured_bodies[-1])
+            ua_headers = {k.lower(): v for k, v in captured_headers[-1].items()}
+            self.assertEqual(ua_headers.get("user-agent"), "NormaHub-1C-Copilot-Sidecar/0.1.0")
 
             out_s = SidecarCore.call_normahub_llm(fake_google, "https://generativelanguage.googleapis.com/v1beta/openai", "gemini-2.5-pro", "sys", "usr", max_tokens=1500)
             self.assertEqual(out_s, "Итог = 1;")

@@ -33,7 +33,7 @@ def call_llm(model: str, system_prompt: str, user_prompt: str, max_tokens: int =
         headers={
             "Authorization": f"Bearer {API_KEY}",
             "Content-Type": "application/json",
-            "User-Agent": "NormaHub-1C-Copilot/1.0"
+            "User-Agent": "NormaHub-1C-Copilot/0.1.0"
         }
     )
     t0 = time.time()
@@ -61,7 +61,7 @@ results = []
 print("\n[ТЕСТ 1] Проверка подключения и доступных моделей...")
 req_models = urllib.request.Request(
     f"{BASE_URL}/models",
-    headers={"Authorization": f"Bearer {API_KEY}", "User-Agent": "NormaHub-1C-Copilot/1.0"}
+    headers={"Authorization": f"Bearer {API_KEY}", "User-Agent": "NormaHub-1C-Copilot/0.1.0"}
 )
 with urllib.request.urlopen(req_models, context=CTX, timeout=10) as resp:
     models_data = json.loads(resp.read().decode())

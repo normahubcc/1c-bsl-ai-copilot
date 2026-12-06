@@ -1,3 +1,6 @@
+import type { AiProviderId } from './providers';
+import { isReasoningCapableModel } from './providers';
+
 export const SUPPORTED_MODELS = ['deepseek-v4.1-flash-1017', 'gpt-6.1-sol', 'gpt-6-sol'] as const;
 export const DEFAULT_AUTOCOMPLETE_MODEL = SUPPORTED_MODELS[0];
 const LEGACY_DEEPSEEK_MODEL = 'deepseek-v4.1-flash';
@@ -26,12 +29,60 @@ export function boundedCompletionControls(
     return { reasoning_effort: mode === 'inline' ? 'none' : 'low' };
 }
 
+/** Provider-aware completion controls; avoids sending unsupported fields to arbitrary OpenAI-compatible gateways. */
+export function providerCompletionControls(
+    model: string,
+    mode: 'default' | 'inline' = 'default',
+    providerId: AiProviderId = 'normahub'
+): { reasoning_effort?: 'none' | 'minimal' | 'low' } {
+    const trimmed = String(model || '').trim();
+    if (providerId === 'normahub') {
+        return boundedCompletionControls(trimmed, mode);
+    }
+    if (providerId === 'openai') {
+        if (mode !== 'inline') return {};
+        if (/^(?:openai\/)?gpt-5(?:$|[-._])/i.test(trimmed)) return { reasoning_effort: 'minimal' };
+        if (/^(?:openai\/)?o[134](?:$|[-._])/i.test(trimmed)) return { reasoning_effort: 'low' };
+        return {};
+    }
+    if (providerId === 'gemini') {
+        if (mode !== 'inline') return {};
+        if (/^(?:models\/)?gemini-2\.5-flash/i.test(trimmed)) return { reasoning_effort: 'none' };
+        if (/^(?:models\/)?(?:gemini-2\.5-pro|gemini-3)/i.test(trimmed)) return { reasoning_effort: 'low' };
+        return {};
+    }
+    if (providerId === 'ollama') {
+        return mode === 'inline' && isReasoningCapableModel(trimmed) ? { reasoning_effort: 'none' } : {};
+    }
+    return {};
+}
+
 /** OpenAI o-series / GPT-5 models require `max_completion_tokens` and disallow non-default `temperature`. */
 export function isOpenAiReasoningStyleModel(model: string): boolean {
     return /^(?:openai\/)?(?:o1|o3|o4|gpt-5)(?:$|[-._])/i.test(String(model || '').trim());
 }
 
-/** Build an OpenAI-compatible `/chat/completions` JSON payload respecting model parameter constraints. */
+/** Token generation ceiling adjusted for thinking-capable models so answers are not clipped during reasoning. */
+export function completionTokenBudget(model: string, purpose: 'inline' | 'task'): number {
+    const trimmed = String(model || '').trim();
+    if (purpose === 'inline') {
+        return isReasoningCapableModel(trimmed) ? 4096 : 800;
+    }
+    if (trimmed === DEFAULT_AUTOCOMPLETE_MODEL) {
+        return 6000;
+    }
+    return isReasoningCapableModel(trimmed) ? 16000 : 3000;
+}
+
+/** HTTP attempt and total retry operation timeouts scaled for slow reasoning models. */
+export function taskTimeouts(model: string): { attempt: number; operation: number } {
+    if (isReasoningCapableModel(model)) {
+        return { attempt: 120000, operation: 245000 };
+    }
+    return { attempt: 60000, operation: 125000 };
+}
+
+/** Build an OpenAI-compatible `/chat/completions` JSON payload respecting model and provider parameter constraints. */
 export function buildChatCompletionBody(params: {
     model: string;
     systemPrompt: string;
@@ -40,8 +91,9 @@ export function buildChatCompletionBody(params: {
     maxTokens: number;
     streaming?: boolean;
     inlineMode?: boolean;
+    providerId?: AiProviderId;
 }): Record<string, unknown> {
-    const { model, systemPrompt, userPrompt, temperature, maxTokens, streaming, inlineMode } = params;
+    const { model, systemPrompt, userPrompt, temperature, maxTokens, streaming, inlineMode, providerId } = params;
     const body: Record<string, unknown> = {
         model,
         messages: [
@@ -60,7 +112,7 @@ export function buildChatCompletionBody(params: {
     }
     return {
         ...body,
-        ...boundedCompletionControls(model, inlineMode ? 'inline' : 'default'),
+        ...providerCompletionControls(model, inlineMode ? 'inline' : 'default', providerId ?? 'normahub'),
     };
 }
 
