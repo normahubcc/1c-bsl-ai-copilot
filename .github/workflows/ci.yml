@@ -29,10 +29,10 @@ jobs:
       - name: Typecheck TypeScript
         run: npm run compile
 
-      - name: Lint Python Sidecar
+      - name: Lint Python Sidecar and Scripts
         run: |
           pip install "ruff==0.15.19"
-          ruff check sidecar/
+          ruff check sidecar/ scripts/
 
       - name: Run Test Suite
         run: npm test
@@ -75,3 +75,66 @@ jobs:
         with:
           name: 1c-copilot-vsix
           path: "${{ env.RELEASE_VSIX }}"
+
+  webview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Node dependencies and compile
+        run: |
+          npm ci
+          npm run compile
+
+      - name: Install Playwright and Chromium
+        run: |
+          pip install playwright
+          python3 -m playwright install --with-deps chromium
+          python3 -c 'from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print("CHROMIUM_PATH=" + p.chromium.executable_path); p.stop()' >> "$GITHUB_ENV"
+
+      - name: Run Playwright Webview suites
+        run: |
+          node tests/generate_html.js
+          python3 tests/auth_splash_webview_test.py
+          python3 tests/webview_regression.py
+          python3 tests/sidebar_layout_test.py
+          python3 tests/ui_language_webview_test.py
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies and compile
+        run: |
+          npm ci
+          npm run compile
+          npm run build:core
+
+      - name: Run Windows path, Sidecar launcher and i18n checks
+        run: |
+          node tests/cross_platform_paths_test.js
+          node tests/sidecar_launcher_test.js
+          node tests/ui_language_host_test.js

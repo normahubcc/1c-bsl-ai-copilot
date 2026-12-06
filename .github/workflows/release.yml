@@ -22,6 +22,8 @@ jobs:
     permissions:
       contents: write
       id-token: write
+    env:
+      NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
     steps:
       - uses: actions/checkout@v4
 
@@ -50,7 +52,9 @@ jobs:
         run: pip install "ruff==0.15.19"
 
       - name: Lint
-        run: npm run lint
+        run: |
+          npm run lint
+          ruff check scripts/
 
       - name: Run Test Suite
         run: npm test
@@ -65,9 +69,19 @@ jobs:
 
       - name: Resolve exact release artifact
         run: |
+          VERSION="$(node -p "require('./package.json').version")"
           VSIX="$(node -p "require('./package.json').name + '-' + require('./package.json').version + '.vsix'")"
+          echo "RELEASE_VERSION=$VERSION" >> "$GITHUB_ENV"
           echo "RELEASE_VSIX=$VSIX" >> "$GITHUB_ENV"
+          echo "RELEASE_MCP_TGZ=normahub-1c-copilot-mcp-${VERSION}.tgz" >> "$GITHUB_ENV"
           echo "RELEASE_PREVIEW=$(node -p "Boolean(require('./package.json').preview)")" >> "$GITHUB_ENV"
+
+      - name: Pack standalone MCP tarball for draft
+        if: github.event_name == 'push'
+        run: |
+          python3 scripts/build_mcp_package.py --output "$RUNNER_TEMP/mcp-stage"
+          npm pack "$RUNNER_TEMP/mcp-stage" --ignore-scripts --pack-destination .
+          test -f "$RELEASE_MCP_TGZ"
 
       - name: Package VSIX for draft
         if: github.event_name == 'push'
@@ -75,14 +89,15 @@ jobs:
 
       - name: Write draft checksum
         if: github.event_name == 'push'
-        run: sha256sum "$RELEASE_VSIX" > SHA256SUMS
+        run: sha256sum "$RELEASE_VSIX" "$RELEASE_MCP_TGZ" > SHA256SUMS
 
-      - name: Download the reviewed draft VSIX
+      - name: Download the reviewed draft VSIX and MCP tarball
         if: github.event_name == 'workflow_dispatch' && inputs.promote
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release download "$GITHUB_REF_NAME" --pattern "$RELEASE_VSIX" --repo "$GITHUB_REPOSITORY"
+          gh release download "$GITHUB_REF_NAME" --pattern "normahub-1c-copilot-mcp-*.tgz" --repo "$GITHUB_REPOSITORY"
           gh release download "$GITHUB_REF_NAME" --pattern SHA256SUMS --repo "$GITHUB_REPOSITORY"
           sha256sum -c SHA256SUMS
 
@@ -92,7 +107,7 @@ jobs:
 
       - name: Record artifact digest
         if: github.event_name == 'push' || inputs.promote
-        run: sha256sum "$RELEASE_VSIX"
+        run: sha256sum "$RELEASE_VSIX" "$RELEASE_MCP_TGZ"
 
       - name: Create draft GitHub Release
         if: github.event_name == 'push'
@@ -100,6 +115,7 @@ jobs:
         with:
           files: |
             ${{ env.RELEASE_VSIX }}
+            ${{ env.RELEASE_MCP_TGZ }}
             SHA256SUMS
           draft: true
           prerelease: ${{ env.RELEASE_PREVIEW == 'true' }}
@@ -141,7 +157,25 @@ jobs:
           test "$(python3 scripts/check_registry_release.py openvsx "$RELEASE_VSIX")" = "published=true"
           test "$(python3 scripts/check_registry_release.py marketplace "$RELEASE_VSIX")" = "published=true"
 
-      - name: Open the GitHub prerelease after both uploads
+      - name: Setup npm registry for MCP publish
+        if: github.event_name == 'workflow_dispatch' && inputs.promote && env.NPM_TOKEN != ''
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: 'https://registry.npmjs.org'
+
+      - name: Publish MCP package to npm
+        if: github.event_name == 'workflow_dispatch' && inputs.promote && env.NPM_TOKEN != ''
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          if npm view "@normahub/1c-copilot-mcp@${RELEASE_VERSION}" version >/dev/null 2>&1; then
+            echo "MCP @normahub/1c-copilot-mcp@${RELEASE_VERSION} is already published on npm; skipping."
+          else
+            npm publish "$RELEASE_MCP_TGZ" --access public --provenance
+          fi
+
+      - name: Open the GitHub release after promotion
         if: github.event_name == 'workflow_dispatch' && inputs.promote
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
