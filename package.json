@@ -8,13 +8,13 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/normahubcc/1c-bsl-ai-copilot"
+    "url": "https://github.com/normahub/1c-bsl-ai-copilot"
   },
   "homepage": "https://normahub.cc",
   "bugs": {
-    "url": "https://github.com/normahubcc/1c-bsl-ai-copilot/issues"
+    "url": "https://github.com/normahub/1c-bsl-ai-copilot/issues"
   },
-  "qna": "https://github.com/normahubcc/1c-bsl-ai-copilot/discussions",
+  "qna": "https://github.com/normahub/1c-bsl-ai-copilot/discussions",
   "galleryBanner": {
     "color": "#0C0C0E",
     "theme": "dark"

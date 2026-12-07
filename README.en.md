@@ -1,7 +1,7 @@
 # 1C Copilot: 18 Local MCP Tools and AI Assistant for 1C:Enterprise / BSL
 
-[![CI](https://github.com/normahubcc/1c-bsl-ai-copilot/actions/workflows/ci.yml/badge.svg)](https://github.com/normahubcc/1c-bsl-ai-copilot/actions/workflows/ci.yml)
-[![Release v2.0.0](https://img.shields.io/github/v/release/normahubcc/1c-bsl-ai-copilot?label=Release)](https://github.com/normahubcc/1c-bsl-ai-copilot/releases/tag/v2.0.0)
+[![CI](https://github.com/normahub/1c-bsl-ai-copilot/actions/workflows/ci.yml/badge.svg)](https://github.com/normahub/1c-bsl-ai-copilot/actions/workflows/ci.yml)
+[![Release v2.0.0](https://img.shields.io/github/v/release/normahub/1c-bsl-ai-copilot?label=Release)](https://github.com/normahub/1c-bsl-ai-copilot/releases/tag/v2.0.0)
 [![npm @normahub/1c-copilot-mcp](https://img.shields.io/npm/v/@normahub/1c-copilot-mcp?label=mcp%20npm)](https://www.npmjs.com/package/@normahub/1c-copilot-mcp)
 [![VS Code Marketplace](https://vsmarketplacebadges.dev/version-short/normahub.1c-copilot.svg)](https://marketplace.visualstudio.com/items?itemName=normahub.1c-copilot)
 [![Open VSX](https://img.shields.io/open-vsx/v/normahub/1c-copilot?label=Open%20VSX)](https://open-vsx.org/extension/normahub/1c-copilot)
@@ -134,10 +134,19 @@ node benchmarks/normahub-1c-bench-2026/run_benchmark.mjs --mode local-mcp
 
 ---
 
+## Limitations & Non-Goals
+
+- Static analyzers (`ITS`, `SKD`, `Form.xml`) inspect BSL ASTs and exported XML/EDT files without executing the 1C runtime; actual DBMS query plans and runtime RLS behavior still require testing against a live infobase.
+- Configurator Bridge (`sidecar/` clipboard markers and metadata export EPF) targets a local Windows `1C:Enterprise` client with UI Automation; Linux and macOS workflows cover exported XML/EDT trees, standalone MCP tools, and CI diffs.
+- Client-side DLP (`dlpScrubber`) redacts known credential strings, DB URIs, and secret patterns before prompts leave the IDE, but it is a best-effort mask rather than a network perimeter control; keep restricted codebases in offline zero-key mode or local Ollama.
+- `.cfe` upgrade checks operate on exported XML or EDT source directories rather than binary `.cf` / `.cfe` container files directly.
+
+---
+
 ## Documentation & Governance
 
 - [README на русском (README.md)](README.md)
-- [Marketplace & Publishing Guide](MARKETPLACE_GUIDE.md)
+- [Marketplace & Publishing Guide](docs/publishing-guide.md)
 - [v2.0.0 Release Notes](docs/releases/v2.0.0.md) · [Changelog](CHANGELOG.md)
 - [Security Policy](SECURITY.md) · [LLM Context (`llms.txt`)](llms.txt)
 
