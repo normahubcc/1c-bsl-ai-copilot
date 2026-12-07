@@ -1,6 +1,6 @@
 # Editor snapshot и применение локального черновика
 
-Начальный срез P1-01/P1-02/P1-03; не полный корпоративный TaskSpec/ChangeSet. Фактические проверки и source identity: [отчёт](../tests/EDITOR_SNAPSHOT_REPORT_2026-10-29.md).
+Начальный срез P1-01/P1-02/P1-03 для snapshot-контекста и локального apply. Регрессионные проверки и source identity покрыты в `tests/editor_snapshot_test.js`.
 
 ## Поток
 

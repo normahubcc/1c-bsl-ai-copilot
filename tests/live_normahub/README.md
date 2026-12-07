@@ -4,7 +4,7 @@
 
 ## Предварительные условия
 
-Прочитать AGENTS/codex/DEVELOPMENT_INCIDENTS и project skills. Завершить compile/build/lint/VSIX QA до старта IDE; не менять загруженные out/dist во время suite. Проверить точный собственный profile/image/license и external signing key directory. Никогда не использовать пользовательскую базу. Установлены VS Code/Cursor, Docker/cgroups и ранее подготовленный Xvfb.
+Завершить `npm run compile`, `npm run build`, `npm run lint` и VSIX QA до старта IDE; не менять загруженные `out/` и `dist/` во время suite. Проверить собственный profile/image/license и external signing key directory. Никогда не использовать пользовательскую базу. Установлены VS Code/Cursor, Docker/cgroups и Xvfb.
 
 Сначала offline `node tests/live_normahub/harness_test.cjs`, затем isolated controlled preflight с синтетическим ключом. Последний аргумент `controlled` подменяет HTTPS только в test harness и не является live evidence. Он проверяет installed adapter/observer/credential ports до реального inference.
 

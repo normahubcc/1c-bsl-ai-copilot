@@ -126,9 +126,7 @@ npm run test:runner
 
 Отдельный `tests/runner_fixture/watchdog_smoke.js <profile.json> <new-output.json>` проверяет timeout/AutoRemove primitive с сокращённым до 2 с сроком; production lifetime 180 с также сверяется inspect в обычных engine runs.
 
-11 групп используют controlled Docker transport и настоящий crypto/CLI. Engine integration запускается отдельно; она проверяет correct / controlled defect / schema error / typed NULL, fresh DB/container per case, подписи и cleanup. После UI-timeout сохраняйте диагностику перед удалением среды; см. [инциденты I-10–I-12](DEVELOPMENT_INCIDENTS.md).
-
-Фактическая квалификация и исходные отказы: [QUERY_RUNNER_REPORT_2026-10-29.md](../tests/QUERY_RUNNER_REPORT_2026-10-29.md).
+11 групп используют controlled Docker transport и настоящий crypto/CLI (`tests/runner_job_test.js`, `tests/query_parameters_test.js`). Engine integration запускается отдельно; она проверяет correct, controlled defect, schema error и typed NULL, fresh DB/container per case, подписи и cleanup. После UI-timeout сохраняйте диагностику перед удалением среды.
 
 ## Импорт в IDE
 

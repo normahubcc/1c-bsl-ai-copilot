@@ -76,7 +76,7 @@ python3 tests/run_editor_snapshot_ide.py --suite comparison --output /tmp/new-co
 
 Native probe использует реальные source modules в extension host, filesystem и report editors. Key/complete и выбор файла контролируемые; activation development bundle проверяется отдельно. Это не packaged VSIX, ручной platform dialog smoke или live NormaHub. Изменяемые workspace каждого IDE раздельные; output directory должен быть новым.
 
-В следующем срезе добавлены локальный operator pin, signed receipt import и ограниченный selected-query runner. По-прежнему требуются серверная авторизация, корпоративный registry и независимая квалификация профилей. Произвольный BSL нельзя запускать на host под видом проверки; существующая учебная лаборатория не становится hardened runner автоматически. Текущий срез не закрывает G1/G2/D-G1. Результаты: [отчёт](../tests/QUERY_COMPARISON_REPORT_2026-10-29.md). Повторяющиеся затраты: [инциденты](DEVELOPMENT_INCIDENTS.md).
+В следующем срезе добавлены локальный operator pin, signed receipt import и ограниченный selected-query runner. По-прежнему требуются серверная авторизация, корпоративный registry и независимая квалификация профилей. Произвольный BSL нельзя запускать на host под видом проверки; существующая учебная лаборатория не становится hardened runner автоматически. Автоматические регрессии находятся в `tests/query_comparison_job_test.js`.
 
 ## Подписанное исполнение
 
