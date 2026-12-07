@@ -64,7 +64,7 @@ def capture_all() -> None:
         executable = os.getenv("CHROMIUM_PATH") or (
             "/usr/bin/google-chrome"
             if Path("/usr/bin/google-chrome").exists()
-            else "/home/user/.cache/ms-playwright/chromium-1200/chrome-linux64/chrome"
+            else str(Path.home() / ".cache" / "ms-playwright" / "chromium-1200" / "chrome-linux64" / "chrome")
         )
         launch_kwargs = {
             "headless": True,

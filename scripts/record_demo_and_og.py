@@ -17,10 +17,10 @@ MEDIA_DIR = ROOT / "docs" / "media" / "2.0.0"
 CIS_ASSETS_DIR = Path(
     os.getenv(
         "CIS_ASSETS_DIR",
-        "/home/user/AI-Notes/NormaHub-GitHub/1c-bsl-ai-copilot/launch-wave-v2.0.0-2026-12/assets",
+        str(MEDIA_DIR / "cis-assets"),
     )
 )
-FFMPEG_BIN = shutil.which("ffmpeg") or "/home/user/.local/bin/ffmpeg"
+FFMPEG_BIN = shutil.which("ffmpeg") or str(Path.home() / ".local" / "bin" / "ffmpeg")
 
 CIS_EE_LOCALES = ["kk", "be", "uk", "uz", "ky", "az", "hy", "ka", "ro", "de", "pl", "vi"]
 
@@ -30,7 +30,7 @@ def resolve_chromium() -> str:
     if env_path and Path(env_path).exists():
         return env_path
     for candidate in (
-        "/home/user/.cache/ms-playwright/chromium-1200/chrome-linux64/chrome",
+        str(Path.home() / ".cache" / "ms-playwright" / "chromium-1200" / "chrome-linux64" / "chrome"),
         "/usr/bin/google-chrome",
         "/usr/bin/chromium",
     ):
