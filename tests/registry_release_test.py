@@ -1,5 +1,6 @@
 """Registry recovery refuses payload/channel drift and malformed success responses."""
 import contextlib
+import gzip
 import importlib.util
 import io
 import json
@@ -68,6 +69,28 @@ class RecoveryTests(unittest.TestCase):
         for target in ['openvsx', 'marketplace']:
             with self.assertRaises(urllib.error.URLError):
                 self.run_check(target, [urllib.error.URLError('test connection failure')])
+
+    def test_fetch_decompresses_gzip_and_caps_size(self):
+        payload = archive()
+        compressed = gzip.compress(payload)
+
+        class FakeResponse:
+            headers = {'Content-Encoding': 'gzip'}
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def read(self, size=-1):
+                return compressed if size < 0 else compressed[:size]
+
+        with mock.patch.object(registry.urllib.request, 'urlopen', return_value=FakeResponse()):
+            self.assertEqual(registry.fetch('https://registry.example/pkg.vsix'), payload)
+            with mock.patch.object(registry, 'MAX_RESPONSE_BYTES', 64):
+                with self.assertRaises(ValueError):
+                    registry.fetch('https://registry.example/pkg.vsix')
 
 
 if __name__ == '__main__':

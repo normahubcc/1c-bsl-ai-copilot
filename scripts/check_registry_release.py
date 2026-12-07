@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Read-only publication preflight. An existing version is reusable only with identical payload."""
+import gzip
 import io
 import json
 import sys
@@ -8,6 +9,8 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
+MAX_RESPONSE_BYTES = 20 * 1024 * 1024
+
 
 def fetch(url, payload=None):
     headers = {"User-Agent": "1c-copilot-release-preflight/1.1", "Accept": "application/json;api-version=7.2-preview.1"}
@@ -15,9 +18,14 @@ def fetch(url, payload=None):
         payload = json.dumps(payload).encode()
         headers["Content-Type"] = "application/json"
     with urllib.request.urlopen(urllib.request.Request(url, data=payload, headers=headers), timeout=30) as response:
-        body = response.read(20 * 1024 * 1024 + 1)
-        if len(body) > 20 * 1024 * 1024:
+        body = response.read(MAX_RESPONSE_BYTES + 1)
+        if len(body) > MAX_RESPONSE_BYTES:
             raise ValueError("Registry response exceeds 20 MiB")
+        if response.headers.get("Content-Encoding", "").strip().lower() == "gzip":
+            with gzip.GzipFile(fileobj=io.BytesIO(body)) as gz:
+                body = gz.read(MAX_RESPONSE_BYTES + 1)
+            if len(body) > MAX_RESPONSE_BYTES:
+                raise ValueError("Registry response exceeds 20 MiB")
         return body
 
 
