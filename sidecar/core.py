@@ -12,6 +12,7 @@ import shutil
 import socket
 import ssl
 import subprocess
+import sys
 import threading
 import time
 import urllib.error
@@ -394,6 +395,9 @@ class _ToolboxWorkerClient:
             return self._proc
         self._stop_locked()
         self._lines = queue.Queue()
+        popen_kwargs: Dict[str, Any] = {}
+        if os.name == "nt":
+            popen_kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
         proc = subprocess.Popen(
             [node, bundle, "--worker"],
             stdin=subprocess.PIPE,
@@ -402,6 +406,7 @@ class _ToolboxWorkerClient:
             text=True,
             encoding="utf-8",
             bufsize=1,
+            **popen_kwargs,
         )
         self._proc = proc
         self._node = node
@@ -472,6 +477,41 @@ _worker_client = _ToolboxWorkerClient()
 atexit.register(_worker_client.shutdown)
 
 
+def _resolve_toolbox_runtime() -> Tuple[Optional[str], Optional[Path]]:
+    """Resolve Node binary and dist/toolbox-cli.js for both source checkout and PyInstaller frozen builds."""
+    is_frozen = bool(getattr(sys, "frozen", False))
+    meipass = getattr(sys, "_MEIPASS", None)
+    exe_dir = Path(sys.executable).resolve().parent if getattr(sys, "executable", None) else None
+    repo_root = Path(__file__).resolve().parent.parent
+
+    bundle_candidates: List[Path] = []
+    if is_frozen:
+        if meipass:
+            bundle_candidates.append(Path(meipass) / "dist" / "toolbox-cli.js")
+        if exe_dir:
+            bundle_candidates.append(exe_dir / "dist" / "toolbox-cli.js")
+    bundle_candidates.append(repo_root / "dist" / "toolbox-cli.js")
+
+    bundle_path: Optional[Path] = next((cand for cand in bundle_candidates if cand.is_file()), None)
+
+    node_bin: Optional[str] = os.getenv("NORMAHUB_NODE") or None
+    if not node_bin and is_frozen:
+        node_names = ("node.exe", "node") if os.name == "nt" else ("node", "node.exe")
+        node_dirs = [Path(p) for p in (meipass, exe_dir) if p]
+        for base_dir in node_dirs:
+            for fname in node_names:
+                cand = base_dir / fname
+                if cand.is_file():
+                    node_bin = str(cand)
+                    break
+            if node_bin:
+                break
+    if not node_bin:
+        node_bin = shutil.which("node")
+
+    return node_bin, bundle_path
+
+
 class SidecarCore:
     @staticmethod
     def shutdown_worker() -> None:
@@ -479,9 +519,8 @@ class SidecarCore:
 
     @staticmethod
     def run_local_tool(name: str, arguments: Dict[str, Any]) -> Any:
-        bundle = Path(__file__).resolve().parent.parent / "dist" / "toolbox-cli.js"
-        node = os.getenv("NORMAHUB_NODE") or shutil.which("node")
-        if not node or not bundle.is_file():
+        node, bundle = _resolve_toolbox_runtime()
+        if not node or not bundle or not bundle.is_file():
             raise RuntimeError("Для локальных инструментов установите Node.js и соберите npm run build:core (в VSIX ядро уже включено).")
         if not _slots.acquire(timeout=1):
             raise RuntimeError("Локальные инструменты заняты. Повторите запрос.")
@@ -489,9 +528,13 @@ class SidecarCore:
             use_warm = not _env_flag("NORMAHUB_DISABLE_WARM_WORKER", False)
             if use_warm:
                 return _worker_client.call(node, str(bundle), name, arguments, timeout_sec=15.0)
+            run_kwargs: Dict[str, Any] = {}
+            if os.name == "nt":
+                run_kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
             process = subprocess.run(
                 [node, str(bundle)], input=json.dumps({"name": name, "arguments": arguments}),
                 capture_output=True, text=True, encoding="utf-8", timeout=15, check=False,
+                **run_kwargs,
             )
             try:
                 response = json.loads(process.stdout)

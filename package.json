@@ -2,19 +2,19 @@
   "name": "1c-copilot",
   "displayName": "1C Copilot (BSL, AI & MCP) — Norma",
   "description": "%extension.description%",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "publisher": "normahub",
   "icon": "icon.png",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/normahub/1c-bsl-ai-copilot"
+    "url": "https://github.com/Normahub/1c-bsl-ai-copilot"
   },
   "homepage": "https://normahub.cc",
   "bugs": {
-    "url": "https://github.com/normahub/1c-bsl-ai-copilot/issues"
+    "url": "https://github.com/Normahub/1c-bsl-ai-copilot/issues"
   },
-  "qna": "https://github.com/normahub/1c-bsl-ai-copilot/discussions",
+  "qna": "https://github.com/Normahub/1c-bsl-ai-copilot/discussions",
   "galleryBanner": {
     "color": "#0C0C0E",
     "theme": "dark"
@@ -52,7 +52,7 @@
     "build": "npx esbuild ./src/extension.ts --bundle --outfile=dist/extension.js --external:vscode --format=cjs --platform=node --minify --charset=utf8 && npx esbuild ./src/mcp/server.ts --bundle --outfile=dist/mcp-server.js --format=cjs --platform=node --charset=utf8 && npm run build:core && npm run build:verification && npm run build:runner",
     "package": "python3 build_vsix.py",
     "qa:release": "npm run compile && npm run build && npm run package && python3 tests/release_qa.py",
-    "test": "node ./tests/test_runner.js && npm run compile && node ./tests/audit_diagnostics_and_cache_test.js && node ./tests/sse_streaming_and_refine_test.js && node ./tests/ui_language_host_test.js && node ./tests/production_defects_test.js && node ./tests/deep_recheck_test.js && node ./tests/ai_transport_test.js && node ./tests/timeout_and_auto_router_test.js && node ./tests/multi_provider_test.js && node ./tests/sidecar_health_test.js && npm run build:core && node ./tests/sidecar_launcher_test.js && node ./tests/cross_platform_paths_test.js && node ./tests/product_core_test.js && node ./tests/sidebar_host_test.js && node ./tests/dx_features_test.js && node ./tests/markdown_render_test.js && node ./tests/editor_snapshot_test.js && node ./tests/query_comparison_job_test.js && node ./tests/inline_completion_baseline_test.js && node ./tests/inline_completion_lifecycle_test.js && node ./tests/inline_completion_context_test.js && node ./tests/inline_completion_normalizer_test.js && node ./tests/inline_completion_metrics_test.js && node ./tests/inline_completion_matrix_test.js && node ./tests/inline_completion_benchmark.js && node ./tests/inline_completion_coverage.js && node ./tests/v2_phase1_security_rag_agent_test.js && node ./tests/v2_phase2_enterprise_ops_test.js && node ./tests/v2_phase2_1_hardening_test.js && node ./tests/v0_1_senior_roadmap_2_to_9_test.js && node ./tests/v2_0_phase_a_audit_regressions_test.js && npm run build:core && python3 -m unittest discover -s sidecar/tests/ -v && npm run test:verification && npm run build:runner && node tests/runner_job_test.js && node tests/query_parameters_test.js && node tests/signed_runner_import_test.js && node tests/signed_runner_host_test.js && node tests/extension_workflows_test.js",
+    "test": "node ./tests/test_runner.js && npm run compile && node ./tests/audit_diagnostics_and_cache_test.js && node ./tests/sse_streaming_and_refine_test.js && node ./tests/ui_language_host_test.js && node ./tests/production_defects_test.js && node ./tests/deep_recheck_test.js && node ./tests/ai_transport_test.js && node ./tests/timeout_and_auto_router_test.js && node ./tests/multi_provider_test.js && node ./tests/sidecar_health_test.js && npm run build:core && node ./tests/sidecar_launcher_test.js && node ./tests/cross_platform_paths_test.js && node ./tests/product_core_test.js && node ./tests/sidebar_host_test.js && node ./tests/dx_features_test.js && node ./tests/markdown_render_test.js && node ./tests/editor_snapshot_test.js && node ./tests/query_comparison_job_test.js && node ./tests/inline_completion_baseline_test.js && node ./tests/inline_completion_lifecycle_test.js && node ./tests/inline_completion_context_test.js && node ./tests/inline_completion_normalizer_test.js && node ./tests/inline_completion_metrics_test.js && node ./tests/inline_completion_matrix_test.js && node ./tests/inline_completion_benchmark.js && node ./tests/inline_completion_coverage.js && node ./tests/v2_phase1_security_rag_agent_test.js && node ./tests/v2_phase2_enterprise_ops_test.js && node ./tests/v2_phase2_1_hardening_test.js && node ./tests/v0_1_senior_roadmap_2_to_9_test.js && node ./tests/v2_0_phase_a_audit_regressions_test.js && node ./tests/v2_0_1_hardening_test.js && npm run build:core && python3 -m unittest discover -s sidecar/tests/ -v && npm run test:verification && npm run build:runner && node tests/runner_job_test.js && node tests/query_parameters_test.js && node tests/signed_runner_import_test.js && node tests/signed_runner_host_test.js && node tests/extension_workflows_test.js",
     "sidecar": "python3 sidecar/main.py daemon",
     "mcp": "node bin/mcp-server-1c.js",
     "build:core": "esbuild ./src/toolboxCli.ts --bundle --outfile=dist/toolbox-cli.js --format=cjs --platform=node --charset=utf8",

@@ -1,7 +1,7 @@
 # 1C Copilot: 18 Local MCP Tools and AI Assistant for 1C:Enterprise / BSL
 
-[![CI](https://github.com/normahub/1c-bsl-ai-copilot/actions/workflows/ci.yml/badge.svg)](https://github.com/normahub/1c-bsl-ai-copilot/actions/workflows/ci.yml)
-[![Release v2.0.0](https://img.shields.io/github/v/release/normahub/1c-bsl-ai-copilot?label=Release)](https://github.com/normahub/1c-bsl-ai-copilot/releases/tag/v2.0.0)
+[![CI](https://github.com/Normahub/1c-bsl-ai-copilot/actions/workflows/ci.yml/badge.svg)](https://github.com/Normahub/1c-bsl-ai-copilot/actions/workflows/ci.yml)
+[![Release v2.0.1](https://img.shields.io/github/v/release/Normahub/1c-bsl-ai-copilot?label=Release)](https://github.com/Normahub/1c-bsl-ai-copilot/releases/tag/v2.0.1)
 [![npm @normahub/1c-copilot-mcp](https://img.shields.io/npm/v/@normahub/1c-copilot-mcp?label=mcp%20npm)](https://www.npmjs.com/package/@normahub/1c-copilot-mcp)
 [![VS Code Marketplace](https://vsmarketplacebadges.dev/version-short/normahub.1c-copilot.svg)](https://marketplace.visualstudio.com/items?itemName=normahub.1c-copilot)
 [![Open VSX](https://img.shields.io/open-vsx/v/normahub/1c-copilot?label=Open%20VSX)](https://open-vsx.org/extension/normahub/1c-copilot)
@@ -23,7 +23,7 @@ Runs locally in **VS Code**, **Cursor**, **Windsurf**, **Claude Code**, **Cline*
 ### 1. Standalone MCP Server (Claude Code, Cursor, Windsurf, Cline, Roo Code)
 
 ```bash
-npx -y @normahub/1c-copilot-mcp@2.0.0
+npx -y @normahub/1c-copilot-mcp@2.0.1
 ```
 
 Add to `.mcp.json` / `mcp_config.json`:
@@ -33,7 +33,7 @@ Add to `.mcp.json` / `mcp_config.json`:
   "mcpServers": {
     "1c-copilot": {
       "command": "npx",
-      "args": ["-y", "@normahub/1c-copilot-mcp@2.0.0"],
+      "args": ["-y", "@normahub/1c-copilot-mcp@2.0.1"],
       "env": {
         "MCP_ALLOWED_WORKSPACE_ROOT": "/path/to/your/1c-export"
       }
@@ -48,12 +48,12 @@ Glama listing: [normahubcc/1c-bsl-ai-copilot](https://glama.ai/mcp/servers/norma
 
 - **VS Code Marketplace:** `normahub.1c-copilot` ([extension page](https://marketplace.visualstudio.com/items?itemName=normahub.1c-copilot))
 - **Open VSX Registry:** `normahub.1c-copilot` ([Open VSX page](https://open-vsx.org/extension/normahub/1c-copilot))
-- **GitHub Releases (`.vsix` + `SHA256SUMS`):**
+- **GitHub Releases (`.vsix`, `NormaHubCopilot.epf`, `normahub-sidecar-win-x64.exe` + `SHA256SUMS`):**
 
 ```bash
-code --install-extension 1c-copilot-2.0.0.vsix
+code --install-extension 1c-copilot-2.0.1.vsix
 # or in Cursor:
-cursor --install-extension 1c-copilot-2.0.0.vsix
+cursor --install-extension 1c-copilot-2.0.1.vsix
 ```
 
 ### 3. Three Modes of Operation
@@ -78,7 +78,7 @@ A 3-way `.cfe` extension audit (`1c_audit_cfe_project_upgrade`) diffs exported e
 
 ### MCP Server, Reversible DLP, and Sidecar Bridge
 
-The standalone server exposes 18 read-only stdio MCP tools (`1c_*`) with JSON Schema validation, `Path-Jail` workspace confinement (`MCP_ALLOWED_WORKSPACE_ROOT`), 2 MiB framing caps, and a `100/100 (A+)` score in `mcpsheriff`. Reversible client-side DLP (`dlpScrubber`) masks `Pwd=`, `HTTPConnection` / `HTTPСоединение` credentials, `mongodb+srv://`, `clickhouse://`, and `socks5://` URIs, API keys, Luhn-valid PANs, and optional PII before egress, stripping `<think>` blocks prior to local restoration, while `AutoModelRouter` routes `"auto"` across healthy models. A stdlib Python sidecar (`127.0.0.1:18833` with ephemeral bearer auth) bridges Configurator 1C and TurboConf via clipboard markers (`// запрос:`, `// ии:`, `// yaxunit:`, `// аудит`) and an admin-gated metadata export EPF, alongside a 5-step onboarding UI in 14 UTF-8 Tier-1 languages (`ru`, `en`, `kk`, `be`, `uk`, `uz`, `ky`, `az`, `hy`, `ka`, `ro`, `de`, `pl`, `vi`) inside strict nonce CSP (`< 275 KiB` webview budget).
+The standalone server exposes 18 read-only stdio MCP tools (`1c_*`) with JSON Schema validation, `Path-Jail` workspace confinement (`MCP_ALLOWED_WORKSPACE_ROOT`), 2 MiB framing caps, and a `100/100 (A+)` score in [`mcpsheriff`](https://github.com/Normahub/mcpsheriff). Reversible client-side DLP (`dlpScrubber`) masks `Pwd=`, `HTTPConnection` / `HTTPСоединение` credentials, `mongodb+srv://`, `clickhouse://`, and `socks5://` URIs, API keys, Luhn-valid PANs, and optional PII before egress, stripping `<think>` blocks prior to local restoration, while `AutoModelRouter` routes `"auto"` across healthy models. A local Sidecar (`127.0.0.1:18833`, also shipped standalone as `normahub-sidecar-win-x64.exe`) with ephemeral bearer auth bridges Configurator 1C and TurboConf (8 hotkeys) via clipboard markers (`// запрос:`, `// ии:`, `// yaxunit:`, `// аудит`) and a prebuilt [`NormaHubCopilot.epf`](epf/README.md) with admin-gated metadata export, alongside a 5-step onboarding UI in 14 UTF-8 Tier-1 languages (`ru`, `en`, `kk`, `be`, `uk`, `uz`, `ky`, `az`, `hy`, `ka`, `ro`, `de`, `pl`, `vi`) inside strict nonce CSP (`< 275 KiB` webview budget).
 
 ---
 
@@ -86,9 +86,9 @@ The standalone server exposes 18 read-only stdio MCP tools (`1c_*`) with JSON Sc
 
 | # | Tool Name | Purpose |
 |---|---|---|
-| 1 | `1c_audit_standards` | AST check for loop queries (`ITS-PERF-001`), locks (`ITS-LOCK-001`), modal calls (`ITS-UI-003`), inline `ПриАктивизацииСтроки` |
+| 1 | `1c_audit_standards` | AST check for `ITS-PERF-001/003`, `ITS-LOCK-001`, `ITS-TXN-001`, `ITS-SEC-001/002`, `ITS-ERR-001`, `ITS-CS-001`, `ITS-UI-003`, inline `ПриАктивизацииСтроки` |
 | 2 | `1c_build_batch_query` | Batch temporary-table shortage/balance query builder |
-| 3 | `1c_inspect_query` | 1C query antipattern & performance linter (`ITS-QUERY-001..008`) |
+| 3 | `1c_inspect_query` | 1C query antipattern & performance linter (`ITS-QUERY-001..009`) |
 | 4 | `1c_refactor_query` | Deterministic `LEFT JOIN` to indexed temporary table refactor preserving NULLs and column names |
 | 5 | `1c_generate_extension` | CFE extension interceptor generator (`&Вместо`, `&Перед`, `&После`, `&ИзменениеИКонтроль`) |
 | 6 | `1c_bsp_search` | Hybrid search over 40 BSP 3.1 APIs + project `CommonModules` |
@@ -147,7 +147,7 @@ node benchmarks/normahub-1c-bench-2026/run_benchmark.mjs --mode local-mcp
 
 - [README на русском (README.md)](README.md)
 - [Marketplace & Publishing Guide](docs/publishing-guide.md)
-- [v2.0.0 Release Notes](docs/releases/v2.0.0.md) · [Changelog](CHANGELOG.md)
+- [v2.0.1 Release Notes](docs/releases/v2.0.1.md) · [Changelog](CHANGELOG.md)
 - [Security Policy](SECURITY.md) · [LLM Context (`llms.txt`)](llms.txt)
 
 License: **MIT** · Copyright © 2026 NormaHub Engineering Team.

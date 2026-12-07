@@ -1210,6 +1210,19 @@ var QueryBuilder = class {
         recommendation: 'По возможности используйте префиксный поиск ПОДОБНО "Префикс%" или полнотекстовый поиск.'
       });
     }
+    const topRe = /(?:^|[^А-Яа-яЁёA-Za-z0-9_])(?:ВЫБРАТЬ|SELECT)\s+(?:(?:РАЗРЕШЕННЫЕ|ALLOWED|РАЗЛИЧНЫЕ|DISTINCT)\s+)*(?:ПЕРВЫЕ|TOP)\s+\d+(?=$|[^А-Яа-яЁёA-Za-z0-9_])/i;
+    const orderRe = /(?:^|[^А-Яа-яЁёA-Za-z0-9_])(?:УПОРЯДОЧИТЬ\s+ПО|ORDER\s+BY|АВТОУПОРЯДОЧИВАНИЕ|AUTOORDER)(?=$|[^А-Яа-яЁёA-Za-z0-9_])/i;
+    for (const stmt of statements) {
+      if (topRe.test(stmt) && !orderRe.test(stmt)) {
+        issues.push({
+          code: "ITS-QUERY-009",
+          severity: "warning",
+          message: "Запрос использует ВЫБРАТЬ ПЕРВЫЕ (SELECT TOP) без УПОРЯДОЧИТЬ ПО — порядок возвращаемых строк не гарантирован.",
+          recommendation: "Добавьте УПОРЯДОЧИТЬ ПО <Поле> (или АВТОУПОРЯДОЧИВАНИЕ), чтобы выборка была детерминированной."
+        });
+        break;
+      }
+    }
     return result();
   }
   /** A query template, not transaction/posting logic. Fields must match the real schema. */
@@ -1371,18 +1384,80 @@ function lexicalChecks(all) {
   const low = (i) => tokens[i]?.value.toLowerCase();
   const add = (i, rule, severity, message, suggestion) => issues.push({ line: tokens[i].line, rule, severity, message, suggestion });
   const isQuery = (name) => queries.get(name) ?? /^(?:запрос|query)$/.test(name);
+  const isProcStart = (v) => v === "процедура" || v === "функция" || v === "procedure" || v === "function";
+  const isProcEnd = (v) => v === "конецпроцедуры" || v === "конецфункции" || v === "endprocedure" || v === "endfunction";
+  const contextServerMethods = /* @__PURE__ */ new Set();
+  let preDirectives = [];
+  let preInProc = false;
+  for (let i = 0; i < tokens.length; i++) {
+    const tok = tokens[i];
+    const v = tok.value.toLowerCase();
+    if (!preInProc && tok.type === "DIRECTIVE" /* DIRECTIVE */) {
+      preDirectives.push(v);
+      continue;
+    }
+    if (isProcStart(v)) {
+      preInProc = true;
+      const procName = low(i + 1);
+      if (procName && preDirectives.some((d) => d === "&насервере" || d === "&atserver")) {
+        contextServerMethods.add(procName);
+      }
+      preDirectives = [];
+      continue;
+    }
+    if (isProcEnd(v)) {
+      preInProc = false;
+      preDirectives = [];
+    }
+  }
   let loops = 0, posting = false, postingLine = 0, locked = false;
+  let inProc = false, inClientProc = false;
+  let scanDirectives = [];
+  let pendingTxns = [];
+  let pendingPrivModes = [];
+  let tryStack = [];
+  const flushScope = () => {
+    for (const txnIdx of pendingTxns) {
+      add(
+        txnIdx,
+        "ITS-TXN-001",
+        "warning",
+        "Вызов НачатьТранзакцию() без защищённого блока Попытка ... Исключение ОтменитьТранзакцию().",
+        "Оформите транзакцию по стандарту ИТС: Попытка ... ЗафиксироватьТранзакцию() Исключение ОтменитьТранзакцию(); ВызватьИсключение; КонецПопытки."
+      );
+    }
+    for (const privIdx of pendingPrivModes) {
+      add(
+        privIdx,
+        "ITS-SEC-002",
+        "warning",
+        "Включён УстановитьПривилегированныйРежим(Истина) без гарантированного отключения (Ложь) в том же методе.",
+        "Сбросьте режим через УстановитьПривилегированныйРежим(Ложь) в штатной ветке и в блоке Исключение."
+      );
+    }
+    pendingTxns = [];
+    pendingPrivModes = [];
+    tryStack = [];
+  };
   for (let i = 0; i < tokens.length; i++) {
     const token = tokens[i], value = low(i);
+    if (!inProc && token.type === "DIRECTIVE" /* DIRECTIVE */) {
+      scanDirectives.push(value);
+      continue;
+    }
     if (token.type === "STRING_LITERAL" /* STRING_LITERAL */) continue;
-    if (["процедура", "функция", "procedure", "function"].includes(value)) {
+    if (isProcStart(value)) {
+      flushScope();
+      inProc = true;
+      inClientProc = scanDirectives.some((d) => d === "&наклиенте" || d === "&atclient");
+      scanDirectives = [];
       queries.clear();
       loops = 0;
       posting = low(i + 1) === "обработкапроведения";
       postingLine = i;
       locked = false;
     }
-    if (["конецпроцедуры", "конецфункции", "endprocedure", "endfunction"].includes(value)) {
+    if (isProcEnd(value)) {
       if (posting && !locked) add(
         postingLine,
         "ITS-LOCK-001",
@@ -1390,6 +1465,10 @@ function lexicalChecks(all) {
         "В ОбработкаПроведения не найдена явная БлокировкаДанных; проверьте механизм блокировок вызываемого кода.",
         "Проверьте транзакцию и блокировки в вызываемом коде. Если они уже обеспечены, подавите это правило для обработчика."
       );
+      flushScope();
+      inProc = false;
+      inClientProc = false;
+      scanDirectives = [];
       posting = false;
       loops = 0;
       queries.clear();
@@ -1397,6 +1476,22 @@ function lexicalChecks(all) {
     if (posting && ["новый", "new"].includes(value) && /^(?:блокировкаданных|datalock)$/.test(low(i + 1))) locked = true;
     if (["цикл", "do"].includes(value)) loops++;
     if (["конеццикла", "enddo"].includes(value)) loops = Math.max(0, loops - 1);
+    if (value === "попытка" || value === "try") {
+      tryStack.push("try");
+    } else if (value === "исключение" || value === "except") {
+      if (tryStack.length > 0) tryStack[tryStack.length - 1] = "except";
+      if (low(i + 1) === "конецпопытки" || low(i + 1) === "endtry") {
+        add(
+          i,
+          "ITS-ERR-001",
+          "warning",
+          "Пустой блок Исключение подавляет ошибки без записи в журнал регистрации и повторного вызова исключения.",
+          "Зафиксируйте ошибку через ЗаписьЖурналаРегистрации(...) и/или пробросьте через ВызватьИсключение."
+        );
+      }
+    } else if (value === "конецпопытки" || value === "endtry") {
+      if (tryStack.length > 0) tryStack.pop();
+    }
     if (token.type === "IDENTIFIER" /* IDENTIFIER */ && low(i + 1) === "=" && low(i - 1) !== ".") {
       queries.set(value, /^(?:новый|new)$/.test(low(i + 2)) && /^(?:запрос|query)$/.test(low(i + 3)));
     }
@@ -1408,6 +1503,46 @@ function lexicalChecks(all) {
         "Выполнение запроса внутри цикла (Запрос.Выполнить()).",
         "Перенесите чтение данных в запрос до цикла; проверьте возможность пакетной обработки."
       );
+    }
+    if (loops && /^(?:записать|write)$/.test(value) && low(i - 1) === "." && low(i + 1) === "(") {
+      add(
+        i,
+        "ITS-PERF-003",
+        "warning",
+        "Вызов .Записать() внутри цикла создаёт множественные транзакции и повышенную нагрузку на СУБД.",
+        "Вынесите подготовку данных до цикла, группируйте изменения или используйте набор записей / транзакцию."
+      );
+    }
+    if (inClientProc && loops > 0 && token.type === "IDENTIFIER" /* IDENTIFIER */ && low(i - 1) !== "." && low(i + 1) === "(" && contextServerMethods.has(value)) {
+      add(
+        i,
+        "ITS-CS-001",
+        "warning",
+        `Вызов контекстного серверного метода ${token.value}() (&НаСервере) внутри клиентского цикла передаёт данные формы на каждой итерации.`,
+        "Вынесите серверный вызов за цикл (пакетом) или переведите метод на &НаСервереБезКонтекста."
+      );
+    }
+    if (/^(?:начатьтранзакцию|begintransaction)$/.test(value) && low(i - 1) !== "." && low(i + 1) === "(") {
+      pendingTxns.push(i);
+    }
+    if (/^(?:отменитьтранзакцию|rollbacktransaction)$/.test(value) && low(i - 1) !== "." && low(i + 1) === "(" && tryStack.includes("except")) {
+      pendingTxns = [];
+    }
+    if (/^(?:выполнить|вычислить|execute|eval)$/.test(value) && low(i - 1) !== "." && !isProcStart(low(i - 1)) && low(i + 1) === "(") {
+      add(
+        i,
+        "ITS-SEC-002",
+        "warning",
+        `Динамическое выполнение кода (${token.value}()) создаёт риск инъекции и затрудняет статический анализ.`,
+        "Замените на явный вызов известных методов, Структуру/Соответствие или безопасный парсер."
+      );
+    }
+    if (/^(?:установитьпривилегированныйрежим|setprivilegedmode)$/.test(value) && low(i - 1) !== "." && low(i + 1) === "(") {
+      if (/^(?:истина|true)$/.test(low(i + 2))) {
+        pendingPrivModes.push(i);
+      } else if (/^(?:ложь|false)$/.test(low(i + 2))) {
+        pendingPrivModes = [];
+      }
     }
     if (/^(?:текст|text)$/.test(value) && low(i - 1) === "." && low(i + 1) === "=" && isQuery(low(i - 2))) {
       let plus = false, dynamic = false;
@@ -1423,7 +1558,7 @@ function lexicalChecks(all) {
         "Передавайте значения через параметры запроса. Динамические имена полей и условия проверяйте по разрешённому списку."
       );
     }
-    if (/^(?:предупреждение|вопрос|ввестистроку|ввестичисло|warning|doquerybox)$/.test(value) && low(i - 1) !== "." && !/^(?:процедура|функция|procedure|function)$/.test(low(i - 1)) && low(i + 1) === "(") {
+    if (/^(?:предупреждение|вопрос|ввестистроку|ввестичисло|warning|doquerybox)$/.test(value) && low(i - 1) !== "." && !isProcStart(low(i - 1)) && low(i + 1) === "(") {
       add(
         i,
         "ITS-UI-003",
@@ -1433,6 +1568,7 @@ function lexicalChecks(all) {
       );
     }
   }
+  flushScope();
   return issues;
 }
 
@@ -5144,7 +5280,7 @@ function reviewGitDiff(params) {
 }
 
 // src/shared/config/version.ts
-var EXTENSION_VERSION = "2.0.0";
+var EXTENSION_VERSION = "2.0.1";
 var USER_AGENT = `NormaHub-1C-Copilot/${EXTENSION_VERSION}`;
 
 // src/features/git-review/model/ciReportFormatters.ts

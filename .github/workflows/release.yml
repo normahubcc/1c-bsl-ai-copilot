@@ -22,7 +22,70 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  build-windows-sidecar:
+    if: github.event_name == 'push'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build bundled local core for Sidecar
+        run: |
+          npm ci
+          npm run build:core
+
+      - name: Build standalone Windows Sidecar executable
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          pip install pyinstaller==6.13.0
+          $nodeExe = (Get-Command node).Source
+          if (-not $nodeExe -or -not (Test-Path $nodeExe)) { throw "node.exe not found" }
+          pyinstaller --onefile --clean --paths . --name normahub-sidecar-win-x64 `
+            --add-data "dist/toolbox-cli.js;dist" `
+            --add-binary "$nodeExe;." `
+            sidecar/main.py
+          if (-not (Test-Path "dist/normahub-sidecar-win-x64.exe")) { throw "Missing dist/normahub-sidecar-win-x64.exe" }
+
+      - name: Smoke test standalone executable without external Node or Python
+        shell: pwsh
+        run: |
+          $exe = (Resolve-Path "dist/normahub-sidecar-win-x64.exe").Path
+          $origPath = $env:PATH
+          try {
+            $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+            $statusOut = & $exe status
+            $statusOut
+            if ($LASTEXITCODE -ne 0) { throw "sidecar status exited $LASTEXITCODE" }
+            $auditOut = & $exe audit 'Предупреждение("ok");'
+            $auditOut
+            if ($LASTEXITCODE -ne 0) { throw "sidecar audit exited $LASTEXITCODE" }
+            if (-not (($auditOut -join "`n") -match 'ITS-UI-003')) {
+              throw "Expected ITS-UI-003 in standalone frozen sidecar output"
+            }
+          } finally {
+            $env:PATH = $origPath
+          }
+
+      - name: Upload Windows Sidecar artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: normahub-sidecar-win-x64
+          path: dist/normahub-sidecar-win-x64.exe
+
   release:
+    needs: [build-windows-sidecar]
+    if: always() && (needs.build-windows-sidecar.result == 'success' || needs.build-windows-sidecar.result == 'skipped')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -94,17 +157,33 @@ jobs:
         if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish_marketplace_only)
         run: python3 build_vsix.py
 
+      - name: Collect standalone EPF and Windows Sidecar assets for draft
+        if: github.event_name == 'push'
+        uses: actions/download-artifact@v4
+        with:
+          name: normahub-sidecar-win-x64
+          path: .
+
+      - name: Stage EPF binary and verify standalone Windows assets
+        if: github.event_name == 'push'
+        run: |
+          cp epf/NormaHubCopilot.epf NormaHubCopilot.epf
+          test -s NormaHubCopilot.epf
+          test -s normahub-sidecar-win-x64.exe
+
       - name: Write draft checksum
         if: github.event_name == 'push'
-        run: sha256sum "$RELEASE_VSIX" "$RELEASE_MCP_TGZ" > SHA256SUMS
+        run: sha256sum "$RELEASE_VSIX" "$RELEASE_MCP_TGZ" NormaHubCopilot.epf normahub-sidecar-win-x64.exe > SHA256SUMS
 
-      - name: Download the reviewed draft VSIX and MCP tarball
+      - name: Download the reviewed draft VSIX, MCP tarball, EPF and Windows Sidecar
         if: github.event_name == 'workflow_dispatch' && inputs.promote
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release download "$GITHUB_REF_NAME" --pattern "$RELEASE_VSIX" --repo "$GITHUB_REPOSITORY"
           gh release download "$GITHUB_REF_NAME" --pattern "normahub-1c-copilot-mcp-*.tgz" --repo "$GITHUB_REPOSITORY"
+          gh release download "$GITHUB_REF_NAME" --pattern "NormaHubCopilot.epf" --repo "$GITHUB_REPOSITORY"
+          gh release download "$GITHUB_REF_NAME" --pattern "normahub-sidecar-win-x64.exe" --repo "$GITHUB_REPOSITORY"
           gh release download "$GITHUB_REF_NAME" --pattern SHA256SUMS --repo "$GITHUB_REPOSITORY"
           sha256sum -c SHA256SUMS
 
@@ -115,7 +194,9 @@ jobs:
       - name: Record artifact digest
         if: github.event_name == 'push' || inputs.promote || inputs.publish_marketplace_only
         run: |
-          if [ -f "$RELEASE_MCP_TGZ" ]; then
+          if [ -f "$RELEASE_MCP_TGZ" ] && [ -f "normahub-sidecar-win-x64.exe" ]; then
+            sha256sum "$RELEASE_VSIX" "$RELEASE_MCP_TGZ" NormaHubCopilot.epf normahub-sidecar-win-x64.exe
+          elif [ -f "$RELEASE_MCP_TGZ" ]; then
             sha256sum "$RELEASE_VSIX" "$RELEASE_MCP_TGZ"
           else
             sha256sum "$RELEASE_VSIX"
@@ -128,6 +209,8 @@ jobs:
           files: |
             ${{ env.RELEASE_VSIX }}
             ${{ env.RELEASE_MCP_TGZ }}
+            NormaHubCopilot.epf
+            normahub-sidecar-win-x64.exe
             SHA256SUMS
           draft: true
           prerelease: ${{ env.RELEASE_PREVIEW == 'true' }}

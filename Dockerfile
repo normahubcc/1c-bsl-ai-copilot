@@ -16,7 +16,7 @@ ENV NODE_ENV=production
 COPY --chown=node:node --from=builder /app/dist/mcp-server.js ./dist/mcp-server.js
 COPY --chown=node:node --from=builder /app/bin/mcp-server-1c.js ./bin/mcp-server-1c.js
 
-LABEL io.modelcontextprotocol.server.name="io.github.normahubcc/1c-copilot"
+LABEL io.modelcontextprotocol.server.name="io.github.normahub/1c-copilot"
 
 USER node
 

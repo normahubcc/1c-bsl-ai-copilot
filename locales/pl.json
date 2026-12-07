@@ -622,5 +622,11 @@
   "Рекурсивно проанализировать каталог логов ТЖ": "Rekurencyjnie analizuj katalog dzienników Tech Log",
   "Выберите источник логов Технологического Журнала": "Wybierz źródło dzienników Tech Log 1C",
   "Выберите каталог логов ТЖ 1С": "Wybierz folder dzienników Tech Log 1C",
-  "Выберите файл лога ТЖ 1С (rphost_*.log)": "Wybierz plik dziennika Tech Log 1C (rphost_*.log)"
+  "Выберите файл лога ТЖ 1С (rphost_*.log)": "Wybierz plik dziennika Tech Log 1C (rphost_*.log)",
+  "Модуль менеджера": "Moduł menedżera",
+  "Файл лога ТЖ": "Plik Tech Log",
+  "Папка логов ТЖ": "Folder Tech Log",
+  "3-way проверка CFE": "Test CFE 3-way",
+  "Выберите старый BSL-модуль поставщика (для 3-way анализа)": "Wybierz stary moduł BSL dostawcy (3-way)",
+  "Выберите папку старого релиза типовой конфигурации (3-way)": "Wybierz folder starej konfiguracji standardowej (3-way)"
 }

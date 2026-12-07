@@ -12,12 +12,12 @@ import { detectInlineFormAuditIssues } from './features/managed-forms/model/form
  * 1C:Enterprise ITS Development Standards & Performance Auditor (Senior Grade).
  * 
  * Inspects BSL source code using a lexical token stream:
- * 1. ITS-PERF-001: Query execution inside loops
- * 2. ITS-PERF-002: Virtual tables without parameters
+ * 1. ITS-PERF-001 / ITS-PERF-003: Query execution or .Записать() inside loops
+ * 2. ITS-TXN-001: Unprotected НачатьТранзакцию() without Исключение ОтменитьТранзакцию()
  * 3. ITS-LOCK-001: Missing DataLock (БлокировкаДанных) in ОбработкаПроведения
- * 4. ITS-UI-003: Deprecated synchronous modal calls (Предупреждение/Вопрос)
- * 6. ITS-SEC-001: Dangerous dynamic query string concatenation (SQL/1C injection risk)
- * 7. ITS-BSP-001: Manual object fetching (ПолучитьОбъект) instead of lightweight BSP attribute reader
+ * 4. ITS-UI-003 / ITS-CS-001: Modal calls or &НаСервере call inside client loops
+ * 5. ITS-SEC-001 / ITS-SEC-002: Dynamic query concatenation, Выполнить/Вычислить, unbalanced privileged mode
+ * 6. ITS-ERR-001 / ITS-BSP-001: Empty exception handlers, manual ПолучитьОбъект() reads, and ITS-QUERY-001..009
  */
 export class StandardsChecker {
     public static auditCode(code: string, options: AuditOptions = {}): StandardIssue[] {

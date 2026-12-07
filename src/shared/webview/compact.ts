@@ -120,7 +120,18 @@ export function compactHtmlMarkup(html: string): string {
         compacted = compacted.replace(/>\n</g, '><');
     }
 
-    return compacted.replace(/__HTML_PROTECTED_(\d+)__/g, (_m, idx) => protectedBlocks[Number(idx)]);
+    return compacted.replace(/__HTML_PROTECTED_(\d+)__/g, (_m, idx) => {
+        const block = protectedBlocks[Number(idx)];
+        if (/^<textarea\b/i.test(block)) {
+            const gt = block.indexOf('>');
+            if (gt !== -1) {
+                const openTag = block.slice(0, gt + 1)
+                    .replace(/\s(placeholder|title|aria-label|label)="([^"]*)"(?=[^>]*\sdata-i18n-\1="\2")/g, '');
+                return openTag + block.slice(gt + 1);
+            }
+        }
+        return block;
+    });
 }
 
 const COMPACT_JOIN_PUNCTUATORS = new Set([',', ';', '(', ')', '[', ']', '{', '}', '?', ':', '=', '&', '|', '<', '>']);

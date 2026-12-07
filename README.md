@@ -1,7 +1,7 @@
 # 1C Copilot: 18 локальных MCP-инструментов и AI-помощник для 1С:Предприятие и BSL
 
-[![CI](https://github.com/normahub/1c-bsl-ai-copilot/actions/workflows/ci.yml/badge.svg)](https://github.com/normahub/1c-bsl-ai-copilot/actions/workflows/ci.yml)
-[![Release v2.0.0](https://img.shields.io/github/v/release/normahub/1c-bsl-ai-copilot?label=Release)](https://github.com/normahub/1c-bsl-ai-copilot/releases/tag/v2.0.0)
+[![CI](https://github.com/Normahub/1c-bsl-ai-copilot/actions/workflows/ci.yml/badge.svg)](https://github.com/Normahub/1c-bsl-ai-copilot/actions/workflows/ci.yml)
+[![Release v2.0.1](https://img.shields.io/github/v/release/Normahub/1c-bsl-ai-copilot?label=Release)](https://github.com/Normahub/1c-bsl-ai-copilot/releases/tag/v2.0.1)
 [![npm @normahub/1c-copilot-mcp](https://img.shields.io/npm/v/@normahub/1c-copilot-mcp?label=mcp%20npm)](https://www.npmjs.com/package/@normahub/1c-copilot-mcp)
 [![VS Code Marketplace](https://vsmarketplacebadges.dev/version-short/normahub.1c-copilot.svg)](https://marketplace.visualstudio.com/items?itemName=normahub.1c-copilot)
 [![Open VSX](https://img.shields.io/open-vsx/v/normahub/1c-copilot?label=Open%20VSX)](https://open-vsx.org/extension/normahub/1c-copilot)
@@ -23,7 +23,7 @@
 ### Вариант 1: отдельный MCP-сервер (Claude Code, Cursor, Cline, Roo Code)
 
 ```bash
-npx -y @normahub/1c-copilot-mcp@2.0.0
+npx -y @normahub/1c-copilot-mcp@2.0.1
 ```
 
 Конфигурация `.mcp.json` / `mcp_config.json`:
@@ -33,7 +33,7 @@ npx -y @normahub/1c-copilot-mcp@2.0.0
   "mcpServers": {
     "1c-copilot": {
       "command": "npx",
-      "args": ["-y", "@normahub/1c-copilot-mcp@2.0.0"],
+      "args": ["-y", "@normahub/1c-copilot-mcp@2.0.1"],
       "env": {
         "MCP_ALLOWED_WORKSPACE_ROOT": "/abs/path/to/1c-export"
       }
@@ -48,12 +48,12 @@ npx -y @normahub/1c-copilot-mcp@2.0.0
 
 - **VS Code Marketplace:** `normahub.1c-copilot` ([страница расширения](https://marketplace.visualstudio.com/items?itemName=normahub.1c-copilot))
 - **Open VSX Registry:** `normahub.1c-copilot` ([Open VSX](https://open-vsx.org/extension/normahub/1c-copilot))
-- **GitHub Releases (`.vsix` + `SHA256SUMS`):**
+- **GitHub Releases (`.vsix`, `NormaHubCopilot.epf`, `normahub-sidecar-win-x64.exe` + `SHA256SUMS`):**
 
 ```bash
-code --install-extension 1c-copilot-2.0.0.vsix
+code --install-extension 1c-copilot-2.0.1.vsix
 # или для Cursor:
-cursor --install-extension 1c-copilot-2.0.0.vsix
+cursor --install-extension 1c-copilot-2.0.1.vsix
 ```
 
 ### 3 режима работы под любую политику безопасности
@@ -78,7 +78,7 @@ cursor --install-extension 1c-copilot-2.0.0.vsix
 
 ### MCP-сервер, обратимый DLP и мост к Конфигуратору
 
-Автономный сервер предоставляет 18 read-only stdio MCP-инструментов (`1c_*`) со строгими JSON Schema, принудительным `Path-Jail` (`MCP_ALLOWED_WORKSPACE_ROOT`), 2 МБ-лимитом фрейминга stdin и оценкой `100/100 (A+)` в [`mcpsheriff`](https://github.com/normahub/mcpsheriff). Обратимый клиентский DLP (`dlpScrubber`) маскирует `Pwd=`, `HTTPСоединение` / `HTTPConnection`, URI БД (`mongodb+srv://`, `clickhouse://`, `socks5://`), токены и номера карт (Луна) до отправки из IDE, вырезая `<think>` до восстановления; `AutoModelRouter` выбирает быструю здоровую модель в режиме `Автоматически`. Локальный Python-демон на stdlib (`127.0.0.1:18833`) с эфемерным bearer-токеном связывает расширение с Конфигуратором 1С и TurboConf через маркеры буфера обмена (`// запрос:`, `// ии:`, `// yaxunit:`, `// аудит`) и EPF с проверкой права `Администрирование`, а интерфейс включает 5-шаговый Мастер-гайд и 14 языков `Tier 1` (`ru`, `en`, `kk`, `be`, `uk`, `uz`, `ky`, `az`, `hy`, `ka`, `ro`, `de`, `pl`, `vi`).
+Автономный сервер предоставляет 18 read-only stdio MCP-инструментов (`1c_*`) со строгими JSON Schema, принудительным `Path-Jail` (`MCP_ALLOWED_WORKSPACE_ROOT`), 2 МБ-лимитом фрейминга stdin и оценкой `100/100 (A+)` в [`mcpsheriff`](https://github.com/Normahub/mcpsheriff). Обратимый клиентский DLP (`dlpScrubber`) маскирует `Pwd=`, `HTTPСоединение` / `HTTPConnection`, URI БД (`mongodb+srv://`, `clickhouse://`, `socks5://`), токены и номера карт (Луна) до отправки из IDE, вырезая `<think>` до восстановления; `AutoModelRouter` выбирает быструю здоровую модель в режиме `Автоматически`. Локальный агент Sidecar (`127.0.0.1:18833`, поставляется также готовым portable-бинарником `normahub-sidecar-win-x64.exe`) с эфемерным bearer-токеном связывает расширение с Конфигуратором 1С и TurboConf через маркеры буфера обмена (`// запрос:`, `// ии:`, `// yaxunit:`, `// аудит`), 8 хоткеев TurboConf и готовый [`NormaHubCopilot.epf`](epf/README.md) с проверкой права `Администрирование`, а интерфейс включает 5-шаговый Мастер-гайд и 14 языков `Tier 1` (`ru`, `en`, `kk`, `be`, `uk`, `uz`, `ky`, `az`, `hy`, `ka`, `ro`, `de`, `pl`, `vi`).
 
 ---
 
@@ -86,9 +86,9 @@ cursor --install-extension 1c-copilot-2.0.0.vsix
 
 | № | Инструмент | Назначение |
 |---|---|---|
-| 1 | `1c_audit_standards` | AST-проверка ИТС (`ITS-PERF-001`, `ITS-LOCK-001`, `ITS-UI-003`, inline `ПриАктивизацииСтроки`) |
+| 1 | `1c_audit_standards` | AST-проверка ИТС (`ITS-PERF-001/003`, `ITS-LOCK-001`, `ITS-TXN-001`, `ITS-SEC-001/002`, `ITS-ERR-001`, `ITS-CS-001`, `ITS-UI-003`, inline `ПриАктивизацииСтроки`) |
 | 2 | `1c_build_batch_query` | Конструктор пакетного запроса контроля дефицита через ВТ |
-| 3 | `1c_inspect_query` | Инспектор антипаттернов запросов 1С (`ITS-QUERY-001..008`) |
+| 3 | `1c_inspect_query` | Инспектор антипаттернов запросов 1С (`ITS-QUERY-001..009`) |
 | 4 | `1c_refactor_query` | Детерминированный вынос `ЛЕВОЕ СОЕДИНЕНИЕ` с виртуальной таблицей во ВТ с индексом |
 | 5 | `1c_generate_extension` | Генератор шаблонов перехвата `.cfe` (`&Вместо`, `&Перед`, `&После`, `&ИзменениеИКонтроль`) |
 | 6 | `1c_bsp_search` | Поиск по 40 типовым методам БСП 3.1 и экспортным общим модулям проекта |
@@ -147,7 +147,7 @@ node benchmarks/normahub-1c-bench-2026/run_benchmark.mjs --mode local-mcp
 
 - [English README (README.en.md)](README.en.md)
 - [Руководство по публикации в каталогах (Marketplace / Open VSX / npm / MCP Registry)](docs/publishing-guide.md)
-- [Заметки к релизу v2.0.0](docs/releases/v2.0.0.md) · [История изменений](CHANGELOG.md)
+- [Заметки к релизу v2.0.1](docs/releases/v2.0.1.md) · [История изменений](CHANGELOG.md)
 - [Безопасность и DLP](SECURITY.md) · [Краткий паспорт для AI-агентов (`llms.txt`)](llms.txt)
 
 Лицензия: **MIT** · NormaHub Engineering Team.

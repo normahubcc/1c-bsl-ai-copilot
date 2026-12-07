@@ -112,6 +112,7 @@ def main() -> None:
             "extension/media/1c-icon.svg",
             "extension/language-configuration.json",
             "extension/syntaxes/bsl.tmLanguage.json",
+            "extension/epf/NormaHubCopilot.epf",
         }
         missing = sorted(required - names)
         if missing:

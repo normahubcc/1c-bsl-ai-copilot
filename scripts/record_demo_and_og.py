@@ -154,7 +154,7 @@ def render_social_preview(browser, cockpit_png_path: Path, og_out: Path) -> None
       <div class="pill">YAxUnit + Forms + SKD<small>SARIF, CodeClimate &amp; JUnit CI</small></div>
       <div class="pill">14 Native Tier-1 Locales<small>Reversible DLP Secret Masking</small></div>
     </div>
-    <div class="footer">npx -y @normahub/1c-copilot-mcp · github.com/normahubcc/1c-bsl-ai-copilot</div>
+    <div class="footer">npx -y @normahub/1c-copilot-mcp · github.com/Normahub/1c-bsl-ai-copilot</div>
   </div>
   <div class="right"><img src="data:image/png;base64,{shot_b64}" alt="Panel"/></div>
 </body></html>"""

@@ -68,6 +68,7 @@ def build_vsix():
   <Default Extension=".os" ContentType="text/plain"/>
   <Default Extension=".py" ContentType="text/plain"/>
   <Default Extension=".xml" ContentType="text/xml"/>
+  <Default Extension=".epf" ContentType="application/octet-stream"/>
   <Default Extension=".vsixmanifest" ContentType="text/xml"/>
   <Override PartName="/extension/LICENSE" ContentType="text/plain"/>
 </Types>
@@ -91,7 +92,7 @@ def build_vsix():
       <Property Id="Microsoft.VisualStudio.Services.Branding.Color" Value="{banner_color}"/>
       <Property Id="Microsoft.VisualStudio.Services.Branding.Theme" Value="dark"/>
       <Property Id="Microsoft.VisualStudio.Services.Links.Home" Value="https://normahub.cc"/>
-      <Property Id="Microsoft.VisualStudio.Services.Links.Support" Value="https://github.com/normahubcc/1c-bsl-ai-copilot/issues"/>
+      <Property Id="Microsoft.VisualStudio.Services.Links.Support" Value="https://github.com/Normahub/1c-bsl-ai-copilot/issues"/>
       {prerelease_property}
     </Properties>
   </Metadata>
@@ -132,6 +133,7 @@ def build_vsix():
         ("media/walkthrough-connect.md", "extension/media/walkthrough-connect.md"),
         ("language-configuration.json", "extension/language-configuration.json"),
         ("syntaxes/bsl.tmLanguage.json", "extension/syntaxes/bsl.tmLanguage.json"),
+        ("epf/NormaHubCopilot.epf", "extension/epf/NormaHubCopilot.epf"),
         ("epf/NormaHubCopilot_Module.bsl", "extension/epf/NormaHubCopilot_Module.bsl"),
         ("epf/NormaHubCopilot_Form.bsl", "extension/epf/NormaHubCopilot_Form.bsl"),
         ("epf/README.md", "extension/epf/README.md"),

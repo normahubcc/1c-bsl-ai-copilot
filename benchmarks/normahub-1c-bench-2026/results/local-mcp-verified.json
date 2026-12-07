@@ -1,15 +1,15 @@
 {
   "benchmark": "normahub-1c-bench-2026",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "mode": "local-mcp",
   "nodeVersion": "v22.23.3",
   "platform": "linux",
-  "executedAt": "2026-12-07T07:31:43.425Z",
+  "executedAt": "2026-12-07T14:08:24.969Z",
   "totalTasks": 10,
   "passedTasks": 10,
   "passRatePct": 100,
-  "totalWallMs": 894.98,
-  "meanPerTaskProcessMs": 89.2,
+  "totalWallMs": 385.64,
+  "meanPerTaskProcessMs": 38.36,
   "cloudCalls": 0,
   "apiKeyRequired": false,
   "tasks": [
@@ -18,70 +18,70 @@
       "tool": "1c_audit_standards",
       "category": "ITS Static Analysis",
       "status": "pass",
-      "latencyMs": 73.83
+      "latencyMs": 33.59
     },
     {
       "id": "bench-02-query-vt-refactor",
       "tool": "1c_refactor_query",
       "category": "Query Optimization",
       "status": "pass",
-      "latencyMs": 102.92
+      "latencyMs": 35.73
     },
     {
       "id": "bench-03-batch-deficit",
       "tool": "1c_build_batch_query",
       "category": "BSL Query Generation",
       "status": "pass",
-      "latencyMs": 85.39
+      "latencyMs": 35.41
     },
     {
       "id": "bench-04-skd-generate",
       "tool": "1c_generate_skd",
       "category": "DCS / SKD XML",
       "status": "pass",
-      "latencyMs": 87.7
+      "latencyMs": 38.57
     },
     {
       "id": "bench-05-skd-inspect",
       "tool": "1c_inspect_skd",
       "category": "DCS / SKD Audit",
       "status": "pass",
-      "latencyMs": 64
+      "latencyMs": 45.07
     },
     {
       "id": "bench-06-managed-form-audit",
       "tool": "1c_inspect_managed_form",
       "category": "Managed Forms & Client-Server",
       "status": "pass",
-      "latencyMs": 60.9
+      "latencyMs": 42.01
     },
     {
       "id": "bench-07-yaxunit-test",
       "tool": "1c_generate_yaxunit",
       "category": "Automated Testing",
       "status": "pass",
-      "latencyMs": 46.37
+      "latencyMs": 38.98
     },
     {
       "id": "bench-08-module-passport",
       "tool": "1c_generate_module_passport",
       "category": "Architecture Documentation",
       "status": "pass",
-      "latencyMs": 107.1
+      "latencyMs": 40.73
     },
     {
       "id": "bench-09-cfe-upgrade",
       "tool": "1c_analyze_cfe_upgrade",
       "category": "CFE Extension Migration",
       "status": "pass",
-      "latencyMs": 94.21
+      "latencyMs": 35.97
     },
     {
       "id": "bench-10-techlog-diagnosis",
       "tool": "1c_analyze_tech_log",
       "category": "High-Load Diagnostics",
       "status": "pass",
-      "latencyMs": 169.62
+      "latencyMs": 37.57
     }
   ]
 }

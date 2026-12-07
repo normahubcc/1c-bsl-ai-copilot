@@ -1,5 +1,14 @@
 # Changelog — 1C Copilot (NormaHub)
 
+## 2.0.1 — 2026-12-07
+
+Maintenance & hardening release aligned with the `github.com/Normahub` organization transfer (`normahub.1c-copilot`, `@normahub/1c-copilot-mcp@2.0.1`, `io.github.normahub/1c-copilot`):
+
+- **6 New Deterministic ITS & Query Rules:** Added `ITS-QUERY-009` (`ВЫБРАТЬ ПЕРВЫЕ` / `SELECT TOP` without `УПОРЯДОЧИТЬ ПО` / `ORDER BY`, closing [#2](https://github.com/Normahub/1c-bsl-ai-copilot/issues/2)), `ITS-PERF-003` (`.Записать()` inside loops), `ITS-TXN-001` (unprotected `НачатьТранзакцию()` without `Исключение ... ОтменитьТранзакцию()`), `ITS-SEC-002` (global `Выполнить()`/`Вычислить()` and unreset `УстановитьПривилегированныйРежим(Истина)`), `ITS-ERR-001` (empty `Исключение` blocks), and `ITS-CS-001` (`&НаСервере` calls inside `&НаКлиенте` loops).
+- **UI Controls Parity (14 Tier-1 Locales):** Exposed `МодульМенеджера` in the CFE module dropdown, separate `Файл лога ТЖ` / `Папка логов ТЖ` buttons, and 3-way old-vendor comparison buttons for single-module and project-wide `.cfe` upgrade checks.
+- **Windows Configurator Out-of-the-Box:** Bundled compiled `epf/NormaHubCopilot.epf` (verified via 1C `8.3.27.1508`), added PyInstaller frozen runtime support + automated `windows-latest` build for standalone `normahub-sidecar-win-x64.exe` (with bundled Node core and zero cmd popups), and expanded `turboconf/normahub_copilot.os` to 8 hotkeys (`Ctrl+Alt+[Space, I, Q, B, E, X, Y, P]`).
+- **Organization & Registry Cleanup:** Updated repository metadata and MCP Registry namespace from `io.github.normahubcc/1c-copilot` to `io.github.normahub/1c-copilot`, and removed the broken `telemetry-snapshot.yml` workflow.
+
 ## 2.0.0 — 2026-12-06
 
 Major **Production v2.0.0** release of `normahub.1c-copilot` (VS Code / Open VSX) and standalone `@normahub/1c-copilot-mcp` (`io.github.normahubcc/1c-copilot` Official GitHub MCP Registry).

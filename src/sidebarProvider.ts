@@ -734,7 +734,7 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                     break;
 
                 case 'checkCfeUpgrade':
-                    await this._handleCheckCfeUpgrade();
+                    await this._handleCheckCfeUpgrade(Boolean(data.threeWay));
                     break;
 
                 case 'generateFormButton':
@@ -813,7 +813,7 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                     break;
 
                 case 'analyzeTechLogFile':
-                    await this._handleAnalyzeTechLogFile();
+                    await this._handleAnalyzeTechLogFile(data.mode);
                     break;
 
                 case 'generateLogCfg':
@@ -869,7 +869,7 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                     break;
 
                 case 'auditCfeProjectUpgrade':
-                    await this._handleAuditCfeProjectUpgrade(data.extensionRootPath, data.newVendorRootPath, data.oldVendorRootPath);
+                    await this._handleAuditCfeProjectUpgrade(data.extensionRootPath, data.newVendorRootPath, data.oldVendorRootPath, Boolean(data.threeWay));
                     break;
 
                 case 'generatePassport':
@@ -1313,7 +1313,7 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
         this._sendCode('extensionResult', code, captureEditorTarget());
     }
 
-    private async _handleCheckCfeUpgrade() {
+    private async _handleCheckCfeUpgrade(threeWay = false) {
         if (!this._view) return;
         const editor = vscode.window.activeTextEditor;
         if (!editor || !isBslDocument(editor.document)) {
@@ -1334,9 +1334,27 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
             return;
         }
         const newVendorCode = fs.readFileSync(picked[0].fsPath, 'utf8');
+        let oldVendorCode: string | undefined;
+        if (threeWay) {
+            const pickedOld = await vscode.window.showOpenDialog({
+                canSelectFiles: true,
+                canSelectFolders: false,
+                canSelectMany: false,
+                title: translateText('Выберите старый BSL-модуль поставщика (для 3-way анализа)', this._language),
+                filters: { 'BSL Modules': ['bsl', 'os'] },
+            });
+            if (!pickedOld?.length) return;
+            const oldStats = fs.statSync(pickedOld[0].fsPath);
+            if (oldStats.size > 16 * 1024 * 1024) {
+                this._postMessage({ type: 'extensionResult', error: 'Выбранный файл поставщика превышает 16 МБ.' });
+                return;
+            }
+            oldVendorCode = fs.readFileSync(pickedOld[0].fsPath, 'utf8');
+        }
         const analysis = ExtensionGenerator.analyzeUpgradeConflicts({
             extensionModuleCode: editor.document.getText(),
             newVendorModuleCode: newVendorCode,
+            ...(oldVendorCode !== undefined ? { oldVendorModuleCode: oldVendorCode } : {}),
         });
         this._postMessage({ type: 'extensionResult', code: analysis.report, reportOnly: true });
     }
@@ -1473,10 +1491,10 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
         this._postMessage({ type: 'techLogResult', report, count: events.length, diagnosesCount: diagnoses.length, diagnoses, lockGraph, topOffenders, truncated: rawLog.length > 500000 });
     }
 
-    private async _handleAnalyzeTechLogFile() {
+    private async _handleAnalyzeTechLogFile(mode?: 'file' | 'folder' | string) {
         if (!this._view) return;
-        let pickFolder = false;
-        if (typeof vscode.window.showQuickPick === 'function') {
+        let pickFolder = mode === 'folder';
+        if (mode !== 'file' && mode !== 'folder' && typeof vscode.window.showQuickPick === 'function') {
             const choice = await vscode.window.showQuickPick(
                 [
                     {
@@ -1574,10 +1592,11 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
         });
     }
 
-    private async _handleAuditCfeProjectUpgrade(extPath?: string, newVendorPath?: string, oldVendorPath?: string) {
+    private async _handleAuditCfeProjectUpgrade(extPath?: string, newVendorPath?: string, oldVendorPath?: string, threeWay = false) {
         if (!this._view) return;
         let extensionRootPath = typeof extPath === 'string' ? extPath.trim() : '';
         let newVendorRootPath = typeof newVendorPath === 'string' ? newVendorPath.trim() : '';
+        let resolvedOldVendorPath = typeof oldVendorPath === 'string' && oldVendorPath.trim() ? oldVendorPath.trim() : '';
         if (!extensionRootPath) {
             const pickedExt = await vscode.window.showOpenDialog({
                 canSelectFiles: false,
@@ -1598,10 +1617,20 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
             if (!pickedVendor?.length) return;
             newVendorRootPath = pickedVendor[0].fsPath;
         }
+        if (threeWay && !resolvedOldVendorPath) {
+            const pickedOldVendor = await vscode.window.showOpenDialog({
+                canSelectFiles: false,
+                canSelectFolders: true,
+                canSelectMany: false,
+                title: translateText('Выберите папку старого релиза типовой конфигурации (3-way)', this._language),
+            });
+            if (!pickedOldVendor?.length) return;
+            resolvedOldVendorPath = pickedOldVendor[0].fsPath;
+        }
         const report = auditCfeProjectUpgrade({
             extensionRootPath,
             newVendorRootPath,
-            oldVendorRootPath: typeof oldVendorPath === 'string' && oldVendorPath.trim() ? oldVendorPath.trim() : undefined,
+            oldVendorRootPath: resolvedOldVendorPath || undefined,
             workspacePath: workspaceRoot(),
         });
         this._postMessage({ type: 'extensionResult', code: report.report, reportOnly: true });
@@ -2155,11 +2184,12 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                 </div>
                 <div class="form-row-2">
                     <div class="form-group"><label class="form-label" for="extKind"><span data-i18n="Вид метода:">Вид метода:</span></label><select id="extKind"><option value="procedure" data-i18n="Процедура">Процедура</option><option value="function" data-i18n="Функция (перехват &amp;Вместо)">Функция (перехват &amp;Вместо)</option></select></div>
-                    <div class="form-group"><label class="form-label" for="extModule"><span data-i18n="Тип модуля:">Тип модуля:</span></label><select id="extModule"><option value="МодульОбъекта" data-i18n="Модуль объекта">Модуль объекта</option><option value="МодульФормы" data-i18n="Модуль формы">Модуль формы</option><option value="ОбщийМодуль" data-i18n="Общий модуль">Общий модуль</option></select></div>
+                    <div class="form-group"><label class="form-label" for="extModule"><span data-i18n="Тип модуля:">Тип модуля:</span></label><select id="extModule"><option value="МодульОбъекта" data-i18n="Модуль объекта">Модуль объекта</option><option value="МодульМенеджера" data-i18n="Модуль менеджера">Модуль менеджера</option><option value="МодульФормы" data-i18n="Модуль формы">Модуль формы</option><option value="ОбщийМодуль" data-i18n="Общий модуль">Общий модуль</option></select></div>
                 </div>
                 <div class="btn-group">
                     <button type="button" data-action="generateExt"><span data-i18n="Сгенерировать перехватчик">Сгенерировать перехватчик</span></button>
                     <button class="secondary" type="button" data-action="checkCfeUpgrade"><span data-i18n="Проверить обновление CFE">Проверить обновление CFE</span></button>
+                    <button id="btnCheckCfeUpgrade3Way" class="secondary" type="button" data-action="checkCfeUpgrade" data-three-way="true"><span data-i18n="3-way проверка CFE">3-way проверка CFE</span></button>
                 </div>
                 <div id="extOutput" class="code-box is-hidden"></div>
                 <div class="btn-group is-hidden" id="extActions">
@@ -2171,7 +2201,10 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                 <details id="extProjectUpgradeDetails" class="audit-details">
                     <summary data-i18n="Пакетная проверка .CFE">Пакетная проверка .CFE</summary>
                     <div class="card-desc"><span data-i18n="Сверяет модули .CFE с новым релизом типовой.">Сверяет модули .CFE с новым релизом типовой.</span></div>
-                    <button id="btnAuditCfeProject" class="secondary" type="button" data-action="auditCfeProjectUpgrade"><span data-i18n="Проверить папку .CFE">Проверить папку .CFE</span></button>
+                    <div class="btn-group">
+                        <button id="btnAuditCfeProject" class="secondary" type="button" data-action="auditCfeProjectUpgrade"><span data-i18n="Проверить папку .CFE">Проверить папку .CFE</span></button>
+                        <button id="btnAuditCfeProject3Way" class="secondary" type="button" data-action="auditCfeProjectUpgrade" data-three-way="true"><span data-i18n="3-way проверка CFE">3-way проверка CFE</span></button>
+                    </div>
                 </details>
             </section>
 
@@ -2302,7 +2335,8 @@ export class NormaHub1CSidebarProvider implements vscode.WebviewViewProvider {
                 </div>
                 <button type="button" data-action="analyzeTechLog"><span data-i18n="Диагностировать инциденты">Диагностировать инциденты</span></button>
                 <div class="btn-group">
-                    <button class="secondary" type="button" data-action="analyzeTechLogFile"><span data-i18n="Открыть лог / папку ТЖ">Открыть лог / папку ТЖ</span></button>
+                    <button id="btnAnalyzeTechLogFile" class="secondary" type="button" data-action="analyzeTechLogFile" data-mode="file"><span data-i18n="Файл лога ТЖ">Файл лога ТЖ</span></button>
+                    <button id="btnAnalyzeTechLogFolder" class="secondary" type="button" data-action="analyzeTechLogFile" data-mode="folder"><span data-i18n="Папка логов ТЖ">Папка логов ТЖ</span></button>
                     <button class="secondary" type="button" data-action="generateLogCfg"><span data-i18n="Шаблон logcfg.xml">Шаблон logcfg.xml</span></button>
                 </div>
                 <div id="techlogStatus" class="status-note"></div>

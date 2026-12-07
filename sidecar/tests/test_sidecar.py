@@ -13,6 +13,7 @@ import urllib.request
 import unittest
 from unittest import mock
 
+from sidecar import SIDECAR_VERSION
 from sidecar.config import SidecarConfig
 from sidecar.core import SidecarCore, _NoGatewayRedirect, _read_gateway_body, _restore_redacted, _scrub_outbound_prompts, _validate_base_url
 from sidecar.server import ThreadingHTTPServer, SidecarHandler, _safe_opt_int
@@ -284,7 +285,7 @@ class TestSidecarHTTPServer(unittest.TestCase):
             data = json.loads(resp.read().decode("utf-8"))
             self.assertEqual(data["status"], "ok")
             self.assertEqual(data["service"], "1c-configurator-sidecar")
-            self.assertEqual(data["version"], "2.0.0")
+            self.assertEqual(data["version"], SIDECAR_VERSION)
 
     def test_audit_endpoint(self):
         url = f"http://127.0.0.1:{self.port}/v1/audit"
@@ -540,7 +541,7 @@ class TestSidecarHTTPServer(unittest.TestCase):
             self.assertNotIn("max_tokens", captured_bodies[-1])
             self.assertNotIn("temperature", captured_bodies[-1])
             ua_headers = {k.lower(): v for k, v in captured_headers[-1].items()}
-            self.assertEqual(ua_headers.get("user-agent"), "NormaHub-1C-Copilot-Sidecar/2.0.0")
+            self.assertEqual(ua_headers.get("user-agent"), f"NormaHub-1C-Copilot-Sidecar/{SIDECAR_VERSION}")
 
             out_s = SidecarCore.call_normahub_llm(fake_google, "https://generativelanguage.googleapis.com/v1beta/openai", "gemini-2.5-pro", "sys", "usr", max_tokens=1500)
             self.assertEqual(out_s, "Итог = 1;")
@@ -785,6 +786,31 @@ class TestSidecarHTTPServer(unittest.TestCase):
                 )
         self.assertNotIn("authorization", captured_headers, "nr_hub_* key must not leak to non-Norma endpoint")
         self.assertEqual(res, "Pwd=Safe!1")
+
+    def test_frozen_pyinstaller_runtime_resolution(self):
+        import sys
+        import tempfile
+        from pathlib import Path
+        from sidecar.core import _resolve_toolbox_runtime
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            fake_meipass = root / "_mei"
+            (fake_meipass / "dist").mkdir(parents=True)
+            bundle = fake_meipass / "dist" / "toolbox-cli.js"
+            bundle.write_text("// bundle", encoding="utf-8")
+            bundled_node = fake_meipass / ("node.exe" if os.name == "nt" else "node")
+            bundled_node.write_text("", encoding="utf-8")
+
+            with (
+                mock.patch.dict(os.environ, {"NORMAHUB_NODE": ""}, clear=False),
+                mock.patch.object(sys, "frozen", True, create=True),
+                mock.patch.object(sys, "_MEIPASS", str(fake_meipass), create=True),
+                mock.patch("sidecar.core.shutil.which", return_value=None),
+            ):
+                node_bin, resolved_bundle = _resolve_toolbox_runtime()
+                self.assertEqual(node_bin, str(bundled_node))
+                self.assertEqual(resolved_bundle, bundle)
 
 
 if __name__ == "__main__":

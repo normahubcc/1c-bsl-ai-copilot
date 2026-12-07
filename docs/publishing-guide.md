@@ -1,6 +1,6 @@
 # Публикация 1C Copilot (`normahub.1c-copilot`)
 
-**Релиз 2.0.0.** Заметки выпуска: [docs/releases/v2.0.0.md](docs/releases/v2.0.0.md). Публикуется **один проверенный VSIX из reviewed tag** (`1c-copilot-2.0.0.vsix`) и сопутствующий npm-пакет **`@normahub/1c-copilot-mcp`**. Старые файлы `*.vsix` в каталоге проекта не выбираются автоматически.
+**Релиз 2.0.1.** Заметки выпуска: [docs/releases/v2.0.1.md](docs/releases/v2.0.1.md). Публикуется **один проверенный VSIX из reviewed tag** (`1c-copilot-2.0.1.vsix`), сопутствующий npm-пакет **`@normahub/1c-copilot-mcp`**, а также готовые Windows-артефакты для Конфигуратора (`NormaHubCopilot.epf`, `normahub-sidecar-win-x64.exe`). Старые файлы `*.vsix` в каталоге проекта не выбираются автоматически.
 
 ## Кандидат
 
@@ -21,7 +21,7 @@
    node tests/live_normahub/harness_test.cjs
    ```
 
-4. После review создайте commit и аннотированный tag `v<package.version>` (например, `v2.0.0`). Push тега запускает `.github/workflows/release.yml`: CI повторяет проверки и создаёт **черновик GitHub Release** с `1c-copilot-2.0.0.vsix`, `SHA256SUMS` и `.tgz` для `@normahub/1c-copilot-mcp`.
+4. После review создайте commit и аннотированный tag `v<package.version>` (например, `v2.0.1`). Push тега запускает `.github/workflows/release.yml`: CI повторяет проверки и создаёт **черновик GitHub Release** с `1c-copilot-2.0.1.vsix`, `NormaHubCopilot.epf`, `normahub-sidecar-win-x64.exe`, `SHA256SUMS` и `.tgz` для `@normahub/1c-copilot-mcp`.
 5. Проверьте draft VSIX, его SHA-256, release notes, установку в чистый профиль VS Code/Cursor и `.tgz`. Локально `./publish.sh --check` проверяет exact artifact/tag и не меняет реестры.
 
 ## Продвижение draft в каталоги
@@ -29,11 +29,11 @@
 После прохождения gates запустите workflow `Release & Publish` на **том же теге** с `promote=true`:
 
 ```bash
-gh workflow run release.yml --ref v2.0.0 -f promote=true
+gh workflow run release.yml --ref v2.0.1 -f promote=true
 ```
 
 Workflow скачивает VSIX из GitHub draft, повторяет `release_qa.py`, публикует расширение в **Open VSX** и **VS Code Marketplace** (`@vscode/vsce` OIDC Trusted Publishing), при наличии настроенного npm Trusted Publishing / токена публикует `@normahub/1c-copilot-mcp` (с идемпотентной проверкой версии) и переводит GitHub Release в публичный статус.
 
-Для CI требуются секрет `OVSX_PAT` и Trusted Publishing policy у издателя Marketplace (`normahub` / репозиторий `normahubcc/1c-bsl-ai-copilot` / workflow `release.yml`, OIDC `id-token: write`).
+Для CI требуются секрет `OVSX_PAT` и Trusted Publishing policy у издателя Marketplace (`normahub` / репозиторий `Normahub/1c-bsl-ai-copilot` / workflow `release.yml`, OIDC `id-token: write`).
 
 После публикации откройте [Marketplace](https://marketplace.visualstudio.com/items?itemName=normahub.1c-copilot) и [Open VSX](https://open-vsx.org/extension/normahub/1c-copilot), сверьте версию, README, скриншоты и установите опубликованный пакет в чистый VS Code/Cursor.

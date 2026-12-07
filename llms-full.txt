@@ -1,11 +1,11 @@
-# 1C Copilot (BSL, AI & MCP) v2.0.0 — Full Technical Context
+# 1C Copilot (BSL, AI & MCP) v2.0.1 — Full Technical Context
 
 ## Architecture & Packages
 
-1. **IDE Extension (`normahub.1c-copilot`, `v2.0.0`)**:
+1. **IDE Extension (`normahub.1c-copilot`, `v2.0.1`)**:
    - Supports zero-key offline tools (ITS AST audit, Managed Forms `Form.xml` Configurator/EDT inspection, SKD XML generation/validation, 2/3-way CFE extension upgrade checks, YAxUnit/Vanessa test generation, Module Business Passports + Mermaid, Tech Log `rphost_*.log` analyzer, BSP 3.1 search) plus AI-assisted workflows (`AutoModelRouter`, Ollama `$0` loopback BYOM, OpenAI, Gemini, DeepSeek, OpenRouter, NormaHub Gateway).
    - Multi-layer security: reversible client-side DLP (`DlpScrubSession`), per-origin SecretStorage isolation, corporate HTTPS `CONNECT` proxy + custom CA PEM, strict nonce CSP `< 275 KiB` webview across **14 Tier-1 native locales** (`ru, en, kk, be, uk, uz, ky, az, hy, ka, ro, de, pl, vi`).
-2. **Standalone MCP Server (`@normahub/1c-copilot-mcp@2.0.0`, `io.github.normahubcc/1c-copilot`)**:
+2. **Standalone MCP Server (`@normahub/1c-copilot-mcp@2.0.1`, `io.github.normahub/1c-copilot`)**:
    - Exposes all **18 read-only local tools** over JSON-RPC 2.0 stdio (`bin/mcp-server-1c.js`), with fail-closed `MCP_ALLOWED_WORKSPACE_ROOT` / `workspacePath` Path-Jail, 2 MiB stdin frame protection, and `mcpsheriff` **100/100 (A+)** score.
 3. **CI / DevOps CLI (`dist/toolbox-cli.js`)**:
    - Supports `--git-diff` outputting human text, **SARIF 2.1.0**, **GitLab CodeClimate JSON**, or **JUnit XML**.

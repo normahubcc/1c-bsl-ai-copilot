@@ -268,6 +268,21 @@ export class QueryBuilder {
             });
         }
 
+        // 9. Anti-pattern: SELECT TOP / ВЫБРАТЬ ПЕРВЫЕ without ORDER BY / УПОРЯДОЧИТЬ ПО
+        const topRe = /(?:^|[^А-Яа-яЁёA-Za-z0-9_])(?:ВЫБРАТЬ|SELECT)\s+(?:(?:РАЗРЕШЕННЫЕ|ALLOWED|РАЗЛИЧНЫЕ|DISTINCT)\s+)*(?:ПЕРВЫЕ|TOP)\s+\d+(?=$|[^А-Яа-яЁёA-Za-z0-9_])/i;
+        const orderRe = /(?:^|[^А-Яа-яЁёA-Za-z0-9_])(?:УПОРЯДОЧИТЬ\s+ПО|ORDER\s+BY|АВТОУПОРЯДОЧИВАНИЕ|AUTOORDER)(?=$|[^А-Яа-яЁёA-Za-z0-9_])/i;
+        for (const stmt of statements) {
+            if (topRe.test(stmt) && !orderRe.test(stmt)) {
+                issues.push({
+                    code: 'ITS-QUERY-009',
+                    severity: 'warning',
+                    message: 'Запрос использует ВЫБРАТЬ ПЕРВЫЕ (SELECT TOP) без УПОРЯДОЧИТЬ ПО — порядок возвращаемых строк не гарантирован.',
+                    recommendation: 'Добавьте УПОРЯДОЧИТЬ ПО <Поле> (или АВТОУПОРЯДОЧИВАНИЕ), чтобы выборка была детерминированной.'
+                });
+                break;
+            }
+        }
+
         return result();
     }
 

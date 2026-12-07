@@ -1350,8 +1350,8 @@ export function getStaticWebviewClientScript(): string {
                 case 'insertBspSnippet': insertBspSnippet(target.dataset.code || ''); break;
                 case 'copySnippet': copySnippet(target.dataset.code || ''); break;
                 case 'generateExt': generateExt(); break;
-                case 'checkCfeUpgrade': pm({ type: 'checkCfeUpgrade' }); break;
-                case 'auditCfeProjectUpgrade': pm({ type: 'auditCfeProjectUpgrade' }); break;
+                case 'checkCfeUpgrade': pm({ type: 'checkCfeUpgrade', threeWay: target.dataset.threeWay === 'true' }); break;
+                case 'auditCfeProjectUpgrade': pm({ type: 'auditCfeProjectUpgrade', threeWay: target.dataset.threeWay === 'true' }); break;
                 case 'generateFormBtn': generateFormBtn(); break;
                 case 'auditActiveFile': auditActiveFile(); break;
                 case 'reviewGitDiff': pm({ type: 'reviewGitDiff', useAi: false }); break;
@@ -1373,7 +1373,7 @@ export function getStaticWebviewClientScript(): string {
                 case 'generateBdd': generateBdd(target.dataset.openEditor === 'true'); break;
                 case 'generateYaxunit': pm({ type: 'generateYaxunit', code: currentEditorContext.selectedText || '' }); break;
                 case 'analyzeTechLog': analyzeTechLog(); break;
-                case 'analyzeTechLogFile': pm({ type: 'analyzeTechLogFile' }); break;
+                case 'analyzeTechLogFile': pm({ type: 'analyzeTechLogFile', mode: target.dataset.mode || '' }); break;
                 case 'generateLogCfg': pm({ type: 'generateLogCfg' }); break;
                 case 'scanMetadata': scanMetadata(); break;
                 case 'openWorkspaceFile': openWorkspaceFile(target.dataset.file || ''); break;

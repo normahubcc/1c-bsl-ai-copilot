@@ -1,19 +1,19 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
-  "name": "io.github.normahubcc/1c-copilot",
+  "name": "io.github.normahub/1c-copilot",
   "title": "1C Copilot local MCP tools",
   "description": "18 local 1C/BSL MCP tools: metadata, queries, SKD, forms, CFE, YAxUnit, BSP, tech logs, CI review.",
   "repository": {
-    "url": "https://github.com/normahubcc/1c-bsl-ai-copilot",
+    "url": "https://github.com/Normahub/1c-bsl-ai-copilot",
     "source": "github"
   },
-  "version": "2.0.0",
+  "version": "2.0.1",
   "packages": [
     {
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "@normahub/1c-copilot-mcp",
-      "version": "2.0.0",
+      "version": "2.0.1",
       "transport": {
         "type": "stdio"
       }

@@ -1,6 +1,6 @@
 {
   "name": "@normahub/1c-copilot-mcp",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "18 local BSL & 1C:Enterprise MCP tools (metadata, queries, SKD, Managed Forms, CFE 3-way, YAxUnit, module passport, tech logs, CI diff) over stdio; 0 API keys required",
   "license": "MIT",
   "type": "commonjs",
@@ -33,13 +33,13 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/normahub/1c-bsl-ai-copilot"
+    "url": "https://github.com/Normahub/1c-bsl-ai-copilot"
   },
-  "homepage": "https://github.com/normahub/1c-bsl-ai-copilot",
+  "homepage": "https://github.com/Normahub/1c-bsl-ai-copilot",
   "bugs": {
-    "url": "https://github.com/normahub/1c-bsl-ai-copilot/issues"
+    "url": "https://github.com/Normahub/1c-bsl-ai-copilot/issues"
   },
-  "mcpName": "io.github.normahubcc/1c-copilot",
+  "mcpName": "io.github.normahub/1c-copilot",
   "publishConfig": {
     "access": "public"
   }

@@ -1,7 +1,7 @@
 # @normahub/1c-copilot-mcp
 
 [![npm](https://img.shields.io/npm/v/@normahub/1c-copilot-mcp?label=%40normahub%2F1c-copilot-mcp)](https://www.npmjs.com/package/@normahub/1c-copilot-mcp)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/normahubcc/1c-bsl-ai-copilot/blob/main/LICENSE)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/Normahub/1c-bsl-ai-copilot/blob/main/LICENSE)
 
 **18 read-only local stdio MCP tools for 1C:Enterprise (1С:Предприятие 8.3 / BSL / OneScript / EDT).**
 Zero cloud inference. Zero API keys. Zero external dependencies. Runs offline via Node.js >= 18 in **Claude Code**, **Cursor**, **Windsurf**, **Cline**, **Roo Code**, **Trae**, and any MCP client.
@@ -15,7 +15,7 @@ Zero cloud inference. Zero API keys. Zero external dependencies. Runs offline vi
   "mcpServers": {
     "1c-copilot": {
       "command": "npx",
-      "args": ["-y", "@normahub/1c-copilot-mcp@2.0.0"],
+      "args": ["-y", "@normahub/1c-copilot-mcp@2.0.1"],
       "env": {
         "MCP_ALLOWED_WORKSPACE_ROOT": "/absolute/path/to/1c-project"
       }
@@ -27,14 +27,14 @@ Zero cloud inference. Zero API keys. Zero external dependencies. Runs offline vi
 Or install globally:
 
 ```bash
-npm install -g @normahub/1c-copilot-mcp@2.0.0
+npm install -g @normahub/1c-copilot-mcp@2.0.1
 ```
 
 ## 18 Local Tools (`readOnlyHint: true`, `openWorldHint: false`)
 
-1. `1c_audit_standards` — AST-backed ITS check (`ITS-PERF-001`, `ITS-LOCK-001`, `ITS-UI-003`, inline `ПриАктивизацииСтроки`, etc.)
+1. `1c_audit_standards` — AST-backed ITS check (`ITS-PERF-001/003`, `ITS-LOCK-001`, `ITS-TXN-001`, `ITS-SEC-001/002`, `ITS-ERR-001`, `ITS-CS-001`, `ITS-UI-003`, inline `ПриАктивизацииСтроки`)
 2. `1c_build_batch_query` — Batch temporary-table shortage/balance query builder
-3. `1c_inspect_query` — 1C query antipattern inspector (`ITS-QUERY-001..008`)
+3. `1c_inspect_query` — 1C query antipattern inspector (`ITS-QUERY-001..009`)
 4. `1c_refactor_query` — Safe deterministic `LEFT JOIN` to indexed temporary table refactor
 5. `1c_generate_extension` — CFE interceptor generator (`&Вместо`, `&Перед`, `&После`, `&ИзменениеИКонтроль`)
 6. `1c_bsp_search` — Hybrid search over BSP 3.1 + project `CommonModules`
@@ -51,7 +51,7 @@ npm install -g @normahub/1c-copilot-mcp@2.0.0
 17. `1c_generate_module_passport` — Markdown business passport + Mermaid dataflow graph + rounding/RLS risks
 18. `1c_generate_yaxunit` — Deterministic YAxUnit `.bsl` test suite generator with transaction rollback
 
-Verified with [`mcpsheriff`](https://github.com/normahubcc/mcpsheriff): **100/100 (A+)** across handshake, schema hygiene, annotations, and zero poisoning/leak checks.
+Verified with [`mcpsheriff`](https://github.com/Normahub/mcpsheriff): **100/100 (A+)** across handshake, schema hygiene, annotations, and zero poisoning/leak checks.
 
-- Source & VSIX Extension: [github.com/normahubcc/1c-bsl-ai-copilot](https://github.com/normahubcc/1c-bsl-ai-copilot)
-- Official MCP Registry ID: `io.github.normahubcc/1c-copilot`
+- Source & VSIX Extension: [github.com/Normahub/1c-bsl-ai-copilot](https://github.com/Normahub/1c-bsl-ai-copilot)
+- Official MCP Registry ID: `io.github.normahub/1c-copilot`

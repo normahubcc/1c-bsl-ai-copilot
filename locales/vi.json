@@ -622,5 +622,11 @@
   "Рекурсивно проанализировать каталог логов ТЖ": "Phân tích đệ quy thư mục nhật ký Tech Log",
   "Выберите источник логов Технологического Журнала": "Chọn nguồn nhật ký Tech Log 1C",
   "Выберите каталог логов ТЖ 1С": "Chọn thư mục nhật ký Tech Log 1C",
-  "Выберите файл лога ТЖ 1С (rphost_*.log)": "Chọn tệp nhật ký Tech Log 1C (rphost_*.log)"
+  "Выберите файл лога ТЖ 1С (rphost_*.log)": "Chọn tệp nhật ký Tech Log 1C (rphost_*.log)",
+  "Модуль менеджера": "Mô-đun trình quản lý",
+  "Файл лога ТЖ": "Tệp Tech Log",
+  "Папка логов ТЖ": "Thư mục Tech Log",
+  "3-way проверка CFE": "Kiểm tra CFE 3-way",
+  "Выберите старый BSL-модуль поставщика (для 3-way анализа)": "Chọn mô-đun BSL cũ của nhà cung cấp (3-way)",
+  "Выберите папку старого релиза типовой конфигурации (3-way)": "Chọn thư mục cấu hình chuẩn cũ (3-way)"
 }

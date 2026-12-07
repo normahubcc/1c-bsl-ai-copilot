@@ -622,5 +622,11 @@
   "Рекурсивно проанализировать каталог логов ТЖ": "TJ loglar qovluğunu rekursiv təhlil et",
   "Выберите источник логов Технологического Журнала": "Texnoloji Jurnal (TJ) log mənbəyini seçin",
   "Выберите каталог логов ТЖ 1С": "1C TJ loglar qovluğunu seçin",
-  "Выберите файл лога ТЖ 1С (rphost_*.log)": "1C TJ log faylını seçin (rphost_*.log)"
+  "Выберите файл лога ТЖ 1С (rphost_*.log)": "1C TJ log faylını seçin (rphost_*.log)",
+  "Модуль менеджера": "Menecer modulu",
+  "Файл лога ТЖ": "TJ log faylı",
+  "Папка логов ТЖ": "TJ log qovluğu",
+  "3-way проверка CFE": "3-way CFE yoxlaması",
+  "Выберите старый BSL-модуль поставщика (для 3-way анализа)": "Köhnə təchizatçı BSL modulunu seçin (3-way təhlil)",
+  "Выберите папку старого релиза типовой конфигурации (3-way)": "Köhnə tipik konfiqurasiya qovluğunu seçin (3-way)"
 }

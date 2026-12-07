@@ -4,9 +4,9 @@ title: "1C Copilot (BSL, AI & MCP) — NormaHub"
 authors:
   - name: "NormaHub Engineering Team"
     website: "https://normahub.cc"
-version: 2.0.0
+version: 2.0.1
 license: "MIT"
-repository-code: "https://github.com/normahubcc/1c-bsl-ai-copilot"
+repository-code: "https://github.com/Normahub/1c-bsl-ai-copilot"
 keywords:
   - "1c-enterprise"
   - "bsl"

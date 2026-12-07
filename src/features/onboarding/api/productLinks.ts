@@ -5,7 +5,7 @@ const links = {
     privacy: 'https://normahub.cc/privacy',
     terms: 'https://normahub.cc/terms',
     pricing: 'https://normahub.cc/models',
-    support: 'https://github.com/normahubcc/1c-bsl-ai-copilot/issues',
+    support: 'https://github.com/Normahub/1c-bsl-ai-copilot/issues',
 } as const;
 
 /** Untrusted Webview input selects a named destination, never an arbitrary URL. */
