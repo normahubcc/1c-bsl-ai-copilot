@@ -3,7 +3,7 @@
 [![CI](https://github.com/normahubcc/1c-bsl-ai-copilot/actions/workflows/ci.yml/badge.svg)](https://github.com/normahubcc/1c-bsl-ai-copilot/actions/workflows/ci.yml)
 [![Release v2.0.0](https://img.shields.io/github/v/release/normahubcc/1c-bsl-ai-copilot?label=Release)](https://github.com/normahubcc/1c-bsl-ai-copilot/releases/tag/v2.0.0)
 [![npm @normahub/1c-copilot-mcp](https://img.shields.io/npm/v/@normahub/1c-copilot-mcp?label=mcp%20npm)](https://www.npmjs.com/package/@normahub/1c-copilot-mcp)
-[![VS Code Marketplace](https://img.shields.io/visual-studio-marketplace/v/normahub.1c-copilot?label=VS%20Marketplace)](https://marketplace.visualstudio.com/items?itemName=normahub.1c-copilot)
+[![VS Code Marketplace](https://vsmarketplacebadges.dev/version-short/normahub.1c-copilot.svg)](https://marketplace.visualstudio.com/items?itemName=normahub.1c-copilot)
 [![Open VSX](https://img.shields.io/open-vsx/v/normahub/1c-copilot?label=Open%20VSX)](https://open-vsx.org/extension/normahub/1c-copilot)
 [![Glama MCP Server](https://glama.ai/mcp/servers/normahubcc/1c-bsl-ai-copilot/badge)](https://glama.ai/mcp/servers/normahubcc/1c-bsl-ai-copilot)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
