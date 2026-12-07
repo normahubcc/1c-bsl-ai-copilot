@@ -812,6 +812,19 @@ class TestSidecarHTTPServer(unittest.TestCase):
                 self.assertEqual(node_bin, str(bundled_node))
                 self.assertEqual(resolved_bundle, bundle)
 
+    def test_configure_stdio_utf8_on_cp1252_stream(self):
+        import io
+        import sys
+        from sidecar.main import _configure_stdio_utf8
+
+        raw_buf = io.BytesIO()
+        cp1252_wrapper = io.TextIOWrapper(raw_buf, encoding="cp1252")
+        with mock.patch.object(sys, "stdout", cp1252_wrapper):
+            _configure_stdio_utf8()
+            print("Найдено замечаний: 1 ✓")
+            cp1252_wrapper.flush()
+        self.assertEqual(raw_buf.getvalue().decode("utf-8").strip(), "Найдено замечаний: 1 ✓")
+
 
 if __name__ == "__main__":
     unittest.main()

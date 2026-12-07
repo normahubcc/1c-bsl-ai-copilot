@@ -60,6 +60,7 @@ jobs:
       - name: Smoke test standalone executable without external Node or Python
         shell: pwsh
         run: |
+          [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
           $exe = (Resolve-Path "dist/normahub-sidecar-win-x64.exe").Path
           $origPath = $env:PATH
           try {

@@ -14,7 +14,19 @@ from sidecar.server import run_server  # noqa: E402
 from sidecar.clipboard_watcher import ClipboardWatcher  # noqa: E402
 
 
+def _configure_stdio_utf8() -> None:
+    """Ensure Windows consoles with cp1252/cp866 never crash on Cyrillic or Unicode checkmarks."""
+    for stream_name in ("stdout", "stderr"):
+        stream = getattr(sys, stream_name, None)
+        if stream is not None and hasattr(stream, "reconfigure"):
+            try:
+                stream.reconfigure(encoding="utf-8", errors="replace")
+            except Exception:
+                pass
+
+
 def main():
+    _configure_stdio_utf8()
     parser = argparse.ArgumentParser(description="Norma 1C Configurator Global Sidecar")
     subparsers = parser.add_subparsers(dest="command")
 
