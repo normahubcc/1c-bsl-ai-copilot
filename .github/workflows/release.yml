@@ -11,6 +11,11 @@ on:
         required: true
         type: boolean
         default: false
+      publish_marketplace_only:
+        description: 'Build VSIX from current ref and publish only to VS Code Marketplace via Trusted Publishing (OIDC)'
+        required: false
+        type: boolean
+        default: false
 
 concurrency:
   group: release-${{ github.ref }}
@@ -35,10 +40,12 @@ jobs:
 
       - name: Check exact release tag and package version
         run: |
-          test "$GITHUB_REF_TYPE" = tag
           EXPECTED="v$(node -p "require('./package.json').version")"
-          test "$GITHUB_REF_NAME" = "$EXPECTED"
           test -f "docs/releases/$EXPECTED.md"
+          if [ "${{ inputs.publish_marketplace_only }}" != "true" ]; then
+            test "$GITHUB_REF_TYPE" = tag
+            test "$GITHUB_REF_NAME" = "$EXPECTED"
+          fi
 
       - name: Setup Python
         uses: actions/setup-python@v5
@@ -84,7 +91,7 @@ jobs:
           test -f "$RELEASE_MCP_TGZ"
 
       - name: Package VSIX for draft
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish_marketplace_only)
         run: python3 build_vsix.py
 
       - name: Write draft checksum
@@ -102,12 +109,17 @@ jobs:
           sha256sum -c SHA256SUMS
 
       - name: Release QA
-        if: github.event_name == 'push' || inputs.promote
+        if: github.event_name == 'push' || inputs.promote || inputs.publish_marketplace_only
         run: python3 tests/release_qa.py
 
       - name: Record artifact digest
-        if: github.event_name == 'push' || inputs.promote
-        run: sha256sum "$RELEASE_VSIX" "$RELEASE_MCP_TGZ"
+        if: github.event_name == 'push' || inputs.promote || inputs.publish_marketplace_only
+        run: |
+          if [ -f "$RELEASE_MCP_TGZ" ]; then
+            sha256sum "$RELEASE_VSIX" "$RELEASE_MCP_TGZ"
+          else
+            sha256sum "$RELEASE_VSIX"
+          fi
 
       - name: Create draft GitHub Release
         if: github.event_name == 'push'
@@ -128,7 +140,7 @@ jobs:
 
       - name: Check previously published Marketplace payload
         id: marketplace
-        if: github.event_name == 'workflow_dispatch' && inputs.promote
+        if: github.event_name == 'workflow_dispatch' && (inputs.promote || inputs.publish_marketplace_only)
         run: python3 scripts/check_registry_release.py marketplace "$RELEASE_VSIX" >> "$GITHUB_OUTPUT"
 
       - name: Require Open VSX credential for promotion
@@ -145,17 +157,30 @@ jobs:
           npx --yes ovsx@1.3.0 publish "$RELEASE_VSIX"
 
       - name: Publish to Visual Studio Marketplace (VS Code)
-        if: github.event_name == 'workflow_dispatch' && inputs.promote && steps.marketplace.outputs.published != 'true'
+        if: github.event_name == 'workflow_dispatch' && (inputs.promote || inputs.publish_marketplace_only) && steps.marketplace.outputs.published != 'true'
         run: |
           FLAGS=()
           if [ "$RELEASE_PREVIEW" = true ]; then FLAGS+=(--pre-release); fi
-          npx --yes @vscode/vsce@4.1.0 publish --oidc --packagePath "$RELEASE_VSIX" "${FLAGS[@]}"
+          npx --yes @vscode/vsce@4.1.1 publish --oidc --packagePath "$RELEASE_VSIX" "${FLAGS[@]}"
 
       - name: Verify both published payloads before opening GitHub
         if: github.event_name == 'workflow_dispatch' && inputs.promote
         run: |
           test "$(python3 scripts/check_registry_release.py openvsx "$RELEASE_VSIX")" = "published=true"
           test "$(python3 scripts/check_registry_release.py marketplace "$RELEASE_VSIX")" = "published=true"
+
+      - name: Verify published Marketplace payload (marketplace-only)
+        if: github.event_name == 'workflow_dispatch' && inputs.publish_marketplace_only && !inputs.promote
+        run: |
+          for i in $(seq 1 16); do
+            OUT="$(python3 scripts/check_registry_release.py marketplace "$RELEASE_VSIX")"
+            echo "Attempt $i/16: $OUT"
+            if [ "$OUT" = "published=true" ]; then
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "::warning::vsce publish succeeded, but Marketplace validation/CDN is still propagating after 4 minutes."
 
       - name: Setup npm registry for MCP publish
         if: github.event_name == 'workflow_dispatch' && inputs.promote && env.NPM_TOKEN != ''
