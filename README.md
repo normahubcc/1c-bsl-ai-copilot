@@ -1,29 +1,29 @@
-# 1C Copilot (`v2.0.0`) — Local 18-Tool MCP Server & AI Assistant for 1C:Enterprise / BSL
+# 1C Copilot (`v2.0.0`) — 18 локальных MCP-инструментов и AI-помощник для 1С:Предприятие и BSL
 
 [![CI](https://github.com/normahubcc/1c-bsl-ai-copilot/actions/workflows/ci.yml/badge.svg)](https://github.com/normahubcc/1c-bsl-ai-copilot/actions/workflows/ci.yml)
 [![Release v2.0.0](https://img.shields.io/github/v/release/normahubcc/1c-bsl-ai-copilot?label=Release)](https://github.com/normahubcc/1c-bsl-ai-copilot/releases/tag/v2.0.0)
 [![npm @normahub/1c-copilot-mcp](https://img.shields.io/npm/v/@normahub/1c-copilot-mcp?label=mcp%20npm)](https://www.npmjs.com/package/@normahub/1c-copilot-mcp)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-[Русская версия документации (README.ru.md)](README.ru.md) · [MCP Standalone Package](packages/mcp/README.md) · [Benchmark Suite](benchmarks/normahub-1c-bench-2026/README.md) · [Security Policy](SECURITY.md)
+[English Documentation (README.en.md)](README.en.md) · [Автономный MCP-пакет](packages/mcp/README.md) · [Бенчмарк normahub-1c-bench-2026](benchmarks/normahub-1c-bench-2026/README.md) · [Политика безопасности](SECURITY.md)
 
-**AST-backed BSL static analysis, 18 local stdio MCP tools, reversible client-side DLP, Configurator/EDT integration, and BYOM/Ollama `$0` AI coding for 1C:Enterprise 8.3 & OneScript.**
+**AST-анализатор кода BSL по стандартам ИТС, 18 локальных MCP-инструментов по stdio, обратимый клиентский DLP, мост к Конфигуратору 1С / EDT и офлайн-ИИ на Ollama (`0 ₽`) — под лицензией MIT.**
 
-Runs locally in **VS Code**, **Cursor**, **Windsurf**, **Claude Code**, **Cline**, and **Roo Code** — starting in **zero-key offline mode** with no registration required.
+Работает в **VS Code**, **Cursor**, **Windsurf**, **Claude Code**, **Cline** и **Roo Code**. Локальный режим запускается **без API-ключа и без регистрации**.
 
-![1C Copilot v2.0.0 workflow: @metadata autocomplete, query synthesis, and instant ITS audit fix](docs/media/2.0.0/demo-20s.gif)
+![Демонстрация 1C Copilot v2.0.0: @-метаданные, генерация запроса и авто-исправление замечаний ИТС](docs/media/2.0.0/demo-20s.gif)
 
 ---
 
-## Install in 30 Seconds
+## Быстрый старт за 30 секунд
 
-### 1. Standalone MCP Server (No VS Code Required — Works in Claude Code, Cursor, Windsurf, Cline, Roo Code)
+### Вариант 1 — Отдельный MCP-сервер (даже без VS Code: Claude Code, Cursor, Cline, Roo Code)
 
 ```bash
 npx -y @normahub/1c-copilot-mcp@2.0.0
 ```
 
-Add to `.mcp.json` / `mcp_config.json`:
+Конфигурация `.mcp.json` / `mcp_config.json`:
 
 ```json
 {
@@ -32,84 +32,84 @@ Add to `.mcp.json` / `mcp_config.json`:
       "command": "npx",
       "args": ["-y", "@normahub/1c-copilot-mcp@2.0.0"],
       "env": {
-        "MCP_ALLOWED_WORKSPACE_ROOT": "/path/to/your/1c-export"
+        "MCP_ALLOWED_WORKSPACE_ROOT": "/abs/path/to/1c-export"
       }
     }
   }
 }
 ```
 
-### 2. Full IDE Extension (VS Code / Cursor / Windsurf / Trae / Kiro)
+### Вариант 2 — Расширение для IDE (VS Code / Cursor / Windsurf / Trae / Kiro)
 
-- **VS Code Marketplace:** `normahub.1c-copilot` ([extension page](https://marketplace.visualstudio.com/items?itemName=normahub.1c-copilot))
-- **Open VSX Registry:** `normahub.1c-copilot` ([Open VSX page](https://open-vsx.org/extension/normahub/1c-copilot))
+- **VS Code Marketplace:** `normahub.1c-copilot` ([страница расширения](https://marketplace.visualstudio.com/items?itemName=normahub.1c-copilot))
+- **Open VSX Registry:** `normahub.1c-copilot` ([Open VSX](https://open-vsx.org/extension/normahub/1c-copilot))
 - **GitHub Releases (`.vsix` + `SHA256SUMS`):**
 
 ```bash
 code --install-extension 1c-copilot-2.0.0.vsix
-# or in Cursor:
+# или для Cursor:
 cursor --install-extension 1c-copilot-2.0.0.vsix
 ```
 
-### 3. Three Modes of Operation
+### 3 режима работы под любую политику безопасности
 
-| Mode | API Key | Cost | Capabilities |
+| Режим | Ключ | Стоимость | Что доступно |
 |---|---|---|---|
-| **Offline Local Core** | None | `$0` | All **18 MCP tools**, AST ITS linting, Managed Forms `Form.xml`, SKD builder/audit, CFE 3-way diff, YAxUnit & Vanessa BDD, Module Passport, Tech Log `rphost` analyzer, SARIF/CodeClimate/JUnit CI |
-| **Local AI (Ollama / LM Studio)** | None (loopback) | `$0` | Offline Ghost Text completion (`Tab`), `@metadata` query/BSL chat, selection editing (`Ctrl+Alt+K`), query self-heal, DLP-scrubbed prompts on localhost |
-| **Cloud BYOM Gateway** | Own key or `normahub.cc` | Pay-per-use | Fast **`auto`** latency router (`AutoModelRouter`), NormaHub, OpenAI, Google Gemini, DeepSeek, OpenRouter, custom enterprise proxy + CA PEM + reversible client-side DLP |
+| **Полностью офлайн (без ключа)** | Не нужен | `0 ₽` | Все **18 MCP-тулов**, аудит ИТС, формы `Form.xml`, генератор/аудит СКД, 3-way аудит обновлений `.CFE`, тесты YAxUnit и Vanessa BDD, бизнес-паспорт модуля, разбор ТЖ `rphost_*.log`, SARIF / CodeClimate / JUnit для CI |
+| **Локальный ИИ (Ollama / LM Studio)** | Не нужен (loopback) | `0 ₽` | Автодополнение Ghost Text (`Tab`), генерация запросов по `@`-метаданным, редактирование фрагмента (`Ctrl+Alt+K`), self-heal ошибок 1С локально внутри периметра |
+| **Облачный BYOM / шлюз NormaHub** | Свой ключ или `normahub.cc` | По тарифам | Быстрый маршрутизатор **`Автоматически`** (`AutoModelRouter`), NormaHub, OpenAI, Gemini, DeepSeek, OpenRouter, корпоративный прокси + CA PEM + обратимый клиентский DLP |
 
 ---
 
-## What Shipped in `v2.0.0`
+## Что нового и ключевого в релизе `v2.0.0`
 
-- **18 Read-Only Stdio MCP Tools (`1c_*`)**: Strict JSON Schema validation, `Path-Jail` workspace confinement (`MCP_ALLOWED_WORKSPACE_ROOT`), 2 MiB framing caps, and `mcpsheriff` **100/100 (A+)** security score.
-- **Managed Forms (`Form.xml` + `.bsl`) Analyzer (`ITS-FORM-001..003`)**: Parses both Configurator XML and 1C:EDT (`http://g5.1c.ru/v8/dt/form`) namespaces, flagging missing `MainTable` on `ManualQuery` lists, direct server calls in `ПриАктивизацииСтроки`, and unused `&НаСервере` form context.
-- **SKD (Data Composition Schema) Generator & Inspector**: Builds clean `<DataCompositionSchema>` XML with auto-calculated `<totalField>` metrics and validates joins, curly syntax, and virtual-table parameters (`ДвиженияССубконто`, `ФактическийПериодДействия`, `СрезПоследних`).
-- **Module Business Passport + Mermaid**: Extracts exported signatures (including `Асинх`), register write modes, queried metadata tables (across all 1C collections), functional options, `RLS`/`ПравоДоступа` checks, penny-rounding heuristics, and escaped Mermaid diagrams.
-- **YAxUnit & Vanessa Automation Test Generators**: Deterministic test suites stripping `Знач`/default parameters cleanly and wrapping transactional writes in `НачатьТранзакцию()` / `Если ТранзакцияАктивна() Тогда ОтменитьТранзакцию()`.
-- **3-Way CFE Extension Upgrade Audit**: Audits an entire `.cfe` export directory against new/old vendor configuration releases (`CFE-PRJ-001`, signature drift, `#Вставка`/`#Удаление` collisions) in seconds.
-- **Enterprise CI/CD Outputs (SARIF / CodeClimate / JUnit XML)**: Run `toolbox-cli --git-diff --format sarif|codeclimate|junit` to gate PRs on GitHub Code Scanning, GitLab MR widgets, or Jenkins without touching `1С`.
-- **Reversible Client-Side DLP (`dlpScrubber`) + Auto-Model Router (`auto`)**: Scrubs `Pwd=`, `HTTPConnection` / `HTTPСоединение` passwords, `mongodb+srv://`/`clickhouse://`/`socks5://` URIs, API keys, Luhn-valid PANs, and optional PII before egress; strips `<think>` blocks prior to local restoration; routes `"auto"` to the fastest healthy catalog model across retries.
-- **Configurator 1C & TurboConf Bridge (Sidecar + EPF)**: Global clipboard watcher (`// запрос:`, `// ии:`, `// yaxunit:`, `// аудит`), FastAPI-free stdlib Python daemon (`127.0.0.1:18833`) with ephemeral bearer auth and admin-gated metadata export EPF.
-- **Interactive Step-by-Step Master Guide + 14 Native Tier-1 Languages**: 5-step onboarding (`ru`, `en`, `kk`, `be`, `uk`, `uz`, `ky`, `az`, `hy`, `ka`, `ro`, `de`, `pl`, `vi`) in native UTF-8 scripts inside strict nonce CSP (`< 275 KiB` webview budget).
+- **18 Read-Only MCP-инструментов (`1c_*`)**: строгие JSON Schema, принудительный `Path-Jail` (`MCP_ALLOWED_WORKSPACE_ROOT`), 2 МБ-лимит фрейминга stdin и оценка **`100/100 (A+)`** по аудиту безопасности [`mcpsheriff`](https://github.com/normahubcc/mcpsheriff).
+- **Инспектор управляемых форм (`Form.xml` + модуль формы, `ITS-FORM-001..003`)**: поддержка выгрузок Конфигуратора и `1C:EDT` (`http://g5.1c.ru/v8/dt/form`), выявление `ПроизвольныйЗапрос` без `ОсновнаяТаблица`, серверных вызовов в `ПриАктивизацииСтроки` и лишнего контекста `&НаСервере`.
+- **Генератор и валидатор XML СКД (`1c_generate_skd` / `1c_inspect_skd`)**: формирует готовый `DataCompositionSchema` XML с ресурсами (`СУММА`/`КОЛИЧЕСТВО`) и проверяет виртуальные таблицы (`ДвиженияССубконто`, `ФактическийПериодДействия`, `СрезПоследних`), соединения и автозаполнение.
+- **Бизнес-паспорт модуля + Mermaid (`1c_generate_module_passport`)**: собирает экспортные методы (включая `Асинх`), движения по регистрам, запрашиваемые таблицы всех видов метаданных, ФО, `ПравоДоступа` / RLS, риски округления копеек в циклах и безопасную Mermaid-схему.
+- **Генератор тестов YAxUnit (`1c_generate_yaxunit`) и Vanessa BDD**: детерминированно строит `.bsl`-тесты (корректно очищая `Знач` и параметры по умолчанию `= ...`), оборачивает изменения данных в транзакции с проверкой `Если ТранзакцияАктивна() Тогда ОтменитьТранзакцию()`.
+- **Пакетный 3-way аудит обновления `.CFE` (`1c_audit_cfe_project_upgrade`)**: сверяет весь каталог выгрузки расширения с новым (и опционально старым) релизом типовой конфигурации — пропавшие объекты (`CFE-PRJ-001`), расхождение сигнатур `&Вместо`/`&Перед`/`&После`, конфликты `#Вставка`/`#Удаление`.
+- **Отчёты для CI/CD (SARIF 2.1.0, GitLab CodeClimate, JUnit XML)**: CLI `toolbox-cli --git-diff --format sarif|codeclimate|junit` публикует замечания BSL прямо в GitHub Code Scanning, GitLab MR и Jenkins.
+- **Клиентский обратимый DLP + автовыбор самой быстрой модели (`Автоматически`)**: маскирует `Pwd=`, `HTTPСоединение` / `HTTPConnection`, URI БД (`mongodb+srv://`, `clickhouse://`, `socks5://`), токены и карты (с проверкой Луна) до ухода из IDE; вырезает `<think>` до локального восстановления; перебирает модели на ретраях через `AutoModelRouter`.
+- **Мост к Конфигуратору 1С и TurboConf (Sidecar + EPF)**: перехват маркеров буфера обмена (`// запрос:`, `// ии:`, `// yaxunit:`, `// аудит`), локальный Python-демон на stdlib (`127.0.0.1:18833`) с эфемерным bearer-токеном и обработкой с проверкой права `Администрирование`.
+- **Пошаговый Мастер-гайд + 14 родных языков (`Tier 1`)**: 5-шаговый интерактивный гид и полностью восстановленные алфавиты и диакритика для `ru`, `en`, `kk`, `be`, `uk`, `uz`, `ky`, `az`, `hy`, `ka`, `ro`, `de`, `pl`, `vi`.
 
 ---
 
-## All 18 Local MCP Tools (`@normahub/1c-copilot-mcp`)
+## Полный каталог из 18 локальных MCP-инструментов
 
-| # | Tool Name | Purpose |
+| № | Инструмент | Назначение |
 |---|---|---|
-| 1 | `1c_audit_standards` | AST check for loop queries (`ITS-PERF-001`), locks (`ITS-LOCK-001`), modal calls (`ITS-UI-003`), inline `ПриАктивизацииСтроки` |
-| 2 | `1c_build_batch_query` | Batch temporary-table shortage/balance query builder |
-| 3 | `1c_inspect_query` | 1C query antipattern & performance linter (`ITS-QUERY-001..008`) |
-| 4 | `1c_refactor_query` | Deterministic `LEFT JOIN` to indexed temporary table refactor preserving NULLs and column names |
-| 5 | `1c_generate_extension` | CFE extension interceptor generator (`&Вместо`, `&Перед`, `&После`, `&ИзменениеИКонтроль`) |
-| 6 | `1c_bsp_search` | Hybrid search over 40 BSP 3.1 APIs + project `CommonModules` |
-| 7 | `1c_scan_metadata` | Path-Jailed XML/EDT metadata indexer with kind/query filters & pagination |
-| 8 | `1c_generate_bdd_feature` | Vanessa Automation `.feature` Gherkin builder |
-| 9 | `1c_analyze_tech_log` | Streaming `rphost_*.log` analyzer (`TLOCK`, `TDEADLOCK`, `EXCP`, slow `DBPOSTGRS`/`DBMSSQL`) + lock graph |
-| 10 | `1c_generate_logcfg` | Incident-scoped `logcfg.xml` configuration generator |
-| 11 | `1c_review_git_diff` | Git diff ITS reviewer outputting text, **SARIF 2.1.0**, **CodeClimate JSON**, or **JUnit XML** |
-| 12 | `1c_inspect_skd` | Data Composition Schema (`DataCompositionSchema`) XML validator |
-| 13 | `1c_generate_skd` | Generates valid SKD XML schemas from 1C queries |
-| 14 | `1c_inspect_managed_form` | Configurator/EDT `Form.xml` + form BSL analyzer (`ITS-FORM-001..003`) |
-| 15 | `1c_analyze_cfe_upgrade` | Single-module 2/3-way CFE extension upgrade conflict analyzer |
-| 16 | `1c_audit_cfe_project_upgrade` | Full `.cfe` project directory upgrade compatibility checker |
-| 17 | `1c_generate_module_passport` | Markdown architecture passport + Mermaid graph + rounding & RLS check |
-| 18 | `1c_generate_yaxunit` | YAxUnit `.bsl` unit test module generator with transaction rollback |
+| 1 | `1c_audit_standards` | AST-проверка ИТС (`ITS-PERF-001`, `ITS-LOCK-001`, `ITS-UI-003`, inline `ПриАктивизацииСтроки`) |
+| 2 | `1c_build_batch_query` | Конструктор пакетного запроса контроля дефицита через ВТ |
+| 3 | `1c_inspect_query` | Инспектор антипаттернов запросов 1С (`ITS-QUERY-001..008`) |
+| 4 | `1c_refactor_query` | Детерминированный вынос `ЛЕВОЕ СОЕДИНЕНИЕ` с виртуальной таблицей во ВТ с индексом |
+| 5 | `1c_generate_extension` | Генератор шаблонов перехвата `.cfe` (`&Вместо`, `&Перед`, `&После`, `&ИзменениеИКонтроль`) |
+| 6 | `1c_bsp_search` | Поиск по 40 типовым методам БСП 3.1 и экспортным общим модулям проекта |
+| 7 | `1c_scan_metadata` | Индексатор метаданных XML/EDT (`Configuration.xml` / `.mdo`) с `Path-Jail` и пагинацией |
+| 8 | `1c_generate_bdd_feature` | Каркас `.feature` для Vanessa Automation без искажения требований |
+| 9 | `1c_analyze_tech_log` | Потоковый разбор ТЖ 1С (`TLOCK`, `TDEADLOCK`, `EXCP`, долгий SQL) + граф ожиданий |
+| 10 | `1c_generate_logcfg` | Генератор безопасного `logcfg.xml` под инцидент |
+| 11 | `1c_review_git_diff` | Ревью `git diff` модулей BSL в текст, **SARIF 2.1.0**, **CodeClimate JSON** или **JUnit XML** |
+| 12 | `1c_inspect_skd` | Проверка XML-схемы компоновки данных (СКД / `DataCompositionSchema`) |
+| 13 | `1c_generate_skd` | Генерация готового XML СКД по тексту запроса 1С |
+| 14 | `1c_inspect_managed_form` | Аудит `Form.xml` (Конфигуратор и EDT) + модуля формы (`ITS-FORM-001..003`) |
+| 15 | `1c_analyze_cfe_upgrade` | Анализ конфликтов модуля `.cfe` при обновлении конфигурации поставщика (2/3-way) |
+| 16 | `1c_audit_cfe_project_upgrade` | Массовая проверка всего каталога выгрузки `.cfe` против нового релиза типовой |
+| 17 | `1c_generate_module_passport` | Markdown бизнес-паспорт модуля, риски и Mermaid-диаграмма движений |
+| 18 | `1c_generate_yaxunit` | Генератор модулей юнит-тестов YAxUnit (`.bsl`) с транзакционной изоляцией |
 
 ---
 
-## Reproducible Local Benchmark (`normahub-1c-bench-2026`)
+## Воспроизводимый бенчмарк `normahub-1c-bench-2026`
 
-Measured locally against the packaged stdio MCP server (`bin/mcp-server-1c.js`, Node `v22.23.3`, Linux) across 10 real 1C tasks (ITS loop audit, VT query refactor, batch shortage builder, SKD generation, SKD inspection, EDT Managed Form audit, YAxUnit suite, Module Passport, CFE upgrade drift, and `rphost` Tech Log):
+Проверен на живом собранном stdio MCP-сервере (`bin/mcp-server-1c.js`, Node `v22.23.3`, Linux) на 10 реальных задачах 1С (циклические запросы ИТС, перевод JOIN на ВТ, пакет дефицита, генерация и аудит СКД, аудит управляемой формы EDT, YAxUnit, паспорт модуля, конфликт `.cfe`, разбор ТЖ `rphost`):
 
-- **Tasks passed:** `10 / 10 (100%)`
-- **Total wall-clock time (10 independent spawned MCP processes):** `331.14 ms` (`32.98 ms` mean per invocation)
-- **Cloud calls / API cost:** `0` (`$0`, runs offline)
+- **Пройдено задач:** `10 / 10 (100%)`
+- **Суммарное время 10 независимых запусков stdio MCP:** `407.88 мс` (`40.6 мс` в среднем на вызов с холодным стартом процесса Node)
+- **Обращений к облаку / стоимость:** `0` (`0 ₽`, полностью офлайн)
 
-Reproduce anytime:
+Воспроизвести у себя:
 
 ```bash
 npm run build
@@ -118,21 +118,21 @@ node benchmarks/normahub-1c-bench-2026/run_benchmark.mjs --mode local-mcp
 
 ---
 
-## Screenshots
+## Скриншоты
 
-| Guided Onboarding & Local Audit | Cockpit (`@`-Metadata + Auto ITS Fix) |
+| Пошаговый Мастер-гайд и старт без ключа | ИИ-Пилот (`@`-метаданные + ИТС-фикс) |
 |---|---|
-| ![Master Guide and Auth](docs/media/2.0.0/01-auth-splash.png) | ![Cockpit DX](docs/media/2.0.0/02-cockpit-dx.png) |
-| **18-Tool & CFE Catalog** | **Multi-Provider BYOM & Ollama (`$0`)** |
-| ![1C Tools Catalog](docs/media/2.0.0/03-tools-catalog.png) | ![Providers Settings](docs/media/2.0.0/04-providers-settings.png) |
+| ![Мастер-гайд и вход](docs/media/2.0.0/01-auth-splash.png) | ![ИИ-Пилот 1С](docs/media/2.0.0/02-cockpit-dx.png) |
+| **Каталог инструментов 1С и .CFE** | **Провайдеры (NormaHub, Ollama `0 ₽`, BYOM)** |
+| ![Каталог инструментов](docs/media/2.0.0/03-tools-catalog.png) | ![Настройки провайдеров](docs/media/2.0.0/04-providers-settings.png) |
 
 ---
 
-## Documentation & Governance
+## Документация
 
-- [README на русском (README.ru.md)](README.ru.md)
-- [Marketplace & Publishing Guide](MARKETPLACE_GUIDE.md)
-- [v2.0.0 Release Notes](docs/releases/v2.0.0.md) · [Changelog](CHANGELOG.md)
-- [Security Policy](SECURITY.md) · [LLM Context (`llms.txt`)](llms.txt)
+- [English README (README.en.md)](README.en.md)
+- [Руководство по публикации в каталогах (Marketplace / Open VSX / npm / MCP Registry)](MARKETPLACE_GUIDE.md)
+- [Заметки к релизу v2.0.0](docs/releases/v2.0.0.md) · [История изменений](CHANGELOG.md)
+- [Безопасность и DLP](SECURITY.md) · [Краткий паспорт для AI-агентов (`llms.txt`)](llms.txt)
 
-License: **MIT** · Copyright © 2026 NormaHub Engineering Team.
+Лицензия: **MIT** · NormaHub Engineering Team.

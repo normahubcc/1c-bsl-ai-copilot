@@ -4,12 +4,12 @@ NormaHub 1C Copilot (`normahub.1c-copilot` / `@normahub/1c-copilot-mcp`) is an M
 
 ## Canonical Entry Points
 
-- `README.md` — English overview, 30-second install, 18 MCP tools, `normahub-1c-bench-2026` metrics
-- `README.ru.md` — Complete Russian documentation for CIS / Russian 1C engineering teams
+- `README.md` — Complete Russian documentation for CIS / Russian 1C engineering teams (30-second install, 18 MCP tools, `normahub-1c-bench-2026` metrics)
+- `README.en.md` — English overview, 30-second install, 18 MCP tools, `normahub-1c-bench-2026` metrics
 - `packages/mcp/package.json` & `server.json` — Standalone `@normahub/1c-copilot-mcp@2.0.0` (`io.github.normahubcc/1c-copilot`)
 - `bin/mcp-server-1c.js` -> `src/mcp/server.ts` — 18 read-only local stdio MCP tools (`readOnlyHint: true`, `openWorldHint: false`)
 - `src/toolboxCli.ts` — Deterministic headless CLI for CI (`--git-diff --format sarif|codeclimate|junit`)
-- `benchmarks/normahub-1c-bench-2026/` — Reproducible 10-task local MCP benchmark (`10/10 pass`, `331.14 ms`)
+- `benchmarks/normahub-1c-bench-2026/` — Reproducible 10-task local MCP benchmark (`10/10 pass`, `407.88 ms`)
 - `sidecar/server.py` & `sidecar/clipboard_watcher.py` — 1C Configurator / TurboConf local HTTP + clipboard bridge
 - `src/shared/security/dlpScrubber.ts` — Client-side reversible secret/PII scrubber
 - `src/shared/api/autoModelRouter.ts` — `"auto"` lowest-latency healthy gateway router

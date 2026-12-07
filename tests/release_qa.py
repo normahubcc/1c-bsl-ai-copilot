@@ -53,7 +53,7 @@ def main() -> None:
         desc = srv_manifest.get("description", "")
         if not (10 <= len(desc) <= 100):
             fail(f"{server_json_path.relative_to(ROOT)} description length {len(desc)} exceeds 100-char MCP Registry cap")
-    for doc_name in ("README.md", "README.ru.md", "CHANGELOG.md", "SECURITY.md", "llms.txt"):
+    for doc_name in ("README.md", "README.en.md", "CHANGELOG.md", "SECURITY.md", "llms.txt"):
         doc_path = ROOT / doc_name
         if not doc_path.is_file():
             fail(f"Missing synced doc: {doc_name}")
