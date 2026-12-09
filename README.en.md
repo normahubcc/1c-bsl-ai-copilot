@@ -42,6 +42,8 @@ Add to `.mcp.json` / `mcp_config.json`:
 }
 ```
 
+[Generate a configuration for Claude Code, Cursor, Windsurf, or Zed](packages/mcp/README.md#generate-a-client-configuration-from-the-source-checkout).
+
 Glama listing: [normahubcc/1c-bsl-ai-copilot](https://glama.ai/mcp/servers/normahubcc/1c-bsl-ai-copilot) (18-tool index and [MCP Inspector](https://glama.ai/mcp/inspector)).
 
 ### 2. Full IDE Extension (VS Code / Cursor / Windsurf / Trae / Kiro)

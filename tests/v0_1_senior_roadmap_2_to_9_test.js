@@ -267,6 +267,38 @@ async function run() {
 
   // 8. Persistent --worker & CI --cli modes in dist/toolbox-cli.js
   const cliPath = path.join(ROOT, 'dist', 'toolbox-cli.js');
+  const mcpPackage = require('../packages/mcp/package.json');
+  const packageSpec = `${mcpPackage.name}@${mcpPackage.version}`;
+  const windows = process.platform === 'win32';
+  const workspace = path.join(tmpRoot, '1C export');
+  for (const client of ['claude', 'cursor', 'windsurf', 'zed']) {
+    const run = spawnSync(process.execPath, [cliPath, '--print-mcp-config', client, '--workspace', workspace], { encoding: 'utf8' });
+    assert.equal(run.status, 0, run.stderr);
+    assert.equal(run.stderr, '');
+    const key = client === 'zed' ? 'context_servers' : 'mcpServers';
+    assert.deepEqual(JSON.parse(run.stdout), {
+      [key]: {
+        '1c-copilot': {
+          command: windows ? 'cmd' : 'npx',
+          args: windows ? ['/c', 'npx', '-y', packageSpec] : ['-y', packageSpec],
+          env: { MCP_ALLOWED_WORKSPACE_ROOT: workspace },
+        },
+      },
+    });
+  }
+  const fromCwd = spawnSync(process.execPath, [cliPath, '--print-mcp-config=zed'], { cwd: tmpRoot, encoding: 'utf8' });
+  assert.equal(fromCwd.status, 0, fromCwd.stderr);
+  assert.equal(JSON.parse(fromCwd.stdout).context_servers['1c-copilot'].env.MCP_ALLOWED_WORKSPACE_ROOT, fs.realpathSync(tmpRoot));
+  for (const args of [[], ['unsupported']]) {
+    const invalid = spawnSync(process.execPath, [cliPath, '--print-mcp-config', ...args], { encoding: 'utf8' });
+    assert.equal(invalid.status, 1);
+    assert.equal(invalid.stdout, '');
+    assert.match(invalid.stderr, /claude\|cursor\|windsurf\|zed/);
+  }
+  const emptyWorkspace = spawnSync(process.execPath, [cliPath, '--print-mcp-config', 'zed', '--workspace='], { encoding: 'utf8' });
+  assert.equal(emptyWorkspace.status, 1);
+  assert.equal(emptyWorkspace.stdout, '');
+  assert.match(emptyWorkspace.stderr, /--workspace/);
   const diffTmp = path.join(tmpRoot, 'bad.diff');
   fs.writeFileSync(
     diffTmp,

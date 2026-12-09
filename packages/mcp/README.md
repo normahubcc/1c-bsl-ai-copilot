@@ -30,6 +30,31 @@ Or install globally:
 npm install -g @normahub/1c-copilot-mcp@2.0.1
 ```
 
+### Generate a client configuration from the source checkout
+
+From the repository root, install dependencies with `npm ci` and build the
+toolbox with `npm run build:core`. Then choose a client and the exported 1C
+project directory it may access.
+
+```bash
+node dist/toolbox-cli.js --print-mcp-config zed --workspace "/path/to/1c export"
+```
+
+The command prints JSON to stdout. Merge the `1c-copilot` entry into the
+matching section of your client's configuration, preserving any other servers.
+
+| Client argument | Configuration | JSON key |
+| --- | --- | --- |
+| `claude` | Claude Code project `.mcp.json` | `mcpServers` |
+| `cursor` | Cursor project `.cursor/mcp.json` | `mcpServers` |
+| `windsurf` | Windsurf `mcp_config.json` | `mcpServers` |
+| `zed` | Zed `settings.json` | `context_servers` |
+
+The generator uses the current directory when `--workspace` is omitted and
+resolves relative paths from the current directory. It writes the absolute
+path to `MCP_ALLOWED_WORKSPACE_ROOT`. Run it on the same operating system as
+the client so the output uses the matching launcher and path format.
+
 ## 18 Local Tools (`readOnlyHint: true`, `openWorldHint: false`)
 
 1. `1c_audit_standards` — AST-backed ITS check (`ITS-PERF-001/003`, `ITS-LOCK-001`, `ITS-TXN-001`, `ITS-SEC-001/002`, `ITS-ERR-001`, `ITS-CS-001`, `ITS-UI-003`, inline `ПриАктивизацииСтроки`)

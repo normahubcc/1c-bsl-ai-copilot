@@ -42,6 +42,8 @@ npx -y @normahub/1c-copilot-mcp@2.0.1
 }
 ```
 
+[Создайте конфигурацию для Claude Code, Cursor, Windsurf или Zed](packages/mcp/README.md#generate-a-client-configuration-from-the-source-checkout).
+
 Каталог Glama: [normahubcc/1c-bsl-ai-copilot](https://glama.ai/mcp/servers/normahubcc/1c-bsl-ai-copilot) (список 18 инструментов и [MCP Inspector](https://glama.ai/mcp/inspector)).
 
 ### Вариант 2: расширение для IDE (VS Code / Cursor / Windsurf / Trae / Kiro)
