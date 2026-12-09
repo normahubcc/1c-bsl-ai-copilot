@@ -95,6 +95,34 @@ function strFlag(flags: Record<string, string | boolean>, name: string): string 
 
 async function runCli(argv: string[]): Promise<void> {
     const { subcommand, flags } = parseCliArgs(argv);
+    if (!subcommand && flags['print-mcp-config'] !== undefined) {
+        const client = strFlag(flags, 'print-mcp-config');
+        if (!client || !['claude', 'cursor', 'windsurf', 'zed'].includes(client)) {
+            process.stderr.write('Usage: toolboxCli --print-mcp-config <claude|cursor|windsurf|zed> [--workspace <dir>]\n');
+            process.exitCode = 1;
+            return;
+        }
+
+        const workspace = flags.workspace;
+        if (workspace !== undefined && (typeof workspace !== 'string' || !workspace.trim())) {
+            process.stderr.write('Expected a directory after --workspace.\n');
+            process.exitCode = 1;
+            return;
+        }
+
+        const { name, version } = require('../packages/mcp/package.json') as { name: string; version: string };
+        const npxArgs = ['-y', `${name}@${version}`];
+        const windows = process.platform === 'win32';
+        const server = {
+            command: windows ? 'cmd' : 'npx',
+            args: windows ? ['/c', 'npx', ...npxArgs] : npxArgs,
+            env: { MCP_ALLOWED_WORKSPACE_ROOT: path.resolve(workspace ?? '.') },
+        };
+        const key = client === 'zed' ? 'context_servers' : 'mcpServers';
+        process.stdout.write(JSON.stringify({ [key]: { '1c-copilot': server } }, null, 2) + '\n');
+        return;
+    }
+
     const failOnRaw = (strFlag(flags, 'fail-on') || 'error').toLowerCase();
     if (!['error', 'warning', 'none'].includes(failOnRaw)) {
         process.stderr.write(`Invalid --fail-on value "${failOnRaw}". Expected: error | warning | none\n`);
@@ -203,9 +231,12 @@ async function runCli(argv: string[]): Promise<void> {
     }
 }
 
-if (process.argv[2] === '--cli') {
-    void runCli(process.argv.slice(3));
-} else if (process.argv.includes('--worker')) {
+const args = process.argv.slice(2);
+if (args[0] === '--cli') {
+    void runCli(args.slice(1));
+} else if (args[0]?.split('=', 1)[0] === '--print-mcp-config') {
+    void runCli(args);
+} else if (args.includes('--worker')) {
     runWorkerLoop();
 } else {
     runSingleShot();
